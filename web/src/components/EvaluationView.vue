@@ -59,7 +59,7 @@ onMounted(refresh)
     <div class="archive-selection" v-if="archives.length">
       <label for="archive-select">选择归档</label>
       <select id="archive-select" v-model="selected" @change="load(selected)">
-        <option v-for="item in archives" :key="item.id" :value="item.id">{{ title(item.suite) }} · {{ item.id }}</option>
+        <option v-for="item in archives" :key="item.id" :value="item.id">{{ title(item.suite) }} · {{ item.bundled ? '随应用附带' : item.id }}</option>
       </select>
     </div>
     <div v-if="current" class="evaluation-content" :aria-busy="loading">

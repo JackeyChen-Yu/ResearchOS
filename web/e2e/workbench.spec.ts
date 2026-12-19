@@ -1,5 +1,20 @@
 import { expect, test } from '@playwright/test'
 
+test('dark appearance supports a collapsible sidebar and the new research command', async ({ page }, info) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 1160, height: 800 })
+  await page.goto('/')
+  const sidebar = page.getByRole('navigation', { name: '主导航' })
+  await page.getByRole('button', { name: '隐藏边栏' }).click()
+  await expect(sidebar).toBeHidden()
+  await page.getByRole('button', { name: '显示边栏' }).click()
+  await expect(sidebar).toBeVisible()
+  await page.getByRole('button', { name: '报告查看' }).click()
+  await page.evaluate(() => window.dispatchEvent(new Event('researchos:new')))
+  await expect(page.getByLabel('研究问题')).toBeFocused()
+  await page.screenshot({ path: info.outputPath('macos-dark-workbench.png'), animations: 'disabled' })
+})
+
 test('desktop run streams a parallel wave, opens a citation, and downloads a report', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 960 })
   await page.goto('/')

@@ -5,6 +5,7 @@ export type JobState = 'queued' | 'running' | 'completed' | 'partial' | 'insuffi
 
 export interface Config {
   mode: Mode
+  desktop: boolean
   max_tools: number
   max_rounds: number
   max_model_calls: number
@@ -75,6 +76,7 @@ export interface Archive {
   id: string
   suite: string
   mode: string
+  bundled?: boolean
   version?: string
   finished_at?: string
 }

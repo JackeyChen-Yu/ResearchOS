@@ -2,6 +2,12 @@
 
 一个用 LangGraph 编排、保留逐条证据的本地研究工作流。参见 [交付与验收](docs/delivery.md) 和 [开发计划](ResearchOS_Codex_Plan.md)。
 
+## macOS 桌面版
+
+Apple Silicon 用户可以从 GitHub Release 下载 `ResearchOS-0.2.0-macOS-arm64.dmg`。
+打开磁盘映像，将 ResearchOS 拖入「应用程序」。首次打开可直接用离线样例发起研究。
+安装支持范围、预览版签名状态、模型配置和源码打包步骤见 [macOS 桌面版说明](docs/macos.md)。
+
 ## 安装
 
 在 macOS、Linux 或 WSL 的项目根目录运行。项目使用 Python 3.12、Conda 和 uv。

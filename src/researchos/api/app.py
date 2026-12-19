@@ -1,7 +1,8 @@
 import asyncio
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from itertools import islice
+from itertools import chain, islice
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -33,6 +34,8 @@ from researchos.persistence.memory import Memory, Scope
 from researchos.service import Decision, cancel_run, read_manifest
 
 LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
+DESKTOP_HEADER = "x-researchos-desktop"
+DESKTOP_COOKIE = "researchos_desktop"
 
 
 class CreateRun(Contract):
@@ -63,6 +66,8 @@ def create_app(
     web_dir: Path | None = None,
     *,
     allowed_hosts: frozenset[str] = LOCAL,
+    desktop_token: str | None = None,
+    bundled_evaluations: Path | None = None,
 ) -> FastAPI:
     runs_dir = runs_dir.resolve()
     evaluations = runs_dir / "evaluations"
@@ -83,7 +88,24 @@ def create_app(
         origin = request.headers.get("origin")
         if origin and origin != f"{request.url.scheme}://{host}":
             return JSONResponse({"detail": "仅允许同源访问"}, status_code=403)
+        bootstrap = False
+        if desktop_token is not None:
+            token = desktop_token.encode()
+            bootstrap = (
+                request.method == "GET"
+                and request.url.path == "/"
+                and secrets.compare_digest(request.headers.get(DESKTOP_HEADER, "").encode(), token)
+            )
+            if not bootstrap and not secrets.compare_digest(
+                request.cookies.get(DESKTOP_COOKIE, "").encode(), token
+            ):
+                return JSONResponse({"detail": "请从 ResearchOS 应用打开工作台"}, status_code=403)
         response = await call_next(request)
+        if bootstrap and response.status_code == 200:
+            response.set_cookie(
+                DESKTOP_COOKIE, desktop_token or "", httponly=True, samesite="strict"
+            )
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Frame-Options"] = "DENY"
@@ -114,6 +136,7 @@ def create_app(
     def config() -> dict[str, object]:
         return {
             "mode": "offline",
+            "desktop": desktop_token is not None,
             "max_tools": settings.max_tool_calls,
             "max_rounds": settings.max_rounds,
             "max_model_calls": settings.max_model_calls,
@@ -252,9 +275,19 @@ def create_app(
 
     @app.get("/api/evaluations")
     def list_evaluations() -> list[dict[str, object]]:
+        archive_roots = [evaluations]
+        if bundled_evaluations is not None:
+            archive_roots.append(bundled_evaluations)
+        paths: dict[str, Path] = {}
+        for directory in chain.from_iterable(map(evaluation_paths, archive_roots)):
+            paths.setdefault(directory.name, directory)
         return [
-            {"id": directory.name, **read_manifest(directory)}
-            for directory in islice(evaluation_paths(evaluations), 30)
+            {
+                "id": directory.name,
+                **read_manifest(directory),
+                "bundled": directory.parent != evaluations,
+            }
+            for directory in islice(paths.values(), 30)
         ]
 
     @app.get("/api/evaluations/{identifier}")
@@ -262,6 +295,11 @@ def create_app(
         try:
             return evaluation_view(evaluations, identifier)
         except FileNotFoundError:
+            if bundled_evaluations is not None:
+                try:
+                    return evaluation_view(bundled_evaluations, identifier)
+                except FileNotFoundError:
+                    pass
             raise HTTPException(404, "未找到评测归档") from None
 
     @app.get("/api/memory")

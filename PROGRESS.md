@@ -276,3 +276,11 @@ Ruff、格式检查、mypy 与全量 `pytest -q -m 'not live'` 均退出 0，78 
 待核验项是托管 Linux CI、人工标签审阅、受控真实模型对照及真实模型费用。
 工作区没有 Git 仓库。真实对照开始前，先运行
 `uv run researchos eval --mode live --suite frozen --dry-run` 核对请求上限，再取得本轮所需授权。
+
+## 0.2.0 · macOS 桌面版
+
+- 使用 AppKit 和 WebKit 提供原生窗口、菜单及导出对话框。Vue 工作台改用 macOS 系统字体、可收起边栏、分段控制与明暗外观。参见 [AppKit 启动器](macos/ResearchOS.swift) 和 [桌面版说明](docs/macos.md)。
+- [桌面后端](src/researchos/desktop.py) 复用原有研究与证据图，使用动态回环端口和每次启动生成的会话凭证。应用使用独立的 Application Support 目录，退出时关闭启动管道。附带的评测来自 Phase 6 已执行的合成语料归档。
+- 本机 macOS 27.0.1 arm64 实测。Ruff、格式检查、mypy、79 项 Python 测试与离线 Smoke 12/12 均通过。Vue 类型检查、4 项前端单测、4 项 Edge 端到端测试及 Vite 构建均通过。
+- 编译调试时修正了图标的位图参数。最终构建使用 `bash scripts/build_macos.sh dist/macos-release`，通过 app 签名结构和 DMG 校验。候选 DMG 挂载后复制到临时位置，包内服务实际完成研究、可定位引用与报告下载，AppKit 窗口实际显示工作台。原始日志在 `runs/macos-validation/`。
+- 发布目标为 [GitHub v0.2.0](https://github.com/JackeyChen-Yu/ResearchOS/releases/tag/v0.2.0)，资产为 Apple Silicon 的 DMG 和 SHA-256 校验文件。默认部署目标为 macOS 14。当前证书列表无 Developer ID，交付为临时签名的预览版，未执行 Apple 公证或真实 API 运行。

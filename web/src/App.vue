@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ArrowDownRight, ArrowRight, BarChart3, BookOpen, CircleHelp, FlaskConical, Network, Plus, RotateCw, Search } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { ArrowDownRight, ArrowRight, BarChart3, BookOpen, CircleHelp, FlaskConical, Network, PanelLeft, Plus, RotateCw, Search } from 'lucide-vue-next'
 import { api, post, type Config, type Decision, type JobListItem, type Mode, type Run, type TraceEvent } from './api'
 import { example, isActive, label, mergeEvents, modeLabel, modes } from './display'
 import RunTimeline from './components/RunTimeline.vue'
@@ -13,12 +13,10 @@ const links = [
   { id: 'report' as const, title: '报告查看', icon: BookOpen },
   { id: 'evaluation' as const, title: '评测结果', icon: BarChart3 },
 ]
-const descriptions: Record<View, string> = {
-  research: '提出问题，跟踪任务，检查结论如何形成。',
-  report: '查看研究结论与每条引用的原文出处。',
-  evaluation: '比较已归档的评测结果及实际消耗。',
-}
 const view = ref<View>('research')
+const sidebarVisible = ref(true)
+const desktop = ref(false)
+const questionInput = ref<HTMLTextAreaElement | null>(null)
 const mode = ref<Mode>('offline')
 const question = ref(example)
 const maxTools = ref(6)
@@ -106,7 +104,9 @@ function newRun() {
   resumeConsent.value = false
   sessionStorage.removeItem('researchos.run')
   view.value = 'research'
+  void nextTick(() => questionInput.value?.focus())
 }
+function toggleSidebar() { sidebarVisible.value = !sidebarVisible.value }
 function chooseMode(value: Mode) {
   mode.value = value
   externalConsent.value = false
@@ -138,8 +138,11 @@ async function runAction(action: 'cancel' | 'resume', decision?: Decision) {
   finally { busy.value = false }
 }
 onMounted(async () => {
+  window.addEventListener('researchos:new', newRun)
+  window.addEventListener('researchos:sidebar', toggleSidebar)
   try {
     const config = await api<Config>('/api/config')
+    desktop.value = config.desktop === true
     maxTools.value = Math.min(6, config.max_tools)
     maxModels.value = Math.min(12, config.max_model_calls)
     maxRounds.value = Math.min(2, config.max_rounds)
@@ -148,14 +151,18 @@ onMounted(async () => {
   const stored = sessionStorage.getItem('researchos.run')
   if (stored && !selected.value && recent.value.some(item => item.run_id === stored)) void chooseRun(stored)
 })
-onUnmounted(detach)
+onUnmounted(() => {
+  detach()
+  window.removeEventListener('researchos:new', newRun)
+  window.removeEventListener('researchos:sidebar', toggleSidebar)
+})
 </script>
 
 <template>
-  <div class="shell">
-    <aside class="sidebar">
+  <div class="shell" :class="{ 'sidebar-collapsed': !sidebarVisible }">
+    <aside v-show="sidebarVisible" id="workbench-sidebar" class="sidebar">
       <div class="sidebar-top">
-        <a class="brand" href="/" aria-label="ResearchOS 首页"><span class="brand-symbol"><Network :size="22" /></span><span>Research<span class="brand-os">OS</span></span></a>
+        <button class="brand" type="button" aria-label="ResearchOS 首页" @click="view = 'research'"><span class="brand-symbol"><Network :size="19" /></span><span>ResearchOS</span></button>
         <button class="new-button" @click="newRun"><Plus :size="17" /> 新建研究</button>
       </div>
       <nav class="nav" aria-label="主导航">
@@ -172,11 +179,15 @@ onUnmounted(detach)
         </button>
         <p v-if="!recent.length">暂无运行记录</p>
       </div>
-      <div class="sidebar-footer"><span></span> 本机工作台</div>
+      <div class="sidebar-footer"><span></span>{{ desktop ? 'macOS 本地应用' : '本机工作台' }}</div>
     </aside>
     <main class="main">
       <header class="page-header">
-        <div><h1>{{ title }}</h1><p>{{ descriptions[view] }}</p></div>
+        <div class="header-title">
+          <button class="icon-button sidebar-toggle" aria-controls="workbench-sidebar" :aria-expanded="sidebarVisible"
+            :aria-label="sidebarVisible ? '隐藏边栏' : '显示边栏'" @click="toggleSidebar"><PanelLeft :size="19" /></button>
+          <h1>{{ title }}</h1>
+        </div>
         <button v-if="view === 'research' && running?.report_ready" class="button secondary" @click="view = 'report'">打开报告 <ArrowRight :size="16" /></button>
       </header>
       <p v-if="error" class="notice danger global-notice" role="alert">{{ error }}</p>
@@ -185,11 +196,11 @@ onUnmounted(detach)
           <form class="card composer" @submit.prevent="start">
             <div class="card-header">
               <div class="card-icon"><FlaskConical :size="19" /></div>
-              <div class="heading-content"><h2>发起研究</h2><p>设置问题、检索模式和预算</p></div>
+              <div class="heading-content"><h2>发起研究</h2></div>
             </div>
             <div class="form-content">
               <div class="field-heading"><label for="question">研究问题</label><button type="button" class="text-button" @click="question = example">载入样例 <ArrowDownRight :size="14" /></button></div>
-              <textarea id="question" v-model="question" required maxlength="4000" placeholder="输入你要研究的问题" rows="4"></textarea>
+              <textarea id="question" ref="questionInput" v-model="question" required maxlength="4000" placeholder="输入你要研究的问题" rows="4"></textarea>
               <fieldset>
                 <legend>运行模式</legend>
                 <div class="mode-list">
