@@ -4,7 +4,7 @@
 
 打开 Apple Silicon 的 DMG，把 ResearchOS 拖入「应用程序」。应用内含 Python 研究服务和 Vue 工作台。
 部署目标是 macOS 14 及更新版本的 Apple Silicon。当前构建为预览版，使用本地临时签名，尚未通过 Apple 公证。
-可从源码构建 0.3.3，或下载已发布的 0.3.1 预览版。Gatekeeper 提示可参阅 Apple 的说明。[下载 0.3.1](https://github.com/JackeyChen-Yu/ResearchOS/releases/tag/v0.3.1) · [在 Mac 上安全地打开应用](https://support.apple.com/102445)
+Gatekeeper 提示可参阅 Apple 的说明。[下载 0.3.2](https://github.com/JackeyChen-Yu/ResearchOS/releases/tag/v0.3.2) · [在 Mac 上安全地打开应用](https://support.apple.com/102445)
 
 在「设置」保存模型 API 后，进入「新建研究」，输入问题并选择「研究报告」或「论文检索」。两种任务均使用自己连接的模型。
 研究历史包含任务状态、报告与可核查的引用。Markdown 和 JSON 通过系统存储对话框导出。
@@ -17,7 +17,7 @@
 
 在「设置」选择 DeepSeek，填写自己的 API Key 并保存。预设提供 `https://api.deepseek.com` 与 `deepseek-flash`。
 保存后可读取模型列表，或用一次简短请求验证结构化输出。新任务直接使用已保存的设置。
-0.3.3 起，连接配置和密钥以明文 JSON 存放在 `~/Library/Application Support/ResearchOS/.connection.json`，文件权限为 `0600`，供当前 macOS 用户读写。从旧版升级时，原先仅保存在钥匙串中的密钥需在设置中重新输入并保存一次。
+0.3.2 起，连接配置和密钥以明文 JSON 存放在 `~/Library/Application Support/ResearchOS/.connection.json`，文件权限为 `0600`，供当前 macOS 用户读写。从旧版升级时，原先仅保存在钥匙串中的密钥需在设置中重新输入并保存一次。
 如果模型列表能读取，而输出验证提示这次结构化内容为空，可以再次点击验证。提示会区分连接状态与这次生成结果。每次点击只发送一次验证请求。[DeepSeek JSON 输出说明](https://api-docs.deepseek.com/zh-cn/guides/json_mode/)
 如果旧应用数据目录里已有 `.env`，可在设置页点击「导入旧配置」。
 

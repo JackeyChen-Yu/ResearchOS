@@ -2,12 +2,12 @@
 
 ResearchOS 是面向论文研究的 macOS 桌面应用。连接自己的模型 API 后，可以用自然语言查找论文、比较方法，或生成一份带出处的研究报告。报告里的引用可以展开查看来源、原文片段和发表日期。
 
-当前源码版本为 **0.3.3**。可从源码构建最新版，或下载已发布的 0.3.1 预览版。[下载 0.3.1](https://github.com/JackeyChen-Yu/ResearchOS/releases/tag/v0.3.1) · [桌面版使用说明](docs/macos.md)
+**[下载 ResearchOS 0.3.2](https://github.com/JackeyChen-Yu/ResearchOS/releases/tag/v0.3.2)** · [桌面版使用说明](docs/macos.md)
 
 ## 安装与使用
 
-1. 从 Release 下载 **ResearchOS-0.3.1-macOS-arm64.dmg**。打开 DMG，将 ResearchOS 拖入「应用程序」。部署目标为 Apple Silicon 的 macOS 14 及以上。
-2. 打开「设置」（⌘,），选择 DeepSeek 或填写 OpenAI 兼容服务的地址，输入自己的 API Key 并保存。可以在设置页测试连接。0.3.3 起，连接配置和密钥以明文存放在应用数据目录的 `.connection.json`，文件权限为 `0600`。从旧版升级后，原先仅保存在钥匙串中的密钥需重新输入一次。
+1. 从 Release 下载 **ResearchOS-0.3.2-macOS-arm64.dmg**。打开 DMG，将 ResearchOS 拖入「应用程序」。部署目标为 Apple Silicon 的 macOS 14 及以上。
+2. 打开「设置」（⌘,），选择 DeepSeek 或填写 OpenAI 兼容服务的地址，输入自己的 API Key 并保存。可以在设置页测试连接。0.3.2 起，连接配置和密钥以明文存放在应用数据目录的 `.connection.json`，文件权限为 `0600`。从旧版升级后，原先仅保存在钥匙串中的密钥需重新输入一次。
 3. 进入「新建研究」。选择「论文检索」生成候选文献与创新点梳理，或选择「研究报告」对问题和证据做综合分析。两种任务都使用已配置的模型。
 4. 从「研究历史」打开旧报告、核查引用或导出 Markdown / JSON。使用记录右侧的删除按钮并确认，可删除该任务的本地报告、证据与运行记录。
 
