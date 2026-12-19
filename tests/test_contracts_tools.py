@@ -35,8 +35,9 @@ def test_accepts_valid_dag_and_validates_input():
         Request(question=" ")
     with pytest.raises(ValidationError):
         SearchArgs(terms=("test",), limit=0)
+    assert Request(question="question", max_rounds=4).max_rounds == 4
     with pytest.raises(ValidationError):
-        Request(question="question", max_rounds=4)
+        Request(question="question", max_rounds=7)
 
 
 def test_search_matches_terms_with_explainable_score():

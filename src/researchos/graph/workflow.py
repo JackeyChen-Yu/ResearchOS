@@ -130,7 +130,7 @@ class Workflow:
                 id=task_id,
                 objective=gap.description,
                 acceptance=gap.acceptance,
-                allowed_tools=PAPER_TOOLS
+                allowed_tools=(state["request"].paper_sources or PAPER_TOOLS)
                 if state["request"].mode != "offline"
                 else ("search_local",),
                 query=gap.suggested_query,
@@ -238,7 +238,11 @@ class Workflow:
                 "worker_merged",
                 status,
                 task_id=task_id,
-                details={"evidence_ids": ids, "error_code": outcome.error},
+                details={
+                    "evidence_ids": ids,
+                    "error_code": outcome.error,
+                    "source_count": len(set(self.ledger.work_by_source.values())),
+                },
             )
         if self.trace.store:
             self.trace.store.put("ledger", self.ledger.snapshot())
@@ -533,6 +537,8 @@ class Workflow:
             dropped_claims=dropped,
             mode=state["request"].mode,
             leads=self.ledger.leads(),
+            publication_dates=state["request"].publication_dates,
+            research_date=state["request"].research_date,
         )
         self.trace.emit(
             "publish",

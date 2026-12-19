@@ -10,6 +10,20 @@ export interface Config {
   max_rounds: number
   max_model_calls: number
   max_estimated_tokens: number
+  default_rounds: number
+  round_limit: number
+  default_tools: number
+}
+export interface ConnectionProfile {
+  provider: 'deepseek' | 'compatible'
+  base_url: string
+  model: string
+  has_key: boolean
+  openalex_enabled: boolean
+  has_openalex_key: boolean
+  legacy_available: boolean
+  editable: boolean
+  storage_error: string | null
 }
 export interface Task {
   id: string
@@ -25,6 +39,8 @@ export interface JobListItem {
   status: JobState
   mode: Mode
   report_ready: boolean
+  model?: string
+  finished_at?: string
 }
 export interface Run extends JobListItem {
   plans: Plan[]
@@ -34,8 +50,14 @@ export interface Run extends JobListItem {
   approval?: { description: string }
   error?: { message: string }
   cancel_requested: boolean
-  remaining: { tools: number; models: number } | null
-  usage: { local_tool_calls: number; external_tool_calls: number; model_calls: number; cost?: number | null }
+  remaining: { tools: number; models: number; rounds: number } | null
+  source_count?: number
+  publication_years?: [number, number] | null
+  publication_dates?: [string, string] | null
+  research_date?: string | null
+  paper_sort?: 'relevance' | 'recent' | 'citations' | null
+  paper_sources?: ('search_arxiv' | 'search_openalex')[] | null
+  usage: { local_tool_calls: number; external_tool_calls: number; model_calls: number; cost?: number | null; input_tokens?: number; output_tokens?: number }
 }
 export interface TraceEvent {
   event_id: number
@@ -58,6 +80,9 @@ export interface Source {
   canonical_url: string
   source_type: string
   retrieved_at: string
+  published_at?: string | null
+  cited_by_count?: number | null
+  citation_count_retrieved_at?: string | null
 }
 export interface Card { evidence: Evidence; source: Source; verified: boolean }
 export interface Claim { claim_id: string; kind: string; text: string; evidence_ids: string[] }
@@ -67,6 +92,8 @@ export interface Report {
   mode: Mode
   status: JobState
   stop_reason: string
+  publication_dates?: [string, string] | null
+  research_date?: string | null
   summary_claims: Claim[]
   sections: { title: string; claims: Claim[] }[]
   limitations: Claim[]
@@ -110,7 +137,7 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
     if (Array.isArray(detail)) detail = detail.map(item => item.msg).join('；')
     throw new Error(typeof detail === 'string' ? detail : `请求失败（${response.status}）`)
   }
-  return response.json() as Promise<T>
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }
 export function post<T>(path: string, data: object = {}): Promise<T> {
   return api<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })

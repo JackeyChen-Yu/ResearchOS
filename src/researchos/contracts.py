@@ -1,13 +1,16 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, PlainSerializer, model_validator
 
-from researchos.config import Mode
+from researchos.config import MAX_RESEARCH_ROUNDS, Mode
+from researchos.publication_dates import DateRange, validate_date_range
 
 type SerializedURL = Annotated[HttpUrl, PlainSerializer(str, return_type=str)]
 
 type PaperTool = Literal["search_openalex", "search_arxiv"]
+type ResearchOutput = Literal["report", "literature"]
+type PaperSort = Literal["relevance", "recent", "citations"]
 type Strategy = Literal["B0", "B1", "F", "A1", "A2", "A3"]
 type ToolName = Literal["search_local", "search_openalex", "search_arxiv"]
 
@@ -20,7 +23,7 @@ class Request(Contract):
     question: str = Field(min_length=1, max_length=4000)
     mode: Mode = "offline"
     max_tools: int = Field(18, ge=1, le=18)
-    max_rounds: int = Field(3, ge=1, le=3)
+    max_rounds: int = Field(3, ge=1, le=MAX_RESEARCH_ROUNDS)
     max_active_seconds: int = Field(180, gt=0, le=180)
     max_concurrency: int = Field(3, ge=1, le=3)
     max_model_calls: int = Field(24, ge=1, le=24)
@@ -30,11 +33,24 @@ class Request(Contract):
     project_id: str = Field("default", min_length=1, max_length=64, pattern=r"^[\w.-]+$")
     remember: bool = False
     strategy: Strategy = "F"
+    output: ResearchOutput = "report"
+    paper_sources: tuple[PaperTool, ...] | None = Field(None, min_length=1, max_length=2)
+    publication_years: tuple[int, int] | None = None
+    publication_dates: DateRange | None = None
+    research_date: date | None = None
+    paper_sort: PaperSort = "relevance"
+    report_language: Literal["zh", "en"] = "zh"
 
     @model_validator(mode="after")
     def live_model_floor(self) -> Self:
         if self.mode == "live" and self.max_model_calls < 4:
             raise ValueError("live 至少需要 4 次模型请求额度")
+        if self.publication_years:
+            PaperSearchArgs(query="validate", year_range=self.publication_years)
+        if self.publication_dates:
+            validate_date_range(self.publication_dates)
+        if self.paper_sources and len(set(self.paper_sources)) != len(self.paper_sources):
+            raise ValueError("论文来源不能重复")
         return self
 
 
@@ -92,9 +108,13 @@ class PaperSearchArgs(Contract):
     query: str = Field(min_length=1, max_length=500)
     limit: int = Field(3, ge=1, le=5)
     year_range: tuple[int, int] | None = None
+    date_range: DateRange | None = None
+    sort: PaperSort = "relevance"
 
     @model_validator(mode="after")
     def ordered_years(self) -> Self:
+        if self.date_range:
+            validate_date_range(self.date_range)
         if self.year_range:
             first, last = self.year_range
             if not 1800 <= first <= last <= 2100:
@@ -114,6 +134,7 @@ class Paper(Contract):
     arxiv_id: str | None = None
     version: str | None = None
     published_at: datetime | None = None
+    cited_by_count: int | None = Field(None, ge=0)
     abstract: str | None = Field(None, max_length=12000)
     provider: PaperTool
 
@@ -135,6 +156,8 @@ class Source(Contract):
     doi: str | None = None
     arxiv_id: str | None = None
     published_at: datetime | None = None
+    cited_by_count: int | None = Field(None, ge=0)
+    citation_count_retrieved_at: datetime | None = None
     retrieved_at: datetime
     content_hash: str
     source_type: Literal["fictitious", "paper"] = "fictitious"
@@ -231,6 +254,8 @@ class Report(ReportDraft):
     status: Literal["completed", "partial", "insufficient_evidence"]
     dropped_claims: int = Field(0, ge=0)
     leads: tuple[Source, ...] = ()
+    publication_dates: DateRange | None = None
+    research_date: date | None = None
 
 
 class Event(Contract):

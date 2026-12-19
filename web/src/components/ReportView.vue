@@ -62,6 +62,8 @@ async function openEvidence(id: string) {
         <div class="tag-row"><span class="tag">{{ modeLabel(report.mode) }}</span><span class="tag">{{ label(report.status) }}</span></div>
         <h2>{{ report.title }}</h2>
         <p>{{ report.question }}</p>
+        <p v-if="report.publication_dates">检索日期范围 · {{ report.publication_dates.join(' 至 ') }}</p>
+        <p v-if="report.research_date">研究基准日 · {{ report.research_date }}</p>
       </div>
       <div class="download-actions">
         <a class="button secondary compact" :href="`/api/runs/${runId}/report?format=md&download=true`"><Download :size="15" /> Markdown</a>
@@ -99,6 +101,13 @@ async function openEvidence(id: string) {
       <h3>{{ card.source.title }}</h3>
       <blockquote>{{ card.evidence.exact_span }}</blockquote>
       <dl class="evidence-meta">
+        <template v-if="card.source.published_at">
+          <dt>发表日期</dt><dd>{{ card.source.published_at.slice(0, 10) }}</dd>
+        </template>
+        <template v-if="card.source.cited_by_count != null">
+          <dt>OpenAlex 引用次数</dt>
+          <dd>{{ card.source.cited_by_count }}<template v-if="card.source.citation_count_retrieved_at"> · 截至 {{ card.source.citation_count_retrieved_at.slice(0, 10) }}</template></dd>
+        </template>
         <dt>字符区间</dt><dd>{{ card.evidence.locator.start }}–{{ card.evidence.locator.end }}</dd>
         <dt>快照</dt><dd>{{ card.evidence.snapshot_id }}</dd>
         <dt>获取时间</dt><dd>{{ new Date(card.source.retrieved_at).toLocaleString('zh-CN') }}</dd>

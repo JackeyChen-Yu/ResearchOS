@@ -19,6 +19,17 @@ const stage = computed(() => {
   return 0
 })
 const plan = computed(() => props.run?.plans.at(-1))
+const searchScope = computed(() => {
+  const run = props.run
+  if (!run?.paper_sources?.length) return ''
+  const pieces: string[] = run.paper_sources.map(source => source === 'search_arxiv' ? 'arXiv' : 'OpenAlex')
+  if (run.publication_dates) pieces.push(run.publication_dates.join(' 至 '))
+  else if (run.publication_years) pieces.push(run.publication_years.join('–') + ' 年')
+  if (run.research_date) pieces.push('基准日 ' + run.research_date)
+  if (run.paper_sort === 'citations') pieces.push('OpenAlex 引用次数排序')
+  if (run.paper_sort === 'recent') pieces.push('按发表日期排序')
+  return pieces.join(' · ')
+})
 const clock = (time: string) => new Date(time).toLocaleTimeString('zh-CN', {
   hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit',
 })
@@ -28,7 +39,7 @@ const clock = (time: string) => new Date(time).toLocaleTimeString('zh-CN', {
   <section class="card monitor" aria-label="研究进度">
     <div class="card-header">
       <div class="card-icon"><Activity :size="19" /></div>
-      <div class="heading-content"><h2>研究进度</h2><p>{{ run ? '任务、决策与可追溯事件' : '查看任务派发和补检决策' }}</p></div>
+      <div class="heading-content"><h2>研究进度</h2><p v-if="run?.model">{{ run.model }}</p></div>
       <span v-if="run" class="status" :class="`status-${run.status}`"><i></i>{{ label(run.status) }}</span>
     </div>
     <ol v-if="run" class="stage-flow" aria-label="流程阶段">
@@ -37,21 +48,29 @@ const clock = (time: string) => new Date(time).toLocaleTimeString('zh-CN', {
       </li>
     </ol>
     <div v-if="run?.remaining" class="run-budget">
+      <span>轮次 <strong>{{ run.plans.length }} / {{ run.remaining.rounds }}</strong></span>
+      <span v-if="run.mode !== 'offline' && run.source_count">已找到 <strong>{{ run.source_count }}</strong> 条来源</span>
       <span>已用检索 <strong>{{ run.usage.local_tool_calls + run.usage.external_tool_calls }}</strong></span>
       <span>剩余检索 <strong>{{ run.remaining.tools }}</strong></span>
-      <span v-if="run.mode === 'live'">剩余模型 <strong>{{ run.remaining.models }}</strong></span>
+      <template v-if="run.mode === 'live'">
+        <span>模型请求 <strong>{{ run.usage.model_calls }}</strong></span>
+        <span>剩余模型 <strong>{{ run.remaining.models }}</strong></span>
+        <span v-if="run.usage.input_tokens != null">Token <strong>{{ run.usage.input_tokens + (run.usage.output_tokens ?? 0) }}</strong></span>
+        <span v-if="run.report_ready && run.usage.cost == null">费用未知</span>
+      </template>
     </div>
+    <div v-if="searchScope" class="stop-note">{{ searchScope }}</div>
     <div v-if="run?.stop_reason" class="stop-note">停止原因 · {{ label(run.stop_reason) }}</div>
-    <div v-if="run?.gap" class="gap-note"><GitBranch :size="17" /><div><b>证据缺口</b><p>{{ run.gap.description }}</p></div></div>
-    <div v-if="plan" class="plan-region">
-      <h3><Layers3 :size="16" /> 计划 {{ plan.version }}</h3>
+    <details v-if="run?.gap" class="gap-note"><summary><GitBranch :size="17" /> 证据缺口</summary><p>{{ run.gap.description }}</p></details>
+    <details v-if="plan" class="plan-region">
+      <summary><Layers3 :size="16" /> 第 {{ plan.version }} 轮检索计划</summary>
       <ul>
         <li v-for="task in plan.tasks" :key="task.id">
           <div><strong>{{ task.objective }}</strong><small v-if="task.depends_on.length">依赖 {{ task.depends_on.join('、') }}</small></div>
           <span class="tag">{{ label(run?.tasks[task.id]?.status ?? 'pending') }}</span>
         </li>
       </ul>
-    </div>
+    </details>
     <div class="timeline-content">
       <div v-if="timeline.length" class="timeline-title">
         <h3>事件记录</h3><span v-if="isActive(run?.status)" class="muted">{{ connected ? '事件流已连接' : '连接中' }}</span>

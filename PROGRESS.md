@@ -283,4 +283,18 @@ Ruff、格式检查、mypy 与全量 `pytest -q -m 'not live'` 均退出 0，78 
 - [桌面后端](src/researchos/desktop.py) 复用原有研究与证据图，使用动态回环端口和每次启动生成的会话凭证。应用使用独立的 Application Support 目录，退出时关闭启动管道。附带的评测来自 Phase 6 已执行的合成语料归档。
 - 本机 macOS 27.0.1 arm64 实测。Ruff、格式检查、mypy、79 项 Python 测试与离线 Smoke 12/12 均通过。Vue 类型检查、4 项前端单测、4 项 Edge 端到端测试及 Vite 构建均通过。
 - 编译调试时修正了图标的位图参数。最终构建使用 `bash scripts/build_macos.sh dist/macos-release`，通过 app 签名结构和 DMG 校验。候选 DMG 挂载后复制到临时位置，包内服务实际完成研究、可定位引用与报告下载，AppKit 窗口实际显示工作台。原始日志在 `runs/macos-validation/`。
-- 发布目标为 [GitHub v0.2.0](https://github.com/JackeyChen-Yu/ResearchOS/releases/tag/v0.2.0)，资产为 Apple Silicon 的 DMG 和 SHA-256 校验文件。默认部署目标为 macOS 14。当前证书列表无 Developer ID，交付为临时签名的预览版，未执行 Apple 公证或真实 API 运行。
+- 最终 DMG 再次独立挂载，包内服务通过启动、访问控制、离线研究、引用核验、导出和退出验收。原生窗口提交的离线运行达到 `evidence_sufficient`，发布 3 条引用。
+- [GitHub v0.2.0](https://github.com/JackeyChen-Yu/ResearchOS/releases/tag/v0.2.0) 已公开，DMG 和校验文件的远端大小与 SHA-256 摘要均核对一致。[托管离线 CI](https://github.com/JackeyChen-Yu/ResearchOS/actions/runs/50463350690) 已通过。部署目标为 macOS 14、Apple Silicon。当前证书列表无 Developer ID，交付为临时签名的预览版，未执行 Apple 公证或真实 API 运行。
+
+## 0.3.0 · 客户端设置与在线研究
+
+- 按 [桌面版产品大纲](docs/product-outline.md) 重做主流程。客户端可保存及导入模型连接、测试服务并读取模型列表。密钥由 macOS 钥匙串保存。研究报告和论文检索均运行模型研究图，历史记录与报告归入各自任务。
+- 桌面默认 4 轮、12 次检索和 24 次模型请求。高级选项支持 1–6 轮。研究任务保存来源、时间范围及排序，OpenAlex 提供的引用次数与获取日期随证据保存。进度区可折叠长计划和证据缺口。
+- Ruff、格式检查、mypy、81 项 Python 测试和 12 项机制检查通过。Vue 类型检查、4 项单测与 4 项浏览器端到端测试通过。模拟接口测试覆盖论文检索触发模型规划、选源、审查、写作和引用复核。本阶段的模型请求验证使用模拟接口。
+- 本地构建为 `dist/macos-030/ResearchOS-0.3.0-macOS-arm64.dmg`。挂载、SHA-256、应用签名校验、包内服务测试及独立模拟凭证的实际钥匙串读写均通过。日志位于 `runs/macos-030-validation/`。
+
+## 0.3.1 · 研究历史和精确日期检索
+
+- 研究历史支持确认后删除单条记录。队列内或持有执行锁的任务会拒绝删除。浏览器覆盖取消删除与确认删除，API 测试验证对应记录消失且其他记录仍可打开。
+- 固定研究基准日并解析「近三个月」等相对时间。arXiv 与 OpenAlex 接收明确的日期参数，具有精确日期窗口的任务过滤缺少日期或超出区间的候选。补检、任务详情和报告共用保存下来的区间。
+- 重写 README，更新 macOS 使用说明与 0.3.1 发布说明。Ruff、格式检查、mypy、89 项 Python 测试、4 项前端单测和 5 项浏览器端到端测试已通过。模型调用验证使用模拟接口。日志与打包验证产物位于 `runs/macos-031-validation/`。

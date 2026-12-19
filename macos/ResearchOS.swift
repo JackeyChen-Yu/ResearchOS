@@ -1,5 +1,33 @@
 import AppKit
+import Security
 import WebKit
+
+private func keychainCommand(_ args: [String]) -> Int32 {
+    guard args.count == 2, ["read", "write"].contains(args[0]) else { return 2 }
+    let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "org.researchos.desktop.connection",
+        kSecAttrAccount as String: args[1],
+    ]
+    if args[0] == "read" {
+        var request = query
+        request[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return 0 }
+        guard status == errSecSuccess, let data = result as? Data else { return 1 }
+        FileHandle.standardOutput.write(data)
+        return 0
+    }
+    let data = FileHandle.standardInput.readDataToEndOfFile()
+    guard !data.isEmpty, data.count < 65_536 else { return 2 }
+    let update = [kSecValueData as String: data]
+    var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+    if status == errSecItemNotFound {
+        status = SecItemAdd(query.merging(update) { _, new in new } as CFDictionary, nil)
+    }
+    return status == errSecSuccess ? 0 : 1
+}
 
 private struct EngineSession: Decodable {
     let port: Int
@@ -81,7 +109,7 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
     }
 
     private func startEngine() {
-        guard let resources = Bundle.main.resourceURL else {
+        guard let resources = Bundle.main.resourceURL, let launcher = Bundle.main.executableURL else {
             showStatus("应用资源不完整，请重新安装 ResearchOS。", waiting: false)
             return
         }
@@ -100,9 +128,10 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
             }
             let log = try FileHandle(forWritingTo: logURL)
             try log.truncate(atOffset: 0)
-            process.executableURL = Bundle.main.executableURL?.deletingLastPathComponent()
+            process.executableURL = launcher.deletingLastPathComponent()
                 .appendingPathComponent("researchos-engine")
-            process.arguments = ["--app-data", data.path, "--web-dir", resources.appendingPathComponent("web").path]
+            process.arguments = ["--app-data", data.path, "--web-dir", resources.appendingPathComponent("web").path,
+                                 "--launcher", launcher.path]
             process.standardInput = input
             process.standardOutput = output
             process.standardError = log
@@ -227,16 +256,19 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
 
     private func installMenus() {
         let main = NSMenu()
+        let settings = command("设置…", #selector(showSettings), ",")
+        settings.target = self
         menu("ResearchOS", items: [
             command("关于 ResearchOS", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            .separator(),
+            settings,
             .separator(),
             command("退出 ResearchOS", #selector(NSApplication.terminate(_:)), "q"),
         ], within: main)
         let new = command("新建研究", #selector(newResearch), "n")
         let folder = command("打开数据目录", #selector(revealData))
-        let settings = command("显示模型配置文件", #selector(revealConfiguration))
-        for item in [new, folder, settings] { item.target = self }
-        menu("文件", items: [new, .separator(), folder, settings], within: main)
+        for item in [new, folder] { item.target = self }
+        menu("文件", items: [new, .separator(), folder], within: main)
         menu("编辑", items: [
             command("撤销", Selector(("undo:")), "z"),
             command("剪切", #selector(NSText.cut(_:)), "x"),
@@ -267,15 +299,8 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
 
     @objc private func revealData() { NSWorkspace.shared.open(data) }
 
-    @objc private func revealConfiguration() {
-        let file = data.appendingPathComponent(".env")
-        if !FileManager.default.fileExists(atPath: file.path),
-           let template = Bundle.main.url(forResource: "env", withExtension: "example"),
-           let contents = try? Data(contentsOf: template) {
-            try? contents.write(to: file, options: .withoutOverwriting)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        }
-        NSWorkspace.shared.activateFileViewerSelecting([file])
+    @objc private func showSettings() {
+        web?.evaluateJavaScript("window.dispatchEvent(new Event('researchos:settings'))", completionHandler: nil)
     }
 }
 
@@ -283,6 +308,10 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
 struct ResearchOS {
     @MainActor
     static func main() {
+        let args = CommandLine.arguments.dropFirst()
+        if args.first == "--keychain" {
+            exit(keychainCommand(Array(args.dropFirst())))
+        }
         let app = NSApplication.shared
         let workbench = Workbench()
         app.setActivationPolicy(.regular)

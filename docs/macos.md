@@ -2,20 +2,26 @@
 
 ## 安装
 
-下载 Apple Silicon 的 DMG，打开后把 ResearchOS 拖入「应用程序」。应用内含 Python 研究服务、Vue 工作台与离线语料。
+打开 Apple Silicon 的 DMG，把 ResearchOS 拖入「应用程序」。应用内含 Python 研究服务和 Vue 工作台。
 部署目标是 macOS 14 及更新版本的 Apple Silicon。当前构建为预览版，使用本地临时签名，尚未通过 Apple 公证。
-Gatekeeper 提示可参阅 Apple 的说明。[GitHub Release](https://github.com/JackeyChen-Yu/ResearchOS/releases/tag/v0.2.0) · [在 Mac 上安全地打开应用](https://support.apple.com/102445)
+Gatekeeper 提示可参阅 Apple 的说明。[下载 0.3.1](https://github.com/JackeyChen-Yu/ResearchOS/releases/tag/v0.3.1) · [在 Mac 上安全地打开应用](https://support.apple.com/102445)
 
-在工作台中选择「离线语料」并点「开始研究」。报告可打开定位到原文的引用，Markdown 和 JSON 通过系统存储对话框导出。
-「评测结果」含随应用发布的合成语料实测归档。键盘可用 ⌘N 新建研究、⌃⌘S 显示或隐藏边栏、⌘W 关闭窗口。
+在「设置」保存模型 API 后，进入「新建研究」，输入问题并选择「研究报告」或「论文检索」。两种任务均使用自己连接的模型。
+研究历史包含任务状态、报告与可核查的引用。Markdown 和 JSON 通过系统存储对话框导出。
+历史记录右侧的删除按钮会打开确认框。确认后删除该任务的报告、证据和运行记录。删除正在执行的研究前，先停止任务并等待当前请求结束。
+键盘可用 ⌘, 打开设置、⌘N 新建研究、⌃⌘S 显示或隐藏边栏、⌘W 关闭窗口。
 窗口、菜单、存储对话框由 AppKit 提供。内容使用系统字体和随外观切换的明暗配色。
 [Apple 边栏设计指南](https://developer.apple.com/design/human-interface-guidelines/sidebars)
 
 ## 使用 DeepSeek
 
-在应用菜单「文件」选择「显示模型配置文件」。在 Finder 中用文本编辑器打开选中的 `.env`，设置
-`LLM_BASE_URL=https://api.deepseek.com`、`LLM_MODEL=deepseek-flash` 和自己的 `LLM_API_KEY`。
-退出并重新打开应用，再选择「模型研究」。对每次联网研究仍需确认发送范围。
+在「设置」选择 DeepSeek，填写自己的 API Key 并保存。预设提供 `https://api.deepseek.com` 与 `deepseek-flash`。
+保存后可读取模型列表，或用一次简短请求验证结构化输出。密钥存入 macOS 钥匙串，新任务直接使用已保存的设置。
+如果旧应用数据目录里已有 `.env`，可在设置页点击「导入旧配置」。
+
+默认提供 arXiv，OpenAlex 可在设置中启用。默认预算为 4 轮、12 次检索和 24 次模型请求，证据充分时提前结束。高级选项允许把轮次调整到 1–6 轮。
+「近三个月」按任务启动当天往前推三个自然月，并包含起止日。例如在 2026-12-19 启动时，检索范围为 2026-09-19 至 2026-12-19。补检使用同一范围，任务详情和报告都显示日期。高级选项可指定其他起止日期。只有「最近」这类未指定时长的表达时，沿用上一自然年和当前自然年的默认范围。
+在启用 OpenAlex 的热度查询中，可用其引用次数排序。arXiv 的时间筛选以提交日期为准。
 
 配置、研究报告、引用快照和运行数据库位于 `~/Library/Application Support/ResearchOS/`。
 菜单「文件 → 打开数据目录」可直接定位。移除应用后该目录仍保留，可先备份再按需清理。

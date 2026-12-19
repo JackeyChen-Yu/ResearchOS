@@ -1,7 +1,7 @@
 import json
 from contextlib import AbstractContextManager, closing, nullcontext
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from time import time
 from typing import Literal, cast
@@ -26,6 +26,7 @@ from researchos.persistence.run import RunStore, exclusive_run
 from researchos.providers.chat import ChatClient, ModelError
 from researchos.providers.offline import ResearchAdapter, RuleAdapter
 from researchos.providers.papers import PAPER_TOOLS, PROMPT_VERSION, LiveAdapter, PapersAdapter
+from researchos.publication_dates import relative_publication_dates
 from researchos.storage import Trace, write_json, write_jsonl, write_text
 from researchos.tools.local import Fixture, LocalCorpus
 from researchos.tools.papers import PaperTools
@@ -97,6 +98,20 @@ def execute(
     paper_source: PaperTool | None = None,
     reserved_directory: Path | None = None,
 ) -> Run:
+    if request.mode == "live" and corpus is None and request.research_date is None:
+        today = date.today()
+        dates = request.publication_dates
+        if dates is None and request.publication_years is None:
+            dates = relative_publication_dates(request.question, today)
+        request = request.model_copy(
+            update={
+                "research_date": today,
+                "publication_dates": dates,
+                "paper_sort": "recent"
+                if dates and request.paper_sort == "relevance"
+                else request.paper_sort,
+            }
+        )
     memory = memory_for(settings) if request.strategy != "A3" else None
     if request.remember and memory is None:
         raise ValueError("保存经验需要启用 ENABLE_LONG_TERM_MEMORY")
@@ -286,6 +301,7 @@ def drive(
                 ledger.sources,
                 tuple(json.loads(store.get("memory_hints") or "[]")),
                 frozen=corpus is not None,
+                request=request,
             )
             if corpus is None or request.strategy not in ("B0", "B1"):
                 policy = selected
@@ -477,7 +493,10 @@ def export(
 
 def read_manifest(directory: Path) -> dict[str, object]:
     file = directory / "manifest.json"
-    return cast(dict[str, object], json.loads(file.read_bytes())) if file.is_file() else {}
+    try:
+        return cast(dict[str, object], json.loads(file.read_bytes()))
+    except FileNotFoundError:
+        return {}
 
 
 def cancel_run(runs_dir: Path, run_id: str) -> dict[str, object]:

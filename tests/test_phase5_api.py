@@ -72,6 +72,25 @@ def test_start_status_report_evidence_download_and_sse_replay(client):
     assert client.get("/api/runs").json()[0]["run_id"] == done["run_id"]
 
 
+def test_delete_one_history_record_and_respect_process_lock(client, tmp_path):
+    from researchos.persistence.run import exclusive_run
+
+    target = start(client)
+    existing = start(client)
+    done = wait_state(client, target, {"completed"})
+    wait_state(client, existing, {"completed"})
+    folder = tmp_path / "runs" / done["run_id"]
+    with exclusive_run(folder):
+        assert client.delete(target).status_code == 409
+    assert client.get(target + "/report").status_code == 200
+    assert client.delete(target).status_code == 204
+    assert not folder.exists()
+    assert client.delete(target).status_code == 404
+    assert client.get(target + "/report").status_code == 404
+    assert len(client.get("/api/runs").json()) == 1
+    assert client.get(existing + "/report").status_code == 200
+
+
 def test_approval_cancel_resume_and_security(client):
     url = start(client, require_approval=True)
     paused = wait_state(client, url, {"awaiting_approval"})

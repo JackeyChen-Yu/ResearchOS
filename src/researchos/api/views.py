@@ -62,7 +62,10 @@ def events_after(directory: Path, after: int = 0) -> list[Event]:
 
 
 def read_json(path: Path, fallback: Any = None) -> Any:
-    return json.loads(path.read_bytes()) if path.is_file() else fallback
+    try:
+        return json.loads(path.read_bytes())
+    except FileNotFoundError:
+        return fallback
 
 
 def run_status(directory: Path, active: bool, manifest: dict[str, object] | None = None) -> str:
@@ -81,10 +84,8 @@ def run_status(directory: Path, active: bool, manifest: dict[str, object] | None
 
 def run_header(directory: Path, active: bool) -> tuple[dict[str, object], Request | None]:
     manifest = read_manifest(directory)
-    request_json = directory / "request.json"
-    request = (
-        Request.model_validate_json(request_json.read_bytes()) if request_json.is_file() else None
-    )
+    request_data = read_json(directory / "request.json")
+    request = Request.model_validate(request_data) if request_data is not None else None
     return {
         **manifest,
         "run_id": directory.name,
@@ -103,7 +104,12 @@ def run_view(directory: Path, active: bool) -> dict[str, object]:
         plans = [event.details for event in rows if event.event_type == "plan_created"]
     latest: dict[str, object] = {}
     gap = None
+    source_count = 0
     for event in rows:
+        if event.event_type == "worker_merged":
+            count = event.details.get("source_count")
+            if isinstance(count, int):
+                source_count = count
         if event.event_type == "evidence_reviewed":
             gap = event.details.get("gap")
         if event.task_id and event.event_type in (
@@ -136,7 +142,14 @@ def run_view(directory: Path, active: bool) -> dict[str, object]:
         "tasks": read_json(directory / "task_results.json", latest),
         "gap": gap,
         "usage": usage,
+        "source_count": source_count,
+        "publication_years": request.publication_years if request else None,
+        "publication_dates": request.publication_dates if request else None,
+        "research_date": request.research_date if request else None,
+        "paper_sort": request.paper_sort if request else None,
+        "paper_sources": request.paper_sources if request else None,
         "remaining": {
+            "rounds": request.max_rounds,
             "tools": max(
                 0,
                 request.max_tools

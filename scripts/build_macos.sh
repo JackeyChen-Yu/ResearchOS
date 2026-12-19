@@ -41,15 +41,7 @@ cp macos/Info.plist "$staged/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$staged/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $version" "$staged/Info.plist"
 ditto web/dist "$resources/web"
-cp .env.example "$resources/env.example"
 "$python" macos/notices.py "$resources/ThirdPartyNotices" "$work/deps" "$root/web/node_modules"
-for suite in dev frozen memory smoke; do
-  target="$resources/evaluations/sample-$suite"
-  mkdir -p "$target"
-  for name in manifest.json metrics.csv per_task.jsonl; do
-    cp "examples/phase6/$suite/$name" "$target/$name"
-  done
-done
 
 codesign --force --sign - "$executables/researchos-engine"
 codesign --force --sign - "$work/image/ResearchOS.app"

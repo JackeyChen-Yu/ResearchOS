@@ -109,6 +109,12 @@ class Ledger:
             doi=doi or (previous.doi if previous else None),
             arxiv_id=arxiv_id or (previous.arxiv_id if previous else None),
             published_at=paper.published_at or (previous.published_at if previous else None),
+            cited_by_count=paper.cited_by_count
+            if paper.cited_by_count is not None
+            else (previous.cited_by_count if previous else None),
+            citation_count_retrieved_at=datetime.now(UTC)
+            if paper.cited_by_count is not None
+            else (previous.citation_count_retrieved_at if previous else None),
             retrieved_at=previous.retrieved_at if previous else datetime.now(UTC),
             content_hash=previous.content_hash if previous else content_hash,
             source_type="paper",

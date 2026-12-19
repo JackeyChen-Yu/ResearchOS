@@ -1,0 +1,152 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { KeyRound, LibraryBig } from 'lucide-vue-next'
+import { api, post, type ConnectionProfile } from '../api'
+
+const props = defineProps<{ profile: ConnectionProfile }>()
+const emit = defineEmits<{ update: [profile: ConnectionProfile] }>()
+const provider = ref(props.profile.provider)
+const address = ref('')
+const model = ref('')
+const key = ref('')
+const openalex = ref(false)
+const openalexKey = ref('')
+const removeKey = ref(false)
+const removeOpenAlexKey = ref(false)
+const models = ref<string[]>([])
+const busy = ref(false)
+const error = ref('')
+const status = ref('')
+const results = ref<Record<string, string>>({})
+
+watch(() => props.profile, profile => {
+  provider.value = profile.provider
+  address.value = profile.base_url
+  model.value = profile.model
+  openalex.value = profile.openalex_enabled
+  key.value = openalexKey.value = ''
+  removeKey.value = removeOpenAlexKey.value = false
+}, { immediate: true })
+
+const changed = computed(() => provider.value !== props.profile.provider || address.value.trim() !== props.profile.base_url
+  || model.value.trim() !== props.profile.model || openalex.value !== props.profile.openalex_enabled || !!key.value
+  || !!openalexKey.value || removeKey.value || removeOpenAlexKey.value)
+
+function preset() {
+  address.value = provider.value === 'deepseek' ? 'https://api.deepseek.com' : ''
+  model.value = provider.value === 'deepseek' ? 'deepseek-flash' : ''
+}
+
+async function perform(action: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = status.value = ''
+  try { await action() }
+  catch (reason) { error.value = (reason as Error).message }
+  finally { busy.value = false }
+}
+
+function save() {
+  return perform(async () => {
+    const result = await api<ConnectionProfile>('/api/preferences', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        provider: provider.value, base_url: address.value.trim(), model: model.value.trim(),
+        openalex_enabled: openalex.value,
+        api_key: removeKey.value ? '' : key.value.trim() || undefined,
+        openalex_key: removeOpenAlexKey.value ? '' : openalexKey.value.trim() || undefined,
+      }),
+    })
+    results.value = {}
+    models.value = []
+    emit('update', result)
+    status.value = '设置已保存'
+  })
+}
+
+function importLegacy() {
+  return perform(async () => {
+    emit('update', await post<ConnectionProfile>('/api/preferences/import'))
+    status.value = '旧配置已导入钥匙串'
+  })
+}
+
+function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
+  return perform(async () => {
+    results.value[kind] = ''
+    try {
+      const result = await post<{ message: string, models?: string[] }>('/api/preferences/check/' + kind)
+      if (kind === 'models') models.value = result.models ?? []
+      results.value[kind] = result.message
+    } catch (reason) {
+      results.value[kind] = (reason as Error).message
+    }
+  })
+}
+</script>
+
+<template>
+  <form class="settings-stack" @submit.prevent="save">
+    <p v-if="profile.storage_error" class="notice danger" role="alert">{{ profile.storage_error }}</p>
+    <p v-if="!profile.editable" class="notice">浏览器工作台读取启动环境。请在 macOS 客户端保存连接。</p>
+    <section v-if="profile.legacy_available" class="notice import-row">
+      <span>发现旧版配置，可以导入已填写的 API Key。</span>
+      <button type="button" class="button secondary compact" :disabled="busy" @click="importLegacy">导入旧配置</button>
+    </section>
+    <section class="card">
+      <div class="card-header"><div class="card-icon"><KeyRound :size="18" /></div><h2>模型连接</h2></div>
+      <div class="form-content">
+        <div class="settings-fields">
+          <label>服务商
+            <select v-model="provider" :disabled="busy || !profile.editable" @change="preset">
+              <option value="deepseek">DeepSeek</option>
+              <option value="compatible">OpenAI 兼容服务</option>
+            </select>
+          </label>
+          <label>API 地址
+            <input v-model="address" type="url" required placeholder="https://api.deepseek.com" :readonly="!profile.editable">
+          </label>
+          <label>默认模型
+            <input v-model="model" type="text" required list="provider-models" :readonly="!profile.editable">
+            <datalist id="provider-models"><option v-for="item in models" :key="item" :value="item" /></datalist>
+          </label>
+          <label>API Key
+            <input v-model="key" type="password" autocomplete="off" :disabled="!profile.editable || removeKey"
+              :placeholder="profile.has_key ? '已配置，输入新密钥可替换' : '输入你的 API Key'">
+          </label>
+        </div>
+        <label v-if="profile.has_key && profile.editable" class="check-row"><input v-model="removeKey" type="checkbox">移除已保存的 API Key</label>
+        <div class="control-actions">
+          <button type="button" class="button secondary" :disabled="busy || changed || !profile.has_key" @click="check('models')">测试连接并读取模型</button>
+          <button type="button" class="button secondary" :disabled="busy || changed || !profile.has_key" @click="check('research')">验证模型输出</button>
+        </div>
+        <p class="muted">验证模型输出会发送一次简短请求，供应商可能计费。</p>
+        <p v-if="results.models" class="connection-result" role="status">{{ results.models }}<template v-if="models.length"> · {{ models.length }} 个模型</template></p>
+        <p v-if="results.research" class="connection-result" role="status">{{ results.research }}</p>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-header"><div class="card-icon"><LibraryBig :size="18" /></div><h2>论文来源</h2></div>
+      <div class="form-content">
+        <div class="import-row"><span>arXiv</span><button type="button" class="button secondary compact" :disabled="busy" @click="check('arxiv')">测试 arXiv</button></div>
+        <p v-if="results.arxiv" class="muted" role="status">{{ results.arxiv }}</p>
+        <label class="check-row"><input v-model="openalex" type="checkbox" :disabled="!profile.editable">启用 OpenAlex</label>
+        <template v-if="openalex">
+          <label class="settings-key">OpenAlex API Key
+            <input v-model="openalexKey" type="password" autocomplete="off" :disabled="!profile.editable || removeOpenAlexKey"
+              :placeholder="profile.has_openalex_key ? '已配置' : '可选，使用 OpenAlex 单独的密钥'">
+          </label>
+          <label v-if="profile.has_openalex_key && profile.editable" class="check-row"><input v-model="removeOpenAlexKey" type="checkbox">移除已保存的 OpenAlex 密钥</label>
+          <button type="button" class="button secondary compact settings-test" :disabled="busy || changed" @click="check('openalex')">测试 OpenAlex</button>
+          <p v-if="results.openalex" class="muted" role="status">{{ results.openalex }}</p>
+        </template>
+      </div>
+    </section>
+    <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
+    <div class="import-row">
+      <button v-if="profile.editable" class="button primary" type="submit" :disabled="busy || !changed">保存设置</button>
+      <p v-if="status" class="connection-result" role="status">{{ status }}</p>
+    </div>
+  </form>
+</template>

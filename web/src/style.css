@@ -251,3 +251,38 @@ th { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+.settings-nav { margin-top: auto; }
+.composer-page, .settings-stack, .history-page, .research-detail { display: grid; gap: 16px; max-width: 880px; }
+.research-detail { max-width: 1040px; }
+.history-page { padding: 20px; gap: 8px; }
+.history-page .history-item { padding: 12px; }
+.history-page .history-item span { white-space: normal; overflow-wrap: anywhere; font-weight: 640; }
+.history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; border-bottom: 1px solid var(--line); }
+.history-delete:hover:not(:disabled) { background: var(--danger-bg); color: var(--danger); }
+.confirm-dialog { width: min(420px, calc(100% - 32px)); border: 1px solid var(--edge); border-radius: 14px; padding: 22px; background: var(--surface); color: var(--text); }
+.confirm-dialog::backdrop { background: #10182880; }
+.confirm-dialog h2 { font-size: 18px; }
+.confirm-dialog p { margin-top: 10px; }
+.delete-question { overflow-wrap: anywhere; color: var(--muted); }
+.confirm-dialog .control-actions { margin-top: 20px; justify-content: flex-end; }
+.button.danger { background: #ad352e; color: white; }
+.history-search, .settings-key, .settings-fields label { display: grid; gap: 7px; min-width: 0; }
+.settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.settings-fields input, .settings-key input, .history-search input { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); }
+.control-actions .check-row { padding-right: 8px; }
+.import-row, .start-row, .detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.detail-heading { align-items: flex-start; }
+.detail-heading h2 { font-size: 19px; overflow-wrap: anywhere; }
+.connection-result { color: var(--muted); font-size: 13px; }
+.settings-test { justify-self: start; }
+.advanced-options { border-top: 1px solid var(--line); padding-top: 12px; font-size: 13px; }
+.advanced-options > summary, .gap-note > summary, .plan-region > summary { cursor: pointer; font-weight: 660; }
+.advanced-options > div, .advanced-options > label { margin-top: 12px; }
+.research-outputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gap-note, .plan-region { display: block; }
+.gap-note > p { margin-top: 6px; }
+.gap-note svg, .plan-region svg { vertical-align: middle; }
+@media (max-width: 620px) {
+  .settings-fields { grid-template-columns: minmax(0, 1fr); }
+  .start-row, .detail-heading { flex-wrap: wrap; }
+}

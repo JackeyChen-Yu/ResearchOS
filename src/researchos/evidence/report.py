@@ -87,10 +87,19 @@ def markdown(
         "",
         escape_markdown(report.question),
         "",
-        "## 材料摘要" if report.mode == "papers" else "## 结论摘要",
-        "",
-        *(bullet(claim) for claim in report.summary_claims),
     ]
+    if report.publication_dates:
+        first, last = report.publication_dates
+        lines.extend((f"**检索日期范围** {first:%Y-%m-%d} 至 {last:%Y-%m-%d}", ""))
+    if report.research_date:
+        lines.extend((f"**研究基准日** {report.research_date:%Y-%m-%d}", ""))
+    lines.extend(
+        (
+            "## 材料摘要" if report.mode == "papers" else "## 结论摘要",
+            "",
+            *(bullet(claim) for claim in report.summary_claims),
+        )
+    )
     for section in report.sections:
         if section.claims:
             lines.extend(("", f"## {escape_markdown(section.title)}", ""))

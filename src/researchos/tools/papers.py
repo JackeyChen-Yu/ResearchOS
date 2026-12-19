@@ -1,6 +1,6 @@
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from hashlib import sha256
 from threading import Lock
 from time import monotonic, sleep, time
@@ -120,6 +120,9 @@ def parse_openalex(payload: object) -> tuple[Paper, ...]:
                     arxiv_id=arxiv_id,
                     version=version,
                     published_at=safe_date(item.get("publication_date")),
+                    cited_by_count=count
+                    if type(count := item.get("cited_by_count")) is int and count >= 0
+                    else None,
                     abstract=reconstruct_abstract(item.get("abstract_inverted_index")),
                     provider="search_openalex",
                 )
@@ -166,28 +169,41 @@ def parse_arxiv(payload: bytes) -> tuple[Paper, ...]:
 
 
 def query_parameters(tool: PaperTool, args: PaperSearchArgs) -> dict[str, str | int]:
+    dates = args.date_range
+    if dates is None and args.year_range:
+        first, last = args.year_range
+        dates = (date(first, 1, 1), date(last, 12, 31))
     if tool == "search_openalex":
         params: dict[str, str | int] = {
             "search": args.query,
             "per_page": args.limit,
             "select": "id,display_name,doi,publication_date,abstract_inverted_index,"
-            "primary_location,best_oa_location,locations",
+            "primary_location,best_oa_location,locations,cited_by_count",
         }
-        if args.year_range:
-            first, last = args.year_range
-            params["filter"] = (
-                f"from_publication_date:{first}-01-01,to_publication_date:{last}-12-31"
-            )
+        if dates:
+            start, end = dates
+            params["filter"] = f"from_publication_date:{start},to_publication_date:{end}"
+        if args.sort == "citations":
+            params["sort"] = "cited_by_count:desc"
+        elif args.sort == "recent":
+            params["sort"] = "publication_date:desc"
         return params
     # Emit only a literal phrase or a conjunction of simple terms, never raw arXiv operators.
     terms = re.findall(r"[^\W_]+", args.query, re.UNICODE)[:24]
     query = " AND ".join(f'all:"{word}"' for word in terms)
     if not query:
         raise ValueError("empty arXiv query")
-    if args.year_range:
-        first, last = args.year_range
-        query += f" AND submittedDate:[{first}01010000 TO {last}12312359]"
-    return {"search_query": query, "max_results": args.limit, "sortBy": "relevance"}
+    if dates:
+        start, end = dates
+        query += f" AND submittedDate:[{start:%Y%m%d}0000 TO {end:%Y%m%d}2359]"
+    params = {
+        "search_query": query,
+        "max_results": args.limit,
+        "sortBy": "submittedDate" if args.sort in ("recent", "citations") else "relevance",
+    }
+    if args.sort in ("recent", "citations"):
+        params["sortOrder"] = "descending"
+    return params
 
 
 class PaperResult(Contract):
@@ -359,7 +375,7 @@ class PaperTools:
             self.last_start[tool] = self.clock()
             if self.store:
                 self.store.put(f"rate:{tool}", time())
-            result = self._request(tool, params, action.args.limit, deadline, start)
+            result = self._request(tool, params, action.args, deadline, start)
             if self.trace:
                 result = PaperResult.model_validate(
                     self.trace.redactor.value(result.model_dump(mode="json"))
@@ -381,7 +397,7 @@ class PaperTools:
         self,
         tool: PaperTool,
         params: dict[str, str | int],
-        limit: int,
+        args: PaperSearchArgs,
         deadline: float,
         start: float,
     ) -> PaperResult:
@@ -421,11 +437,18 @@ class PaperTools:
         except (ValueError, ElementTree.ParseError):
             err, retryable = "invalid_response", False
         else:
-            bounded = data[:limit]
+            if args.date_range:
+                first, last = args.date_range
+                data = tuple(
+                    paper
+                    for paper in data
+                    if paper.published_at
+                    and first <= paper.published_at.astimezone(UTC).date() <= last
+                )
             return PaperResult(
                 ok=True,
                 provider=tool,
-                data=bounded,
+                data=data[: args.limit],
                 requested=True,
                 duration_ms=(self.clock() - start) * 1000,
             )

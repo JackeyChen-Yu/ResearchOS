@@ -6,6 +6,9 @@ from pydantic import Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Mode = Literal["offline", "papers", "live"]
+MAX_RESEARCH_ROUNDS = 6
+DEFAULT_DESKTOP_ROUNDS = 4
+DEFAULT_DESKTOP_SEARCHES = 12
 
 
 class ConfigError(ValueError):
@@ -28,7 +31,7 @@ class Settings(BaseSettings):
     max_tool_calls: int = Field(18, ge=1, le=18)
     max_model_calls: int = Field(24, ge=1, le=24)
     max_estimated_tokens: int = Field(500_000, ge=2000, le=2_000_000)
-    max_rounds: int = Field(3, ge=1, le=3)
+    max_rounds: int = Field(3, ge=1, le=MAX_RESEARCH_ROUNDS)
     max_active_seconds: int = Field(180, gt=0, le=180)
     max_concurrency: int = Field(3, ge=1, le=3)
 
