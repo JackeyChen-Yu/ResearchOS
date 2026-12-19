@@ -76,6 +76,10 @@ export interface Evidence {
   locator: { start: number; end: number }
 }
 export interface Source {
+  source_id: string
+  work_id?: string | null
+  doi?: string | null
+  arxiv_id?: string | null
   title: string
   canonical_url: string
   source_type: string
@@ -98,6 +102,36 @@ export interface Report {
   sections: { title: string; claims: Claim[] }[]
   limitations: Claim[]
   references: { number: number; evidence: Evidence; source: Source }[]
+  leads?: Source[]
+}
+export interface LibraryPaper {
+  id: string
+  title: string
+  authors?: string[]
+  doi: string | null
+  arxiv_id: string | null
+  canonical_url: string | null
+  published_at: string | null
+  abstract: string
+  tags: string[]
+  notes: string
+  status: 'unread' | 'reading' | 'read'
+  page: number
+  has_pdf: boolean
+  pdf_bytes: number
+  added_at: string
+  updated_at: string
+}
+export interface Conversation {
+  revision: string
+  pinned_turn: number | null
+  turns: {
+    question: string
+    answer: string
+    citations: number[]
+    context_turns: number
+    model: string | null
+  }[]
 }
 export interface Archive {
   id: string
@@ -129,16 +163,28 @@ export interface Evaluation {
              success?: boolean; status?: string; passed?: boolean; failures?: string[] }[]
 }
 
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message) }
+}
+
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, options)
   if (!response.ok) {
     let detail: unknown
     try { detail = (await response.json()).detail } catch { detail = null }
     if (Array.isArray(detail)) detail = detail.map(item => item.msg).join('；')
-    throw new Error(typeof detail === 'string' ? detail : `请求失败（${response.status}）`)
+    throw new ApiError(response.status, typeof detail === 'string' ? detail : `请求失败（${response.status}）`)
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }
 export function post<T>(path: string, data: object = {}): Promise<T> {
   return api<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+}
+export async function uploadPdf(file: File, paperId?: string): Promise<LibraryPaper> {
+  if (!file.size || file.size > 40 * 1024 * 1024) throw new Error('请选择非空且不超过 40 MiB 的 PDF 文件。')
+  const title = file.name.replace(/\.pdf$/i, '').trim().slice(0, 500) || '未命名论文'
+  const path = paperId ? `${paperId}/pdf` : `import?title=${encodeURIComponent(title)}`
+  return api<LibraryPaper>(`/api/library/${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file,
+  })
 }

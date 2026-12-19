@@ -1,5 +1,5 @@
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime
 from hashlib import sha256
 from threading import Lock
@@ -76,6 +76,32 @@ def safe_date(value: object) -> datetime | None:
     return date if date.tzinfo else date.replace(tzinfo=UTC)
 
 
+def _author_names(values: Iterable[object]) -> tuple[str, ...]:
+    names = []
+    for value in values:
+        if isinstance(value, str) and (name := " ".join(value.split())):
+            names.append(name[:200])
+            if len(names) == 100:
+                break
+    return tuple(names)
+
+
+def _openalex_authors(authorships: object) -> tuple[str, ...]:
+    if not isinstance(authorships, list):
+        return ()
+    names: list[object] = []
+    for entry in authorships:
+        if not isinstance(entry, dict):
+            continue
+        raw = entry.get("raw_author_name")
+        author = entry.get("author")
+        if isinstance(raw, str) and raw.strip():
+            names.append(raw)
+        elif isinstance(author, dict):
+            names.append(author.get("display_name"))
+    return _author_names(names)
+
+
 def parse_openalex(payload: object) -> tuple[Paper, ...]:
     if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
         raise ValueError("OpenAlex response shape")
@@ -115,6 +141,7 @@ def parse_openalex(payload: object) -> tuple[Paper, ...]:
             papers.append(
                 Paper(
                     title=title,
+                    authors=_openalex_authors(item.get("authorships")),
                     canonical_url=HttpUrl(canonical),
                     doi=doi,
                     arxiv_id=arxiv_id,
@@ -154,6 +181,9 @@ def parse_arxiv(payload: bytes) -> tuple[Paper, ...]:
             papers.append(
                 Paper(
                     title=title,
+                    authors=_author_names(
+                        author.findtext(f"{ATOM}name") for author in row.iterfind(f"{ATOM}author")
+                    ),
                     canonical_url=HttpUrl(f"https://arxiv.org/abs/{arxiv_id}{version or ''}"),
                     doi=normalize_doi(row.findtext(f"{ARXIV}doi")),
                     arxiv_id=arxiv_id,
@@ -178,7 +208,7 @@ def query_parameters(tool: PaperTool, args: PaperSearchArgs) -> dict[str, str | 
             "search": args.query,
             "per_page": args.limit,
             "select": "id,display_name,doi,publication_date,abstract_inverted_index,"
-            "primary_location,best_oa_location,locations,cited_by_count",
+            "primary_location,best_oa_location,locations,cited_by_count,authorships",
         }
         if dates:
             start, end = dates

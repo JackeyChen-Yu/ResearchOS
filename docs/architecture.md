@@ -107,3 +107,28 @@ CLI 与工作台共用 [研究服务](../src/researchos/service.py) 的预算、
 重连时可通过 Last-Event-ID 请求增量回放，终态前会补发最后一批已落盘事件。
 页面根据任务事件和运行状态更新进度，用户操作仍走普通 HTTP 请求。
 报告用结构化 JSON 条目渲染，引用按钮向证据接口读取定位及核验状态。
+
+## 报告追问
+
+每个已生成报告的运行目录有一份独立的 `conversation.json`。首次读取旧报告时返回空对话，无需迁移。[对话接口](../src/researchos/api/conversation.py) 使用 `/api/runs/{run_id}/conversation`。GET 返回 `revision`、完整的 `turns` 和从 1 开始编号的 `pinned_turn`。
+
+| 操作 | 请求内容 | 行为 |
+| --- | --- | --- |
+| POST | `revision`、`question`、`history_limit`、`allow_external` | 追加一轮问答。问题上限 2000 字符，历史上限可选 0、3、6，默认 6 |
+| PATCH | `revision`、`pinned_turn` | 固定一轮，传入 `null` 取消固定 |
+| DELETE | 查询参数 `revision` | 清空问答和固定状态，生成新版本 |
+
+写操作与删除研究共用运行锁。在模型请求前核对版本，冲突返回 409。成功后原子替换本地文件，返回完整对话。客户端保留失败的草稿，避免自动重发引起重复计费。研究运行的预算、事件、长期记忆和导出内容保持独立。
+
+[上下文选择](../src/researchos/conversation.py) 将所选历史与当前报告材料组织为最多 30 KiB 的 UTF-8 JSON 消息，系统提示另计。优先保留当前问题、固定问答和最近的成对问答，按时间顺序发送。长文本按预算截取。按引用编号、中英文词语和上一轮所用来源筛选最多 12 段证据和 16 条报告主张。历史上限为 0 时，排序和消息均不使用历史。
+
+[联网回答](../src/researchos/providers/followup.py) 只发起一次结构化模型调用。服务端检查返回的引用编号是否在本次提供的证据内，未通过则放弃整轮。编号检查不能判定论述是否成立，读者可以点开原始证据核查。离线回答直接摘录报告和证据，不访问外部服务。
+
+## 论文库与全文阅读
+
+[论文库接口](../src/researchos/api/library.py) 位于 `/api/library`，继承工作台的本机访问和桌面会话检查。收藏报告来源时，服务端通过运行 ID 和来源 ID 查验原始报告，复制论文的书目信息和可用的摘要摘录。手工录入支持 arXiv、DOI 和 OpenAlex W 编号。
+
+- [本地存储](../src/researchos/persistence/library.py) 使用数据目录中的 `library.sqlite3`。元数据和附件分表，列表请求仅读取元数据。DOI、去版本号的 arXiv ID 和规范网址用于匹配条目，PDF 通过 SHA-256 判重。更新附件与阅读页码在同一事务完成。删除研究不会级联删除论文。
+- [全文下载](../src/researchos/tools/fulltext.py) 只接受论文标识或由报告带入的规范网址。优先使用 arXiv，其他编号通过 OpenAlex 查询开放位置。每次跳转都要符合 HTTPS、主机白名单和端口要求。下载、导入均限制 40 MiB 并检查 PDF 头尾。文件内容只通过本地附件接口返回。
+- [阅读器](../web/src/components/PdfReader.vue) 按需加载 PDF.js 和本机资源，逐页渲染，发起查询后才提取其他页文字。快速翻页时合并进度写入。全文不会自动进入报告、对话或长期记忆。解读需逐次授权，单次输入限 12,000 字原文和 2,000 字问题，结果可由用户加入笔记。
+- `GET /api/library/export?format=ris` 导出全部已保存的书目信息、标签及笔记，`format=md` 导出阅读笔记与进度。两个文件都不含 PDF 附件。

@@ -86,13 +86,16 @@ def run_header(directory: Path, active: bool) -> tuple[dict[str, object], Reques
     manifest = read_manifest(directory)
     request_data = read_json(directory / "request.json")
     request = Request.model_validate(request_data) if request_data is not None else None
+    status = run_status(directory, active, manifest)
+    # report.json precedes the Markdown export, final manifest and release of the run lock.
+    ready = status not in ("running", "queued") and (directory / "report.json").is_file()
     return {
         **manifest,
         "run_id": directory.name,
-        "status": run_status(directory, active, manifest),
+        "status": status,
         "mode": request.mode if request else manifest.get("mode", "offline"),
         "question": request.question if request else "",
-        "report_ready": (directory / "report.json").is_file(),
+        "report_ready": ready,
     }, request
 
 

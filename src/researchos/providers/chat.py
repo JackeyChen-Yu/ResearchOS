@@ -72,6 +72,36 @@ class Completion(Contract):
     usage: Usage | None = None
 
 
+def request_completion(
+    client: httpx.Client, url: str, key: str, data: dict[str, object], deadline: float
+) -> Completion:
+    """One bounded model request. The caller owns retries, accounting and output validation."""
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise ModelError("time_budget")
+    with client.stream(
+        "POST",
+        url,
+        json=data,
+        headers={"Authorization": f"Bearer {key}"},
+        timeout=min(25, remaining),
+        follow_redirects=False,
+    ) as response:
+        if response.status_code != 200:
+            status = response.status_code
+            raise ModelError(
+                f"http_{status}",
+                retryable=status == 429 or status >= 500,
+                delay=retry_after(response.headers.get("Retry-After")),
+            )
+        raw = bytearray()
+        for chunk in response.iter_bytes():
+            raw.extend(chunk)
+            if len(raw) > 1_000_000 or monotonic() >= deadline:
+                raise ModelError("response_limit")
+    return Completion.model_validate_json(raw)
+
+
 class ChatClient:
     """OpenAI-compatible wire client with bounded output and per-run usage."""
 
@@ -197,27 +227,7 @@ class ChatClient:
         usage = None
         unknown = False
         try:
-            with self.client.stream(
-                "POST",
-                self.url,
-                json=data,
-                headers={"Authorization": f"Bearer {self.key}"},
-                timeout=min(25, remaining),
-                follow_redirects=False,
-            ) as response:
-                if response.status_code != 200:
-                    status = response.status_code
-                    raise ModelError(
-                        f"http_{status}",
-                        retryable=status == 429 or status >= 500,
-                        delay=retry_after(response.headers.get("Retry-After")),
-                    )
-                raw = bytearray()
-                for chunk in response.iter_bytes():
-                    raw.extend(chunk)
-                    if len(raw) > 1_000_000 or monotonic() >= self.deadline:
-                        raise ModelError("response_limit")
-            completion = Completion.model_validate_json(raw)
+            completion = request_completion(self.client, self.url, self.key, data, self.deadline)
             usage = completion.usage
             if not completion.choices or completion.choices[0].finish_reason not in (
                 "stop",

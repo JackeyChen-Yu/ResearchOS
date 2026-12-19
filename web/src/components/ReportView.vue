@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { BookOpen, Download, ExternalLink, FileText, X } from 'lucide-vue-next'
-import { api, type Card, type Report } from '../api'
+import { api, type Card, type Report, type Source } from '../api'
 import { label, modeLabel, safeSourceUrl } from '../display'
+import ReportConversation from './ReportConversation.vue'
+import SavePaper from './SavePaper.vue'
 
 const props = defineProps<{ runId: string; ready: boolean }>()
+const emit = defineEmits<{ openLibrary: [id: string] }>()
+const saved = ref(new Map<string, string>())
 const report = ref<Report | null>(null)
 const card = ref<Card | null>(null)
 const error = ref('')
@@ -23,11 +27,30 @@ const sections = computed(() => {
 const indexes = computed(() => Object.fromEntries(
   (report.value?.references ?? []).map(item => [item.evidence.evidence_id, item.number]),
 ))
+function paperKey(source: Source) {
+  return source.work_id || source.doi?.toLowerCase() || source.arxiv_id || source.canonical_url || source.source_id
+}
+// Retain every evidence locator, but offer each paper only once across references and leads.
+const papers = computed(() => {
+  const seen = new Set<string>()
+  const fresh = (source: Source) => {
+    const key = paperKey(source)
+    if (source.source_type !== 'paper' || seen.has(key)) return false
+    seen.add(key)
+    return true
+  }
+  const references = report.value?.references.filter(item => fresh(item.source)) ?? []
+  return {
+    numbers: new Set(references.map(item => item.number)),
+    leads: report.value?.leads?.filter(fresh) ?? [],
+  }
+})
 watch(() => [props.runId, props.ready] as const, async ([runId, ready]) => {
   const version = ++loadSequence
   cardSequence++
   drawer.value?.close()
   report.value = null
+  saved.value.clear()
   error.value = ''
   if (!runId || !ready) return
   try {
@@ -70,6 +93,7 @@ async function openEvidence(id: string) {
         <a class="button secondary compact" :href="`/api/runs/${runId}/report?format=json&download=true`">JSON</a>
       </div>
     </div>
+    <ReportConversation :key="runId" :run-id="runId" :report="report" @evidence="openEvidence" />
     <section v-for="section in sections" :key="section.title" class="report-section">
       <h3>{{ section.title }}</h3>
       <ul>
@@ -82,9 +106,25 @@ async function openEvidence(id: string) {
     </section>
     <section v-if="report.references.length" class="report-section">
       <h3>参考来源</h3>
-      <button v-for="item in report.references" :key="item.number" class="reference-row" @click="openEvidence(item.evidence.evidence_id)">
-        <span class="ref-num">{{ item.number }}</span><span>{{ item.source.title }}</span><ExternalLink :size="15" />
-      </button>
+      <div v-for="item in report.references" :key="item.number" class="paper-row">
+        <button class="reference-row" @click="openEvidence(item.evidence.evidence_id)">
+          <span class="ref-num">{{ item.number }}</span><span>{{ item.source.title }}</span><ExternalLink :size="15" />
+        </button>
+        <SavePaper v-if="papers.numbers.has(item.number)" :run-id="runId" :source-id="item.source.source_id"
+          :paper-id="saved.get(paperKey(item.source))" @saved="saved.set(paperKey(item.source), $event)" @open="emit('openLibrary', $event)" />
+      </div>
+    </section>
+    <section v-if="papers.leads.length" class="report-section">
+      <h3>其他候选论文</h3>
+      <p class="muted">检索到的相关论文，尚未作为报告引用。</p>
+      <div v-for="source in papers.leads" :key="source.source_id" class="paper-row">
+        <a v-if="safeSourceUrl(source.canonical_url)" :href="safeSourceUrl(source.canonical_url)" target="_blank" rel="noopener noreferrer">
+          {{ source.title }} <ExternalLink :size="13" />
+        </a>
+        <span v-else>{{ source.title }}</span>
+        <SavePaper :run-id="runId" :source-id="source.source_id" :paper-id="saved.get(paperKey(source))"
+          @saved="saved.set(paperKey(source), $event)" @open="emit('openLibrary', $event)" />
+      </div>
     </section>
     <p class="document-stop">停止原因 · {{ label(report.stop_reason) }}</p>
   </section>
@@ -112,10 +152,24 @@ async function openEvidence(id: string) {
         <dt>快照</dt><dd>{{ card.evidence.snapshot_id }}</dd>
         <dt>获取时间</dt><dd>{{ new Date(card.source.retrieved_at).toLocaleString('zh-CN') }}</dd>
       </dl>
-      <a v-if="safeSourceUrl(card.source.canonical_url)" class="button secondary" :href="safeSourceUrl(card.source.canonical_url)" target="_blank" rel="noopener noreferrer">
-        打开原始来源 <ExternalLink :size="15" />
-      </a>
+      <div class="control-actions">
+        <a v-if="safeSourceUrl(card.source.canonical_url)" class="button secondary" :href="safeSourceUrl(card.source.canonical_url)" target="_blank" rel="noopener noreferrer">
+          打开原始来源 <ExternalLink :size="15" />
+        </a>
+        <SavePaper v-if="card.source.source_type === 'paper'" :run-id="runId" :source-id="card.source.source_id"
+          :paper-id="saved.get(paperKey(card.source))" @saved="card && saved.set(paperKey(card.source), $event)" @open="emit('openLibrary', $event)" />
+      </div>
     </template>
     <p v-else role="status">正在读取证据…</p>
   </dialog>
 </template>
+
+<style scoped>
+.paper-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-block: 5px; font-size: 13px; overflow-wrap: anywhere; }
+.paper-row + .paper-row { border-top: 1px solid var(--line); }
+.paper-row a { text-decoration: none; }
+.paper-row a:hover { text-decoration: underline; }
+@media (max-width: 540px) {
+  .paper-row { grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 3px; }
+}
+</style>

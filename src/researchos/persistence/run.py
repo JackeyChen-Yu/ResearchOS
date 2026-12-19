@@ -12,13 +12,17 @@ from typing import Literal
 type Category = Literal["local", "tool", "model"]
 
 
+class RunLockedError(ValueError):
+    """Another process or request holds the run's exclusive lock."""
+
+
 @contextmanager
 def exclusive_run(directory: Path) -> Iterator[None]:
     with (directory / ".run.lock").open("a+b") as lock:
         try:
             flock(lock, LOCK_EX | LOCK_NB)
         except BlockingIOError:
-            raise ValueError("该运行正在由另一个进程执行") from None
+            raise RunLockedError("该运行正在由另一个进程执行") from None
         try:
             yield
         finally:

@@ -76,7 +76,142 @@ test('paper research opens the report and exports a cited result', async ({ page
   await expect(dialog).not.toBeVisible()
   const download = page.waitForEvent('download')
   await page.getByRole('link', { name: 'Markdown' }).click()
-  expect((await download).suggestedFilename()).toMatch(/researchos-.*\.md$/)
+  const exported = await download
+  expect(exported.suggestedFilename()).toMatch(/researchos-.*\.md$/)
+  expect(await exported.failure()).toBeNull()
+})
+
+test('a paper from a report opens in the library and can be found by author', async ({ page }) => {
+  await researchFixture(page)
+  const title = '合成论文 · 来源收藏'
+  // The offline corpus only contains local documents. Substitute one paper and its saved record.
+  let run = ''
+  await page.route('**/api/runs/*/report', async route => {
+    const response = await route.fetch()
+    run = new URL(route.request().url()).pathname.split('/')[3]
+    const data = await response.json()
+    Object.assign(data.references[0].source, { source_id: 'paper-1', title, source_type: 'paper' })
+    await route.fulfill({ json: data })
+  })
+  const saved = {
+    id: 'saved-1', title, authors: ['王晓明', 'Alex Lee'], tags: [], notes: '', page: 1,
+    arxiv_id: '2401.00001', status: 'unread', has_pdf: false, pdf_bytes: 0,
+  }
+  await page.route('**/api/library', async route => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ run_id: run, source_id: 'paper-1' })
+      return route.fulfill({ json: saved })
+    }
+    await route.fulfill({ json: [saved] })
+  })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.goto('/')
+  await page.getByLabel('研究问题').fill(question)
+  await button('开始研究').click()
+  await button('打开报告').click()
+  await button('加入论文库').click()
+  await button('在论文库中打开').click()
+  await expect(page.getByLabel('论文标题', { exact: true })).toHaveValue(title)
+  const search = page.getByLabel('搜索论文')
+  await search.fill('unknown')
+  await expect(button(title)).toHaveCount(0)
+  await search.fill('王晓明 lee')
+  await expect(button(title)).toBeVisible()
+  await button('返回报告').click()
+  await expect(page.getByRole('heading', { name: '离线研究报告' })).toBeVisible()
+})
+
+async function openConversation(page: Page) {
+  await page.getByRole('button', { name: '打开报告' }).click()
+  await page.getByRole('button', { name: '追问报告' }).click()
+  await expect(page.getByLabel('追问内容')).toBeVisible()
+}
+
+test('follow-ups retain evidence, selection and pins across report visits', async ({ page }, info) => {
+  await researchFixture(page)
+  await page.setViewportSize({ width: 1360, height: 960 })
+  await page.goto('/')
+  await page.getByLabel('研究问题').fill(question)
+  await page.getByRole('button', { name: '开始研究' }).click()
+  await openConversation(page)
+  const draft = page.getByLabel('追问内容')
+  const turns = page.getByRole('list', { name: '对话记录' }).getByRole('listitem')
+  await draft.fill('方法甲和方法乙的对比结论是什么？')
+  await draft.press('Control+Enter')
+  await expect(turns).toHaveCount(1)
+  await expect(turns.first()).toContainText('5 个百分点')
+  await turns.first().getByRole('button', { name: '固定第 1 轮' }).click()
+  await expect(page.getByRole('button', { name: '取消固定第 1 轮' })).toBeVisible()
+  await page.getByLabel('对话上下文').selectOption('3')
+  await draft.fill('支持这个结论的原始证据有哪些？')
+  await page.getByRole('button', { name: '发送追问' }).click()
+  await expect(turns).toHaveCount(2)
+  await expect(turns.last()).toContainText('参考 1 轮')
+  await expect(turns.last().getByRole('button', { name: /查看追问引用/ })).toHaveCount(2)
+  await turns.last().getByRole('button', { name: '查看追问引用 1' }).click()
+  await expect(page.getByRole('dialog', { name: '引用证据' })).toContainText('原文可定位')
+  await page.keyboard.press('Escape')
+  await page.getByLabel('追问内容').focus()
+  await page.getByRole('region', { name: '研究报告' }).scrollIntoViewIfNeeded()
+  await page.getByRole('region', { name: '报告对话' }).screenshot({ path: info.outputPath('conversation.png') })
+  await page.reload()
+  await openConversation(page)
+  await expect(turns).toHaveCount(2)
+  await expect(page.getByRole('button', { name: '取消固定第 1 轮' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByLabel('对话上下文').selectOption('0')
+  await expect(page.getByText('本次不使用任何历史对话，包括固定轮。')).toBeVisible()
+  await draft.fill('研究有哪些局限？')
+  await page.getByRole('button', { name: '发送追问' }).click()
+  await expect(turns).toHaveCount(3)
+  await expect(turns.last()).toContainText('仅参考报告')
+  await expect(page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).resolves.toBe(true)
+  await page.screenshot({ path: info.outputPath('conversation-mobile.png'), fullPage: true })
+  await page.getByRole('button', { name: '清空对话' }).click()
+  const dialog = page.getByRole('dialog', { name: '清空本报告的对话？' })
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(turns).toHaveCount(3)
+  await page.getByRole('button', { name: '清空对话' }).click()
+  await dialog.getByRole('button', { name: '确认清空' }).click()
+  await expect(turns).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '离线研究报告' })).toBeVisible()
+})
+
+test('live follow-ups require consent and keep the draft after conflicts', async ({ page }) => {
+  await researchFixture(page)
+  await page.route('**/api/runs/*/report', async route => {
+    const response = await route.fetch()
+    await route.fulfill({ json: { ...await response.json(), mode: 'live' } })
+  })
+  let requests = 0
+  await page.route('**/api/runs/*/conversation', async route => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { revision: String(requests), turns: [], pinned_turn: null } })
+    }
+    const body = route.request().postDataJSON()
+    expect(body.allow_external).toBe(true)
+    expect(body.revision).toBe(String(requests))
+    if (++requests === 1) return route.fulfill({ status: 409, json: { detail: '对话已更新' } })
+    await route.fulfill({ json: { revision: '2', pinned_turn: null, turns: [{
+      question: body.question, answer: '有待复现', model: 'fixture', citations: [], context_turns: 0,
+    }] } })
+  })
+  await page.goto('/')
+  await page.getByLabel('研究问题').fill(question)
+  await page.getByRole('button', { name: '开始研究' }).click()
+  await openConversation(page)
+  const send = page.getByRole('button', { name: '发送追问' })
+  await page.getByLabel('追问内容').fill('能复现吗？')
+  await expect(send).toBeDisabled()
+  await page.getByRole('checkbox', { name: /允许发送/ }).check()
+  await send.click()
+  await expect(page.getByRole('alert')).toContainText('对话已更新')
+  await expect(page.getByLabel('追问内容')).toHaveValue('能复现吗？')
+  expect(requests).toBe(1)
+  await send.click()
+  await expect(page.getByText('有待复现')).toBeVisible()
+  await expect(page.getByLabel('追问内容')).toHaveValue('')
+  expect(requests).toBe(2)
 })
 
 test('approval and stop remain available in the research detail', async ({ page }) => {

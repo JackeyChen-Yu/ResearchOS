@@ -36,6 +36,34 @@ OPENALEX = {
 }
 
 
+def test_author_order_original_spelling_and_metadata_merge():
+    (arxiv,) = parse_arxiv(
+        ATOM.replace(
+            b"<entry>",
+            b"<entry><author><name>A.   Lee</name></author><author><name>J. Wu</name></author>",
+        )
+    )
+    authorships = [
+        {"raw_author_name": "李明", "author": {"display_name": "Ming Li"}},
+        {"author": {"display_name": "Anne Müller"}},
+        None,
+        {"author": None},
+        {"raw_author_name": "J. Wu"},
+    ]
+    item = {**OPENALEX["results"][0], "authorships": authorships}
+    (indexed,) = parse_openalex({"results": [item]})
+    assert arxiv.authors == ("A. Lee", "J. Wu")
+    assert indexed.authors == ("李明", "Anne Müller", "J. Wu")
+    old = parse_openalex(OPENALEX)[0]
+    assert old.authors == ()
+    ledger = Ledger()
+    for paper in (old, indexed, arxiv, old):
+        ledger.register_paper("test", paper)
+    (source,) = ledger.sources.values()
+    assert source.authors == indexed.authors
+    assert type(source).model_validate(source.model_dump(exclude={"authors"})).authors == ()
+
+
 def test_index_order_versions_and_s03_same_doi_is_one_independent_source():
     openalex, lead = parse_openalex(OPENALEX)
     (arxiv,) = parse_arxiv(ATOM)
@@ -93,6 +121,7 @@ def test_provider_http_validation_cache_rate_limit_and_year_filter():
         requests.append(request)
         if request.url.host == "api.openalex.org":
             assert request.url.params["api_key"] == "mock-openalex"
+            assert "authorships" in request.url.params["select"].split(",")
             assert "from_publication_date:2020" in request.url.params["filter"]
             return httpx.Response(200, json=OPENALEX)
         assert request.url.host == "export.arxiv.org"

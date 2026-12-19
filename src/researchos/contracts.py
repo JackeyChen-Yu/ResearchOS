@@ -129,6 +129,7 @@ class PaperAction(Contract):
 
 class Paper(Contract):
     title: str = Field(min_length=1, max_length=1000)
+    authors: tuple[str, ...] = ()
     canonical_url: SerializedURL
     doi: str | None = None
     arxiv_id: str | None = None
@@ -152,6 +153,7 @@ class ToolCall(Contract):
 class Source(Contract):
     source_id: str
     title: str
+    authors: tuple[str, ...] = ()
     canonical_url: SerializedURL
     doi: str | None = None
     arxiv_id: str | None = None

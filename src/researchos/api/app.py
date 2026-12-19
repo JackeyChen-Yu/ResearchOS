@@ -16,7 +16,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.base import RequestResponseEndpoint
 
+from researchos.api.conversation import conversation_routes
 from researchos.api.jobs import BusyError, Jobs
+from researchos.api.library import library_routes
 from researchos.api.preferences import ConnectionStore, Preferences, connection_routes
 from researchos.api.views import (
     TERMINAL,
@@ -144,6 +146,9 @@ def create_app(
             return user_run(runs_dir, run_id)
         except (ValueError, OSError):
             raise HTTPException(404, "未找到运行") from None
+
+    app.include_router(conversation_routes(lookup, preferences))
+    app.include_router(library_routes(settings.researchos_data_dir, lookup, preferences))
 
     def access(mode: Mode, allow_external: bool, current: Settings) -> None:
         if mode != "offline" and not allow_external:
@@ -445,6 +450,8 @@ def create_app(
                 headers={
                     "Content-Security-Policy": (
                         "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+                        "worker-src 'self'; font-src 'self' data: blob:; "
+                        "img-src 'self' data: blob:; "
                         "connect-src 'self'; object-src 'none'; frame-ancestors 'none'"
                     ),
                 },

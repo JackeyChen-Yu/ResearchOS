@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { ArrowRight, History, Network, PanelLeft, Plus, Settings2, Trash2 } from 'lucide-vue-next'
+import { ArrowRight, History, Library, Network, PanelLeft, Plus, Settings2, Trash2 } from 'lucide-vue-next'
 import { api, post, type Config, type ConnectionProfile, type Decision, type JobListItem, type Run, type TraceEvent } from './api'
 import { isActive, label, mergeEvents } from './display'
 import RunTimeline from './components/RunTimeline.vue'
 import ReportView from './components/ReportView.vue'
 import ConnectionSettings from './components/ConnectionSettings.vue'
+import PaperLibrary from './components/PaperLibrary.vue'
 
-type View = 'research' | 'history' | 'settings'
+type View = 'research' | 'history' | 'library' | 'settings'
 const view = ref<View>('research')
+const library = ref<InstanceType<typeof PaperLibrary>>()
+const selectedPaper = ref('')
 const sidebarVisible = ref(true)
 const questionInput = ref<HTMLTextAreaElement | null>(null)
 const profile = ref<ConnectionProfile | null>(null)
@@ -41,7 +44,7 @@ const events = ref<TraceEvent[]>([])
 const connected = ref(false)
 const error = ref('')
 const active = computed(() => isActive(running.value?.status))
-const title = computed(() => ({ research: selected.value ? '研究详情' : '新建研究', history: '研究历史', settings: '设置' })[view.value])
+const title = computed(() => ({ research: selected.value ? '研究详情' : '新建研究', history: '研究历史', library: '论文库', settings: '设置' })[view.value])
 let source: EventSource | undefined
 let refreshTimer: number | undefined
 
@@ -85,12 +88,24 @@ async function deleteRun() {
     await reloadRuns()
   } finally { deleting.value = false }
 }
-function openHistory() {
+function openLibrary(id = '') {
+  if (view.value === 'library') return
+  selectedPaper.value = id
+  view.value = 'library'
+}
+async function backToReport() {
+  if (await library.value?.savePending()) view.value = 'research'
+}
+async function openHistory() {
+  if (library.value && !await library.value.savePending()) return
   view.value = 'history'
   historyPage.value = 0
   void reloadRuns()
 }
-function openSettings() { view.value = 'settings' }
+async function openSettings() {
+  if (library.value && !await library.value.savePending()) return
+  view.value = 'settings'
+}
 function updateProfile(value: ConnectionProfile) {
   profile.value = value
   paperSources.value = value.openalex_enabled ? ['search_arxiv', 'search_openalex'] : ['search_arxiv']
@@ -149,7 +164,8 @@ async function chooseRun(id: string) {
   await syncRun(id)
   if (selected.value === id) watchRun(id)
 }
-function newRun() {
+async function newRun() {
+  if (library.value && !await library.value.savePending()) return
   detach()
   running.value = null
   selected.value = ''
@@ -231,6 +247,7 @@ onUnmounted(() => {
       <nav class="nav" aria-label="主导航">
         <button :class="{ selected: view === 'research' }" @click="newRun"><Plus :size="18" />新建研究</button>
         <button :class="{ selected: view === 'history' }" @click="openHistory"><History :size="18" />研究历史</button>
+        <button :class="{ selected: view === 'library' }" @click="openLibrary()"><Library :size="18" />论文库</button>
       </nav>
       <nav class="nav settings-nav" aria-label="应用设置">
         <button :class="{ selected: view === 'settings' }" @click="openSettings"><Settings2 :size="18" />设置</button>
@@ -244,10 +261,12 @@ onUnmounted(() => {
           <h1>{{ title }}</h1>
         </div>
         <button v-if="view === 'research' && selected" class="button secondary" @click="openHistory">研究历史</button>
+        <button v-if="view === 'library' && selected && showReport" class="button secondary" @click="backToReport">返回报告</button>
       </header>
 
       <p v-if="error" class="notice danger global-notice" role="alert">{{ error }}</p>
       <ConnectionSettings v-if="view === 'settings' && profile" :profile="profile" @update="updateProfile" />
+      <PaperLibrary v-else-if="view === 'library'" ref="library" :initial-id="selectedPaper" />
 
       <section v-else-if="view === 'history'" class="card history-page" aria-label="研究记录">
         <label class="history-search">搜索研究问题
@@ -334,7 +353,7 @@ onUnmounted(() => {
             <button v-if="running.report_ready" class="button secondary compact" :aria-pressed="showReport" @click="showReport = true">打开报告</button>
           </div>
         </div>
-        <ReportView v-if="showReport" :run-id="selected" :ready="running?.report_ready ?? false" />
+        <ReportView v-if="showReport" :run-id="selected" :ready="running?.report_ready ?? false" @open-library="openLibrary" />
         <template v-else>
           <RunTimeline :run="running" :events="events" :connected="connected" />
           <section v-if="running && (running.error || active || running.status === 'awaiting_approval' || running.status === 'incomplete')"
@@ -361,7 +380,7 @@ onUnmounted(() => {
     <dialog ref="deleteDialog" class="confirm-dialog" aria-labelledby="delete-heading" @cancel="deleting && $event.preventDefault()">
       <h2 id="delete-heading">删除这条研究记录？</h2>
       <p v-if="deletion" class="delete-question">{{ deletion.question }}</p>
-      <p>这会永久删除这项研究的本地报告、引用和运行记录。</p>
+      <p>这会永久删除这项研究的本地报告、引用、对话和运行记录。</p>
       <p v-if="deletionError" class="notice danger" role="alert">{{ deletionError }}</p>
       <div class="control-actions">
         <button class="button secondary" autofocus :disabled="deleting" @click="deleteDialog?.close()">取消</button>

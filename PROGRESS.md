@@ -316,3 +316,8 @@ Ruff、格式检查、mypy 与全量 `pytest -q -m 'not live'` 均退出 0，78 
 
 - 将移除钥匙串的开发构建重新编号为 0.3.2，统一源码、锁文件、应用包和 DMG 版本，并更新 README 与发布说明。
 - Ruff、格式检查、mypy、104 项 Python 测试、Vue 类型检查和 4 项前端单测通过。从最终 DMG 挂载复制得到的应用通过签名、包内版本、设置保存、文件权限、引用、导出和历史删除验证。发布安装包为 `dist/macos-032/ResearchOS-0.3.2-macOS-arm64.dmg`，构建与检查记录位于 `runs/macos-032-release-validation/`。
+
+## 0.4.0 · 论文库、PDF 精读和报告追问
+
+- 将 Python、前端和应用包版本统一为 0.4.0。Apple Silicon 本地安装包位于 `dist/macos-040/ResearchOS-0.4.0-macOS-arm64.dmg`，最低支持 macOS 14。
+- 157 项 Python 测试、7 项前端单测及静态检查通过。挂载最终 DMG 后验证了 SHA-256、应用签名、架构和包内版本。使用包内服务与界面资源验证了导入论文、渲染和搜索 PDF、带引用的报告追问，使用临时数据和离线研究。验证记录位于 `runs/macos-040-validation/`。

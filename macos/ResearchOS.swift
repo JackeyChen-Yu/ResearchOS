@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 
 private struct EngineSession: Decodable {
@@ -12,7 +13,7 @@ private struct EngineSession: Decodable {
 }
 
 @MainActor
-private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDownloadDelegate {
+private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDownloadDelegate, WKUIDelegate {
     private let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 1200, height: 820),
         styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -150,6 +151,7 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
         configuration.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
+        view.uiDelegate = self
         self.web = view
         window.contentView = view
         var request = URLRequest(url: url)
@@ -160,6 +162,24 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
     private func isLocal(_ url: URL?) -> Bool {
         guard let url, let expected = session?.url else { return false }
         return url.scheme == expected.scheme && url.host == expected.host && url.port == expected.port
+    }
+
+    func webView(
+        _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
+    ) {
+        guard frame.isMainFrame, isLocal(frame.request.url) else {
+            completionHandler(nil)
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.beginSheetModal(for: window) { result in
+            completionHandler(result == .OK ? panel.urls : nil)
+        }
     }
 
     func webView(

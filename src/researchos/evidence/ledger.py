@@ -100,11 +100,14 @@ class Ledger:
         previous = self.sources.get(source_id)
         previous_providers = () if previous is None else previous.providers
         providers = set(previous_providers) | {paper.provider}
+        # Keep the most complete byline intact, preserving the original order on ties.
+        authors = max([self.sources[key].authors for key in existing] + [paper.authors], key=len)
         for reference in merged:
             providers.update(self.sources[reference].providers)
         self.sources[source_id] = Source(
             source_id=source_id,
             title=previous.title if previous else paper.title,
+            authors=authors,
             canonical_url=HttpUrl(url if doi or previous is None else str(previous.canonical_url)),
             doi=doi or (previous.doi if previous else None),
             arxiv_id=arxiv_id or (previous.arxiv_id if previous else None),
