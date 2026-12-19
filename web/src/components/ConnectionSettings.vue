@@ -17,7 +17,8 @@ const models = ref<string[]>([])
 const busy = ref(false)
 const error = ref('')
 const status = ref('')
-const results = ref<Record<string, string>>({})
+type CheckResult = { message: string; failed: boolean }
+const results = ref<Partial<Record<'models' | 'research' | 'arxiv' | 'openalex', CheckResult>>>({})
 
 watch(() => props.profile, profile => {
   provider.value = profile.provider
@@ -68,19 +69,19 @@ function save() {
 function importLegacy() {
   return perform(async () => {
     emit('update', await post<ConnectionProfile>('/api/preferences/import'))
-    status.value = '旧配置已导入钥匙串'
+    status.value = '旧配置已导入'
   })
 }
 
 function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
   return perform(async () => {
-    results.value[kind] = ''
+    delete results.value[kind]
     try {
       const result = await post<{ message: string, models?: string[] }>('/api/preferences/check/' + kind)
       if (kind === 'models') models.value = result.models ?? []
-      results.value[kind] = result.message
+      results.value[kind] = { message: result.message, failed: false }
     } catch (reason) {
-      results.value[kind] = (reason as Error).message
+      results.value[kind] = { message: (reason as Error).message, failed: true }
     }
   })
 }
@@ -122,15 +123,15 @@ function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
           <button type="button" class="button secondary" :disabled="busy || changed || !profile.has_key" @click="check('research')">验证模型输出</button>
         </div>
         <p class="muted">验证模型输出会发送一次简短请求，供应商可能计费。</p>
-        <p v-if="results.models" class="connection-result" role="status">{{ results.models }}<template v-if="models.length"> · {{ models.length }} 个模型</template></p>
-        <p v-if="results.research" class="connection-result" role="status">{{ results.research }}</p>
+        <p v-if="results.models" :class="results.models.failed ? 'notice danger' : 'connection-result'" :role="results.models.failed ? 'alert' : 'status'">{{ results.models.message }}<template v-if="!results.models.failed && models.length"> · {{ models.length }} 个模型</template></p>
+        <p v-if="results.research" :class="results.research.failed ? 'notice danger' : 'connection-result'" :role="results.research.failed ? 'alert' : 'status'">{{ results.research.message }}</p>
       </div>
     </section>
     <section class="card">
       <div class="card-header"><div class="card-icon"><LibraryBig :size="18" /></div><h2>论文来源</h2></div>
       <div class="form-content">
         <div class="import-row"><span>arXiv</span><button type="button" class="button secondary compact" :disabled="busy" @click="check('arxiv')">测试 arXiv</button></div>
-        <p v-if="results.arxiv" class="muted" role="status">{{ results.arxiv }}</p>
+        <p v-if="results.arxiv" :class="results.arxiv.failed ? 'notice danger' : 'muted'" :role="results.arxiv.failed ? 'alert' : 'status'">{{ results.arxiv.message }}</p>
         <label class="check-row"><input v-model="openalex" type="checkbox" :disabled="!profile.editable">启用 OpenAlex</label>
         <template v-if="openalex">
           <label class="settings-key">OpenAlex API Key
@@ -139,7 +140,7 @@ function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
           </label>
           <label v-if="profile.has_openalex_key && profile.editable" class="check-row"><input v-model="removeOpenAlexKey" type="checkbox">移除已保存的 OpenAlex 密钥</label>
           <button type="button" class="button secondary compact settings-test" :disabled="busy || changed" @click="check('openalex')">测试 OpenAlex</button>
-          <p v-if="results.openalex" class="muted" role="status">{{ results.openalex }}</p>
+          <p v-if="results.openalex" :class="results.openalex.failed ? 'notice danger' : 'muted'" :role="results.openalex.failed ? 'alert' : 'status'">{{ results.openalex.message }}</p>
         </template>
       </div>
     </section>

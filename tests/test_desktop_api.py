@@ -1,4 +1,5 @@
 import json
+import stat
 import time
 from datetime import date
 from pathlib import Path
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 from test_phase2_live import LEFT_WORK, output, planned_task
 
 from researchos.api.app import DESKTOP_HEADER, create_app
-from researchos.api.preferences import Connection
+from researchos.api.preferences import CONNECTION_FILE, Connection, FileConnectionStore
 from researchos.config import Settings
 
 pytestmark = pytest.mark.allow_hosts(["127.0.0.1"], allow_unix_socket=True)
@@ -51,34 +52,33 @@ def test_desktop_bootstrap_protects_routes_and_exposes_bundled_archive(tmp_path)
         assert client.get("/api/evaluations/frozen").json()["manifest"]["attempts"] == 200
 
 
-class MockVault:
-    def __init__(self):
-        self.value = None
-
-    def read(self):
-        return self.value
-
-    def write(self, value):
-        self.value = value
-
-
-def test_desktop_settings_import_secrets_and_keep_history_access(tmp_path):
+def test_desktop_settings_import_and_reload_without_exposing_secrets(tmp_path):
     legacy = Settings(
         _env_file=None,
         llm_base_url="https://api.deepseek.com",
         llm_model="deepseek-flash",
         llm_api_key="old-fixture-secret",
     )
-    vault = MockVault()
+    path = tmp_path / CONNECTION_FILE
+    store = FileConnectionStore(path)
     with TestClient(
-        create_app(legacy, tmp_path / "runs", connection_vault=vault), base_url="http://127.0.0.1"
+        create_app(legacy, tmp_path / "runs", connection_store=store),
+        base_url="http://127.0.0.1",
     ) as client:
         profile = client.get("/api/preferences").json()
         assert profile["legacy_available"] and not profile["has_key"]
         imported = client.post("/api/preferences/import")
         assert imported.json()["has_key"]
         assert "old-fixture-secret" not in imported.text
-        assert vault.value.api_key.get_secret_value() == "old-fixture-secret"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    with TestClient(
+        create_app(legacy, tmp_path / "runs", connection_store=FileConnectionStore(path)),
+        base_url="http://127.0.0.1",
+    ) as client:
+        profile = client.get("/api/preferences")
+        assert profile.json()["has_key"] and not profile.json()["legacy_available"]
+        assert "old-fixture-secret" not in profile.text
+        assert store.read().api_key.get_secret_value() == "old-fixture-secret"
         response = client.put(
             "/api/preferences",
             json={
@@ -89,10 +89,41 @@ def test_desktop_settings_import_secrets_and_keep_history_access(tmp_path):
         )
         assert response.is_success and not response.json()["has_key"]
     with TestClient(
-        create_app(legacy, tmp_path / "runs", connection_vault=vault), base_url="http://127.0.0.1"
+        create_app(legacy, tmp_path / "runs", connection_store=FileConnectionStore(path)),
+        base_url="http://127.0.0.1",
     ) as client:
-        assert not client.get("/api/preferences").json()["legacy_available"]
+        profile = client.get("/api/preferences").json()
+        assert not profile["legacy_available"] and not profile["has_key"]
+        assert profile["model"] == "other"
         assert client.get("/api/runs").json() == []
+
+
+def test_failed_connection_save_keeps_previous_settings(tmp_path, monkeypatch):
+    path = tmp_path / CONNECTION_FILE
+    store = FileConnectionStore(path)
+    original = Connection(api_key="first-fixture-secret", openalex_key="openalex-fixture-secret")
+    store.write(original)
+
+    def fail_replace(self, target):
+        raise OSError("simulated write failure")
+
+    monkeypatch.setattr(Path, "replace", fail_replace)
+    with pytest.raises(RuntimeError, match="无法保存本地连接配置"):
+        store.write(Connection(api_key="second-fixture-secret"))
+    assert store.read() == original
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_connection_store_rejects_symbolic_links(tmp_path):
+    original = tmp_path / "original.json"
+    FileConnectionStore(original).write(Connection(api_key="fixture-secret"))
+    original.chmod(0o644)
+    link = tmp_path / CONNECTION_FILE
+    link.symlink_to(original)
+
+    with pytest.raises(RuntimeError, match="无法读取已保存的连接配置"):
+        FileConnectionStore(link).read()
+    assert stat.S_IMODE(original.stat().st_mode) == 0o644
 
 
 @pytest.mark.parametrize("relative", [False, True])
@@ -189,11 +220,12 @@ def test_paper_search_uses_model_and_persists_search_metadata(tmp_path, monkeypa
         return client_factory(transport=httpx.MockTransport(respond), **kwargs)
 
     monkeypatch.setattr(httpx, "Client", mock_client)
-    vault = MockVault()
-    vault.write(Connection(api_key="fixture-key", openalex_enabled=True))
+    store = FileConnectionStore(tmp_path / CONNECTION_FILE)
+    store.write(Connection(api_key="fixture-key", openalex_enabled=True))
     settings = Settings(_env_file=None)
     with TestClient(
-        create_app(settings, tmp_path / "runs", connection_vault=vault), base_url="http://127.0.0.1"
+        create_app(settings, tmp_path / "runs", connection_store=store),
+        base_url="http://127.0.0.1",
     ) as client:
         started = client.post(
             "/api/runs",

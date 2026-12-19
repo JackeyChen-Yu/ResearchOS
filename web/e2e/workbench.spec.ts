@@ -34,6 +34,13 @@ test('first launch opens settings, saves a masked key and reads models', async (
   await page.route('**/api/preferences/check/models', route => route.fulfill({
     json: { message: '模型接口已连接', models: ['deepseek-flash'] },
   }))
+  let checks = 0
+  await page.route('**/api/preferences/check/research', route => route.fulfill(++checks === 1 ? {
+    status: 422,
+    json: { detail: '模型已连接，但这次结构化输出为空，可以重新验证' },
+  } : {
+    json: { message: '模型已通过结构化响应检查' },
+  }))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '设置', exact: true })).toBeVisible()
   await page.getByLabel('API Key', { exact: true }).fill('fixture-secret')
@@ -41,6 +48,11 @@ test('first launch opens settings, saves a masked key and reads models', async (
   await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('')
   await page.getByRole('button', { name: '测试连接并读取模型' }).click()
   await expect(page.getByText('模型接口已连接')).toBeVisible()
+  await page.getByRole('button', { name: '验证模型输出' }).click()
+  await expect(page.getByRole('alert')).toContainText('结构化输出为空')
+  await expect(page.getByText('模型接口已连接')).toBeVisible()
+  await page.getByRole('button', { name: '验证模型输出' }).click()
+  await expect(page.getByText('模型已通过结构化响应检查')).toBeVisible()
 })
 
 test('paper research opens the report and exports a cited result', async ({ page }, info) => {

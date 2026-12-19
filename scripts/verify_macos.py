@@ -5,18 +5,17 @@ import http.cookiejar
 import json
 import os
 import selectors
+import stat
 import subprocess
 import time
-from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
-from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
+from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 
-def verify(app: Path, data: Path, check_keychain: bool) -> None:
+def verify(app: Path, data: Path) -> None:
     engine = app / "Contents" / "MacOS" / "researchos-engine"
-    launcher = app / "Contents" / "MacOS" / "ResearchOS"
     web = app / "Contents" / "Resources" / "web"
     environment = {
         **os.environ,
@@ -36,8 +35,6 @@ def verify(app: Path, data: Path, check_keychain: bool) -> None:
                 str(data),
                 "--web-dir",
                 str(web),
-                "--launcher",
-                str(launcher),
             ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -53,13 +50,13 @@ def verify(app: Path, data: Path, check_keychain: bool) -> None:
                     raise TimeoutError("Desktop engine did not announce startup")
             session = json.loads(process.stdout.readline())
             base = f"http://127.0.0.1:{session['port']}"
+            client = build_opener(ProxyHandler({}), HTTPCookieProcessor(http.cookiejar.CookieJar()))
             try:
-                urlopen(f"{base}/api/config", timeout=5).close()
+                client.open(f"{base}/api/config", timeout=5).close()
             except HTTPError as exc:
                 assert exc.code == 403
             else:
                 raise AssertionError("Desktop engine admitted an unauthenticated HTTP client")
-            client = build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
             def fetch(
                 path: str, *, body: dict[str, str] | None = None, method: str | None = None
@@ -70,7 +67,7 @@ def verify(app: Path, data: Path, check_keychain: bool) -> None:
                     headers={"Content-Type": "application/json"} if body is not None else {},
                     method=method,
                 )
-                with client.open(request, timeout=65 if check_keychain else 5) as response:
+                with client.open(request, timeout=5) as response:
                     return None if response.status == 204 else json.load(response)
 
             with client.open(
@@ -84,27 +81,20 @@ def verify(app: Path, data: Path, check_keychain: bool) -> None:
             assert isinstance(preferences, dict) and preferences["editable"]
             assert preferences["has_key"] is False and "api_key" not in preferences
             assert preferences["storage_error"] is None
-            if check_keychain:
-                saved = fetch(
-                    "/api/preferences",
-                    method="PUT",
-                    body={
-                        "base_url": "https://api.deepseek.com",
-                        "model": "deepseek-flash",
-                        "api_key": "researchos-synthetic-verification",
-                    },
-                )
-                assert isinstance(saved, dict) and saved["has_key"] and "api_key" not in saved
-                account = sha256(os.fsencode(data.resolve())).hexdigest()
-                record = subprocess.run(
-                    [str(launcher), "--keychain", "read", account],
-                    capture_output=True,
-                    check=True,
-                    timeout=65,
-                )
-                assert json.loads(record.stdout)["api_key"] == "researchos-synthetic-verification"
-                assert not (data / ".env").exists()
-                print("Packaged settings saved and retrieved a test credential in Keychain.")
+            saved = fetch(
+                "/api/preferences",
+                method="PUT",
+                body={
+                    "base_url": "https://api.deepseek.com",
+                    "model": "deepseek-flash",
+                    "api_key": "researchos-synthetic-verification",
+                },
+            )
+            assert isinstance(saved, dict) and saved["has_key"] and "api_key" not in saved
+            record = data / ".connection.json"
+            assert stat.S_IMODE(record.stat().st_mode) == 0o600
+            assert json.loads(record.read_text())["api_key"] == "researchos-synthetic-verification"
+            assert not (data / ".env").exists()
             start = fetch("/api/runs", body={"question": "甲和乙哪个更好？", "mode": "offline"})
             assert isinstance(start, dict)
             path = f"/api/runs/{start['run_id']}"
@@ -139,33 +129,16 @@ def verify(app: Path, data: Path, check_keychain: bool) -> None:
                 process.terminate()
                 process.wait(timeout=8)
                 raise
-            if check_keychain:
-                subprocess.run(
-                    [
-                        "/usr/bin/security",
-                        "delete-generic-password",
-                        "-s",
-                        "org.researchos.desktop.connection",
-                        "-a",
-                        sha256(os.fsencode(data.resolve())).hexdigest(),
-                    ],
-                    capture_output=True,
-                    check=False,
-                    timeout=10,
-                )
     assert process.returncode == 0
-    print("Bundled engine passed startup, access control, citation, export, deletion and shutdown.")
+    print("Bundled engine passed startup, settings, citation, export, deletion and shutdown.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
-    parser.add_argument(
-        "--check-keychain", action="store_true", help="Write and remove a synthetic test record"
-    )
     args = parser.parse_args()
     with TemporaryDirectory(prefix="researchos-macos-test-") as temp:
-        verify(args.app.resolve(), Path(temp), args.check_keychain)
+        verify(args.app.resolve(), Path(temp))
 
 
 if __name__ == "__main__":

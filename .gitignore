@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+.connection.json
+.connection-*.tmp
 .conda/
 .venv/
 .researchos/

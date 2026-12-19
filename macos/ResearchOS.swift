@@ -1,33 +1,5 @@
 import AppKit
-import Security
 import WebKit
-
-private func keychainCommand(_ args: [String]) -> Int32 {
-    guard args.count == 2, ["read", "write"].contains(args[0]) else { return 2 }
-    let query: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "org.researchos.desktop.connection",
-        kSecAttrAccount as String: args[1],
-    ]
-    if args[0] == "read" {
-        var request = query
-        request[kSecReturnData as String] = true
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(request as CFDictionary, &result)
-        if status == errSecItemNotFound { return 0 }
-        guard status == errSecSuccess, let data = result as? Data else { return 1 }
-        FileHandle.standardOutput.write(data)
-        return 0
-    }
-    let data = FileHandle.standardInput.readDataToEndOfFile()
-    guard !data.isEmpty, data.count < 65_536 else { return 2 }
-    let update = [kSecValueData as String: data]
-    var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
-    if status == errSecItemNotFound {
-        status = SecItemAdd(query.merging(update) { _, new in new } as CFDictionary, nil)
-    }
-    return status == errSecSuccess ? 0 : 1
-}
 
 private struct EngineSession: Decodable {
     let port: Int
@@ -130,8 +102,7 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
             try log.truncate(atOffset: 0)
             process.executableURL = launcher.deletingLastPathComponent()
                 .appendingPathComponent("researchos-engine")
-            process.arguments = ["--app-data", data.path, "--web-dir", resources.appendingPathComponent("web").path,
-                                 "--launcher", launcher.path]
+            process.arguments = ["--app-data", data.path, "--web-dir", resources.appendingPathComponent("web").path]
             process.standardInput = input
             process.standardOutput = output
             process.standardError = log
@@ -308,10 +279,6 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
 struct ResearchOS {
     @MainActor
     static func main() {
-        let args = CommandLine.arguments.dropFirst()
-        if args.first == "--keychain" {
-            exit(keychainCommand(Array(args.dropFirst())))
-        }
         let app = NSApplication.shared
         let workbench = Workbench()
         app.setActivationPolicy(.regular)

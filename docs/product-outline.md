@@ -29,7 +29,7 @@
 
 ### API 配置的行为
 
-- 密钥保存在 macOS 钥匙串，服务商、地址和模型作为本地设置保存。设置页可更新或移除密钥，报告、日志和导出只记录模型及用量等非密钥信息。[Apple 钥匙串服务](https://developer.apple.com/documentation/security/keychain-services)
+- 服务商、地址、模型和密钥保存在应用数据目录的明文 JSON 文件中，文件权限为 `0600`。设置页可更新或移除密钥，报告、日志和导出只记录模型及用量等非密钥信息。
 - 连接测试显示可操作的错误，如密钥无效、余额不足、模型不可用、限流或超时。模型列表访问成功后，再按需验证当前模型能否生成研究流程所需的结构化响应。DeepSeek 可使用官方模型列表，默认模型建议使用当前文档中的 `deepseek-flash`。[DeepSeek 模型列表](https://api-docs.deepseek.com/zh-cn/api/list-models/) · [模型与价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) · [错误码](https://api-docs.deepseek.com/zh-cn/quick_start/error_codes/)
 - 每次运行记住选定的服务商、模型和来源。修改默认模型后，正在进行的任务沿用启动时的配置。恢复旧任务需要匹配原服务商和模型。用量以实际返回的调用数和 Token 为准，货币金额有可信计价数据时可以估算，其他情况显示「费用未知」。
 

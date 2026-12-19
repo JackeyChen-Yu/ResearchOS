@@ -6,14 +6,13 @@ import os
 import secrets
 import socket
 import sys
-from hashlib import sha256
 from pathlib import Path
 from threading import Thread
 
 from uvicorn import Config, Server
 
 from researchos.api.app import create_app
-from researchos.api.preferences import KeychainVault
+from researchos.api.preferences import CONNECTION_FILE, FileConnectionStore
 from researchos.config import ConfigError, load_settings
 
 
@@ -38,7 +37,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app-data", type=Path, required=True)
     parser.add_argument("--web-dir", type=Path, required=True)
-    parser.add_argument("--launcher", type=Path)
     args = parser.parse_args()
     data: Path = args.app_data.resolve()
     web: Path = args.web_dir.resolve()
@@ -55,18 +53,13 @@ def main() -> int:
         print(str(exc), file=sys.stderr)
         return 2
     token = secrets.token_urlsafe(32)
-    vault = (
-        KeychainVault(args.launcher, sha256(os.fsencode(data)).hexdigest())
-        if args.launcher
-        else None
-    )
     app = create_app(
         settings,
         data / "runs",
         web,
         allowed_hosts=frozenset({"127.0.0.1"}),
         desktop_token=token,
-        connection_vault=vault,
+        connection_store=FileConnectionStore(data / CONNECTION_FILE),
     )
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))

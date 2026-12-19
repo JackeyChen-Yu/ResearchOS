@@ -17,7 +17,7 @@ from pydantic import Field
 from starlette.middleware.base import RequestResponseEndpoint
 
 from researchos.api.jobs import BusyError, Jobs
-from researchos.api.preferences import Preferences, Vault, connection_routes
+from researchos.api.preferences import ConnectionStore, Preferences, connection_routes
 from researchos.api.views import (
     TERMINAL,
     evaluation_paths,
@@ -86,12 +86,12 @@ def create_app(
     allowed_hosts: frozenset[str] = LOCAL,
     desktop_token: str | None = None,
     bundled_evaluations: Path | None = None,
-    connection_vault: Vault | None = None,
+    connection_store: ConnectionStore | None = None,
 ) -> FastAPI:
     runs_dir = runs_dir.resolve()
     evaluations = runs_dir / "evaluations"
     jobs = Jobs(runs_dir)
-    preferences = Preferences(settings, connection_vault)
+    preferences = Preferences(settings, connection_store)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
