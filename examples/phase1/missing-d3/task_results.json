@@ -1,0 +1,24 @@
+{
+  "initial-1": {
+    "task_id": "initial-1",
+    "status": "completed",
+    "evidence_ids": [
+      "ev-58c60c0a8a53e383"
+    ],
+    "reason": null
+  },
+  "initial-2": {
+    "task_id": "initial-2",
+    "status": "completed",
+    "evidence_ids": [
+      "ev-9e77e829a2551733"
+    ],
+    "reason": null
+  },
+  "supplement-1": {
+    "task_id": "supplement-1",
+    "status": "empty",
+    "evidence_ids": [],
+    "reason": null
+  }
+}

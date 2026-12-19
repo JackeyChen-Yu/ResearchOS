@@ -1,0 +1,151 @@
+strategy,name,layer,value,numerator,denominator,samples
+B0,Supported Aspect Coverage,rule,0.9,N/A,N/A,10
+B0,Task Success Rate,rule,0.9,9,10,N/A
+B0,Citation Validity,integrity,1.0,55,55,N/A
+B0,Citation Support Precision,rule,1.0,39,39,N/A
+B0,Citation Support Precision,semantic,N/A,0,0,N/A
+B0,Rule Pair Review Fraction,rule,0.7090909090909091,39,55,N/A
+B0,Semantic Pair Review Fraction,semantic,N/A,0,0,N/A
+B0,Fact Coverage,rule,1.0,29,29,N/A
+B0,Recovery Rate,mechanism,N/A,0,0,N/A
+B0,Abstention Accuracy,rule,1.0,3,3,N/A
+B0,Timeout Rate,operations,0.0,0,10,N/A
+B0,Abstention Rate,rule,0.4,4,10,N/A
+B0,Facts,rule,29,N/A,N/A,N/A
+B0,P50 Seconds,operations,0.0189775,N/A,N/A,N/A
+B0,P95 Seconds,operations,0.0209634,N/A,N/A,N/A
+B0,External Recovery Triggers,operations,0,N/A,N/A,N/A
+B0,Semantic Judge Calls,semantic,0,N/A,N/A,N/A
+B0,Local Retrievals,operations,10,N/A,N/A,10
+B0,Local Retrievals Unknown Runs,operations,0,N/A,N/A,N/A
+B0,External Attempts,operations,0,N/A,N/A,10
+B0,External Attempts Unknown Runs,operations,0,N/A,N/A,N/A
+B0,Model Requests,operations,0,N/A,N/A,10
+B0,Model Requests Unknown Runs,operations,0,N/A,N/A,N/A
+B0,Input Tokens,operations,0,N/A,N/A,10
+B0,Input Tokens Unknown Runs,operations,0,N/A,N/A,N/A
+B0,Output Tokens,operations,0,N/A,N/A,10
+B0,Output Tokens Unknown Runs,operations,0,N/A,N/A,N/A
+B0,Known Cost,operations,N/A,N/A,N/A,0
+B0,Known Cost Unknown Runs,operations,10,N/A,N/A,N/A
+B0,Cost per Success,operations,N/A,N/A,N/A,9
+B1,Supported Aspect Coverage,rule,1.0,N/A,N/A,10
+B1,Task Success Rate,rule,1.0,10,10,N/A
+B1,Citation Validity,integrity,1.0,43,43,N/A
+B1,Citation Support Precision,rule,1.0,33,33,N/A
+B1,Citation Support Precision,semantic,N/A,0,0,N/A
+B1,Rule Pair Review Fraction,rule,0.7674418604651163,33,43,N/A
+B1,Semantic Pair Review Fraction,semantic,N/A,0,0,N/A
+B1,Fact Coverage,rule,1.0,21,21,N/A
+B1,Recovery Rate,mechanism,N/A,0,0,N/A
+B1,Abstention Accuracy,rule,1.0,3,3,N/A
+B1,Timeout Rate,operations,0.0,0,10,N/A
+B1,Abstention Rate,rule,0.3,3,10,N/A
+B1,Facts,rule,21,N/A,N/A,N/A
+B1,P50 Seconds,operations,0.0240335,N/A,N/A,N/A
+B1,P95 Seconds,operations,0.04175649999999998,N/A,N/A,N/A
+B1,External Recovery Triggers,operations,0,N/A,N/A,N/A
+B1,Semantic Judge Calls,semantic,0,N/A,N/A,N/A
+B1,Local Retrievals,operations,20,N/A,N/A,10
+B1,Local Retrievals Unknown Runs,operations,0,N/A,N/A,N/A
+B1,External Attempts,operations,0,N/A,N/A,10
+B1,External Attempts Unknown Runs,operations,0,N/A,N/A,N/A
+B1,Model Requests,operations,0,N/A,N/A,10
+B1,Model Requests Unknown Runs,operations,0,N/A,N/A,N/A
+B1,Input Tokens,operations,0,N/A,N/A,10
+B1,Input Tokens Unknown Runs,operations,0,N/A,N/A,N/A
+B1,Output Tokens,operations,0,N/A,N/A,10
+B1,Output Tokens Unknown Runs,operations,0,N/A,N/A,N/A
+B1,Known Cost,operations,N/A,N/A,N/A,0
+B1,Known Cost Unknown Runs,operations,10,N/A,N/A,N/A
+B1,Cost per Success,operations,N/A,N/A,N/A,10
+F,Supported Aspect Coverage,rule,1.0,N/A,N/A,10
+F,Task Success Rate,rule,1.0,10,10,N/A
+F,Citation Validity,integrity,1.0,45,45,N/A
+F,Citation Support Precision,rule,1.0,35,35,N/A
+F,Citation Support Precision,semantic,N/A,0,0,N/A
+F,Rule Pair Review Fraction,rule,0.7777777777777778,35,45,N/A
+F,Semantic Pair Review Fraction,semantic,N/A,0,0,N/A
+F,Fact Coverage,rule,1.0,23,23,N/A
+F,Recovery Rate,mechanism,N/A,0,0,N/A
+F,Abstention Accuracy,rule,1.0,3,3,N/A
+F,Timeout Rate,operations,0.0,0,10,N/A
+F,Abstention Rate,rule,0.3,3,10,N/A
+F,Facts,rule,23,N/A,N/A,N/A
+F,P50 Seconds,operations,0.021124999999999998,N/A,N/A,N/A
+F,P95 Seconds,operations,0.03123475,N/A,N/A,N/A
+F,External Recovery Triggers,operations,0,N/A,N/A,N/A
+F,Semantic Judge Calls,semantic,0,N/A,N/A,N/A
+F,Local Retrievals,operations,22,N/A,N/A,10
+F,Local Retrievals Unknown Runs,operations,0,N/A,N/A,N/A
+F,External Attempts,operations,0,N/A,N/A,10
+F,External Attempts Unknown Runs,operations,0,N/A,N/A,N/A
+F,Model Requests,operations,0,N/A,N/A,10
+F,Model Requests Unknown Runs,operations,0,N/A,N/A,N/A
+F,Input Tokens,operations,0,N/A,N/A,10
+F,Input Tokens Unknown Runs,operations,0,N/A,N/A,N/A
+F,Output Tokens,operations,0,N/A,N/A,10
+F,Output Tokens Unknown Runs,operations,0,N/A,N/A,N/A
+F,Known Cost,operations,N/A,N/A,N/A,0
+F,Known Cost Unknown Runs,operations,10,N/A,N/A,N/A
+F,Cost per Success,operations,N/A,N/A,N/A,10
+A1,Supported Aspect Coverage,rule,0.7,N/A,N/A,10
+A1,Task Success Rate,rule,0.7,7,10,N/A
+A1,Citation Validity,integrity,1.0,36,36,N/A
+A1,Citation Support Precision,rule,1.0,26,26,N/A
+A1,Citation Support Precision,semantic,N/A,0,0,N/A
+A1,Rule Pair Review Fraction,rule,0.7222222222222222,26,36,N/A
+A1,Semantic Pair Review Fraction,semantic,N/A,0,0,N/A
+A1,Fact Coverage,rule,1.0,20,20,N/A
+A1,Recovery Rate,mechanism,N/A,0,0,N/A
+A1,Abstention Accuracy,rule,1.0,3,3,N/A
+A1,Timeout Rate,operations,0.0,0,10,N/A
+A1,Abstention Rate,rule,0.6,6,10,N/A
+A1,Facts,rule,20,N/A,N/A,N/A
+A1,P50 Seconds,operations,0.021490000000000002,N/A,N/A,N/A
+A1,P95 Seconds,operations,0.029905999999999988,N/A,N/A,N/A
+A1,External Recovery Triggers,operations,0,N/A,N/A,N/A
+A1,Semantic Judge Calls,semantic,0,N/A,N/A,N/A
+A1,Local Retrievals,operations,18,N/A,N/A,10
+A1,Local Retrievals Unknown Runs,operations,0,N/A,N/A,N/A
+A1,External Attempts,operations,0,N/A,N/A,10
+A1,External Attempts Unknown Runs,operations,0,N/A,N/A,N/A
+A1,Model Requests,operations,0,N/A,N/A,10
+A1,Model Requests Unknown Runs,operations,0,N/A,N/A,N/A
+A1,Input Tokens,operations,0,N/A,N/A,10
+A1,Input Tokens Unknown Runs,operations,0,N/A,N/A,N/A
+A1,Output Tokens,operations,0,N/A,N/A,10
+A1,Output Tokens Unknown Runs,operations,0,N/A,N/A,N/A
+A1,Known Cost,operations,N/A,N/A,N/A,0
+A1,Known Cost Unknown Runs,operations,10,N/A,N/A,N/A
+A1,Cost per Success,operations,N/A,N/A,N/A,7
+A2,Supported Aspect Coverage,rule,1.0,N/A,N/A,10
+A2,Task Success Rate,rule,1.0,10,10,N/A
+A2,Citation Validity,integrity,1.0,45,45,N/A
+A2,Citation Support Precision,rule,1.0,35,35,N/A
+A2,Citation Support Precision,semantic,N/A,0,0,N/A
+A2,Rule Pair Review Fraction,rule,0.7777777777777778,35,45,N/A
+A2,Semantic Pair Review Fraction,semantic,N/A,0,0,N/A
+A2,Fact Coverage,rule,1.0,23,23,N/A
+A2,Recovery Rate,mechanism,N/A,0,0,N/A
+A2,Abstention Accuracy,rule,1.0,3,3,N/A
+A2,Timeout Rate,operations,0.0,0,10,N/A
+A2,Abstention Rate,rule,0.3,3,10,N/A
+A2,Facts,rule,23,N/A,N/A,N/A
+A2,P50 Seconds,operations,0.023419000000000002,N/A,N/A,N/A
+A2,P95 Seconds,operations,0.03132485,N/A,N/A,N/A
+A2,External Recovery Triggers,operations,0,N/A,N/A,N/A
+A2,Semantic Judge Calls,semantic,0,N/A,N/A,N/A
+A2,Local Retrievals,operations,22,N/A,N/A,10
+A2,Local Retrievals Unknown Runs,operations,0,N/A,N/A,N/A
+A2,External Attempts,operations,0,N/A,N/A,10
+A2,External Attempts Unknown Runs,operations,0,N/A,N/A,N/A
+A2,Model Requests,operations,0,N/A,N/A,10
+A2,Model Requests Unknown Runs,operations,0,N/A,N/A,N/A
+A2,Input Tokens,operations,0,N/A,N/A,10
+A2,Input Tokens Unknown Runs,operations,0,N/A,N/A,N/A
+A2,Output Tokens,operations,0,N/A,N/A,10
+A2,Output Tokens Unknown Runs,operations,0,N/A,N/A,N/A
+A2,Known Cost,operations,N/A,N/A,N/A,0
+A2,Known Cost Unknown Runs,operations,10,N/A,N/A,N/A
+A2,Cost per Success,operations,N/A,N/A,N/A,10

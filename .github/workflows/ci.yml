@@ -1,0 +1,57 @@
+name: Offline checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RESEARCHOS_MODE: offline
+      ENABLE_REMOTE_TRACING: "false"
+      ENABLE_LONG_TERM_MEMORY: "false"
+      ENABLE_WEB: "false"
+      LLM_API_KEY: ""
+      OPENALEX_API_KEY: ""
+      TAVILY_API_KEY: ""
+      LANGSMITH_TRACING: "false"
+      LANGCHAIN_TRACING_V2: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.14.0"
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Python dependencies
+        run: uv sync --frozen --all-groups --python 3.12
+      - name: Check backend and offline mechanisms
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy src/researchos
+          uv run pytest -q -m 'not live'
+          uv run researchos eval --mode offline --suite smoke
+      - name: Check and build workbench
+        working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Exercise workbench in Chromium
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e

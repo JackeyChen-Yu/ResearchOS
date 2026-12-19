@@ -1,0 +1,10 @@
+{
+  "local_tool_calls": 3,
+  "external_tool_calls": 0,
+  "model_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "cost": null,
+  "active_seconds": 0.021524,
+  "rounds": 2
+}

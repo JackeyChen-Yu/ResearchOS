@@ -1,0 +1,2 @@
+{"evidence_id":"ev-58c60c0a8a53e383","source_id":"src-7c006db7819bdb65","snapshot_id":"snap-7ecfda712235c2df","exact_span":"方法甲在环境 X、每次最多 4 次工具调用、任务集 T 的设置下，完成了 20 个任务中的 14 个。","locator":{"start":0,"end":51},"scope":"fixture","task_id":"initial-1"}
+{"evidence_id":"ev-9e77e829a2551733","source_id":"src-5c5372e048f8a3e6","snapshot_id":"snap-7b3656148f943a60","exact_span":"方法乙在环境 Y、每次最多 8 次工具调用、任务集 U 的设置下，完成了 20 个任务中的 17 个。","locator":{"start":0,"end":51},"scope":"fixture","task_id":"initial-2"}

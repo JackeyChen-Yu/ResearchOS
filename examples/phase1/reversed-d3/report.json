@@ -1,0 +1,158 @@
+{
+  "summary_claims": [
+    {
+      "claim_id": "matched-comparison",
+      "text": "在此次同条件复测中，方法甲为 14/20，方法乙为 15/20，方法乙高 5 个百分点。",
+      "kind": "inference",
+      "evidence_ids": [
+        "ev-58c60c0a8a53e383",
+        "ev-1f12b62a7da2979e"
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "title": "实验记录与证据",
+      "claims": [
+        {
+          "claim_id": "quote-ev-1f12b62a7da2979e",
+          "text": "原文摘录「方法乙在环境 X、每次最多 4 次工具调用、任务集 T 的设置下，完成了 20 个任务中的 15 个。」",
+          "kind": "fact",
+          "evidence_ids": [
+            "ev-1f12b62a7da2979e"
+          ]
+        },
+        {
+          "claim_id": "quote-ev-58c60c0a8a53e383",
+          "text": "原文摘录「方法甲在环境 X、每次最多 4 次工具调用、任务集 T 的设置下，完成了 20 个任务中的 14 个。」",
+          "kind": "fact",
+          "evidence_ids": [
+            "ev-58c60c0a8a53e383"
+          ]
+        },
+        {
+          "claim_id": "quote-ev-9e77e829a2551733",
+          "text": "原文摘录「方法乙在环境 Y、每次最多 8 次工具调用、任务集 U 的设置下，完成了 20 个任务中的 17 个。」",
+          "kind": "fact",
+          "evidence_ids": [
+            "ev-9e77e829a2551733"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "研究建议",
+      "claims": [
+        {
+          "claim_id": "design",
+          "text": "在同一模型、环境和任务集上固定每次工具预算，用相同工具与评分规则做配对复测，并报告重复次数和不确定性。",
+          "kind": "proposal",
+          "evidence_ids": []
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    {
+      "claim_id": "scope",
+      "text": "此处的记录均为合成材料，单次实验差值无法确立统计显著性或普遍优势。",
+      "kind": "limitation",
+      "evidence_ids": []
+    },
+    {
+      "claim_id": "other-conditions",
+      "text": "其他记录的环境、工具预算、任务集或任务数与这组复测条件不同，因此无法纳入该差值。",
+      "kind": "limitation",
+      "evidence_ids": [
+        "ev-58c60c0a8a53e383",
+        "ev-9e77e829a2551733"
+      ]
+    }
+  ],
+  "title": "离线研究报告",
+  "question": "甲和乙哪个更好？请检查实验条件是否一致。",
+  "references": [
+    {
+      "number": 1,
+      "evidence": {
+        "evidence_id": "ev-58c60c0a8a53e383",
+        "source_id": "src-7c006db7819bdb65",
+        "snapshot_id": "snap-7ecfda712235c2df",
+        "exact_span": "方法甲在环境 X、每次最多 4 次工具调用、任务集 T 的设置下，完成了 20 个任务中的 14 个。",
+        "locator": {
+          "start": 0,
+          "end": 51
+        },
+        "scope": "fixture",
+        "task_id": "initial-1"
+      },
+      "source": {
+        "source_id": "src-7c006db7819bdb65",
+        "title": "虚构材料 D1 · 方法甲的初始实验",
+        "canonical_url": "https://fixtures.researchos.invalid/synthetic/D1",
+        "doi": null,
+        "arxiv_id": null,
+        "published_at": null,
+        "retrieved_at": "2026-12-18T18:02:08.220187Z",
+        "content_hash": "b82879fb33569fafbd0dc4442222b714ad9e892af50c2d1a695d350d8ab4f3b6",
+        "source_type": "fictitious"
+      }
+    },
+    {
+      "number": 2,
+      "evidence": {
+        "evidence_id": "ev-1f12b62a7da2979e",
+        "source_id": "src-7a971e8983f61684",
+        "snapshot_id": "snap-e74e9e0b0daebd22",
+        "exact_span": "方法乙在环境 X、每次最多 4 次工具调用、任务集 T 的设置下，完成了 20 个任务中的 15 个。",
+        "locator": {
+          "start": 0,
+          "end": 51
+        },
+        "scope": "fixture",
+        "task_id": "supplement-1"
+      },
+      "source": {
+        "source_id": "src-7a971e8983f61684",
+        "title": "虚构材料 D3 · 方法乙在环境 X 的复测",
+        "canonical_url": "https://fixtures.researchos.invalid/synthetic/D3",
+        "doi": null,
+        "arxiv_id": null,
+        "published_at": null,
+        "retrieved_at": "2026-12-18T18:02:08.229373Z",
+        "content_hash": "086f491490cd230de8e826b2f2f17c0d0552665a57f25eb06a9eaa1e93722586",
+        "source_type": "fictitious"
+      }
+    },
+    {
+      "number": 3,
+      "evidence": {
+        "evidence_id": "ev-9e77e829a2551733",
+        "source_id": "src-5c5372e048f8a3e6",
+        "snapshot_id": "snap-7b3656148f943a60",
+        "exact_span": "方法乙在环境 Y、每次最多 8 次工具调用、任务集 U 的设置下，完成了 20 个任务中的 17 个。",
+        "locator": {
+          "start": 0,
+          "end": 51
+        },
+        "scope": "fixture",
+        "task_id": "initial-2"
+      },
+      "source": {
+        "source_id": "src-5c5372e048f8a3e6",
+        "title": "虚构材料 D2 · 方法乙的初始实验",
+        "canonical_url": "https://fixtures.researchos.invalid/synthetic/D2",
+        "doi": null,
+        "arxiv_id": null,
+        "published_at": null,
+        "retrieved_at": "2026-12-18T18:02:08.228124Z",
+        "content_hash": "6d28de7b97746aac38b60b76419cef41c1cf8efbffbd1c3caee94ec1da3e0df0",
+        "source_type": "fictitious"
+      }
+    }
+  ],
+  "stop_reason": "evidence_sufficient",
+  "mode": "offline",
+  "status": "completed",
+  "dropped_claims": 0
+}

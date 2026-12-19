@@ -1,0 +1,14 @@
+{
+  "local_tool_calls": 0,
+  "external_tool_calls": 4,
+  "model_calls": 10,
+  "input_tokens": 16068,
+  "output_tokens": 6651,
+  "model_calls_without_usage": 0,
+  "token_budget_accounted": 22719,
+  "unknown_operations": 0,
+  "cost": null,
+  "rounds": 1,
+  "active_seconds": 30.082135,
+  "approval_wait_seconds": 0
+}

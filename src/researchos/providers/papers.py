@@ -1,0 +1,305 @@
+from collections.abc import Mapping, Sequence
+from typing import Literal, Self
+
+from pydantic import Field, model_validator
+
+from researchos.contracts import (
+    Claim,
+    Contract,
+    Evidence,
+    PaperAction,
+    PaperSearchArgs,
+    PaperTool,
+    Plan,
+    ReportDraft,
+    Review,
+    SearchArgs,
+    Section,
+    Source,
+    Task,
+)
+from researchos.evidence.report import claims
+from researchos.providers.chat import ChatClient, ModelError
+
+PROMPT_VERSION = "phase2-roles-v1"
+PAPER_TOOLS: tuple[PaperTool, ...] = ("search_openalex", "search_arxiv")
+
+
+class PaperTask(Task):
+    allowed_tools: tuple[PaperTool, ...] = Field(PAPER_TOOLS, min_length=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_display_title(cls, value: object) -> object:
+        # Some providers attach a display-only title to an otherwise schema-valid task.
+        if isinstance(value, dict) and isinstance(value.get("title"), str):
+            return {key: item for key, item in value.items() if key != "title"}
+        return value
+
+
+class LivePlan(Plan):
+    tasks: tuple[PaperTask, ...] = Field(min_length=1, max_length=5)
+
+
+class Verdict(Contract):
+    claim_id: str
+    verdict: Literal["supported", "partial", "contradicted", "insufficient"]
+    reason: str = Field(min_length=1, max_length=300)
+
+
+class SemanticReview(Contract):
+    items: tuple[Verdict, ...]
+
+
+class PapersAdapter:
+    """Explicit query and annotated excerpts for the papers-only mode."""
+
+    def __init__(self, preferred: PaperTool = "search_arxiv") -> None:
+        self.preferred = preferred
+
+    def plan(self, question: str) -> tuple[Task, ...]:
+        return (
+            Task(
+                id="paper-search",
+                objective="检索与显式查询匹配的论文",
+                acceptance="提供原始论文元数据和可定位摘要",
+                allowed_tools=PAPER_TOOLS,
+                query=SearchArgs(terms=(question[:500],), limit=3),
+            ),
+        )
+
+    def choose(self, task: Task, dependencies: Sequence[Evidence]) -> PaperAction:
+        return PaperAction(
+            tool=self.preferred,
+            args=PaperSearchArgs(
+                query=" ".join(task.query.terms)[:500], limit=min(task.query.limit, 5)
+            ),
+        )
+
+    def review(self, question: str, evidence: Sequence[Evidence]) -> Review:
+        return Review(
+            task_id="paper-search",
+            verdict="supported" if evidence else "insufficient",
+            support_ids=tuple(item.evidence_id for item in evidence),
+            stop_recommendation=True,
+            summary="仅整理论文元数据和可定位摘要。",
+        )
+
+    def write(
+        self,
+        question: str,
+        evidence: Sequence[Evidence],
+        review: Review,
+        feedback: tuple[str, ...] = (),
+    ) -> ReportDraft:
+        excerpts = tuple(
+            Claim(
+                claim_id=f"abstract-{item.evidence_id}",
+                text=f"摘要原文「{item.exact_span}」",
+                evidence_ids=(item.evidence_id,),
+                kind="fact",
+            )
+            for item in evidence
+        )
+        return ReportDraft(
+            summary_claims=(
+                Claim(
+                    claim_id="paper-count",
+                    text=f"收录 {len(excerpts)} 项有可定位摘要的独立论文。",
+                    kind="limitation",
+                ),
+            ),
+            sections=(Section(title="论文摘要摘录", claims=excerpts),) if excerpts else (),
+            limitations=(
+                Claim(
+                    claim_id="papers-scope",
+                    text="此模式提供论文材料清单和摘要摘录。",
+                    kind="limitation",
+                ),
+            ),
+        )
+
+
+class AgentDecision(Contract):
+    query: SearchArgs | None = None
+    draft: ReportDraft | None = None
+    evidence_sufficient: bool = False
+
+    @model_validator(mode="after")
+    def choose_one(self) -> Self:
+        if (self.query is None) == (self.draft is None):
+            raise ValueError("单智能体必须选择查询或提交报告")
+        return self
+
+
+class LiveAdapter:
+    """Bounded policy calls for the live graph. Execution remains in the graph."""
+
+    def __init__(
+        self,
+        chat: ChatClient,
+        sources: Mapping[str, Source],
+        hints: tuple[str, ...] = (),
+        *,
+        frozen: bool = False,
+    ) -> None:
+        self.chat = chat
+        self.sources = sources
+        self.hints = hints
+        self.frozen = frozen
+
+    def plan(self, question: str) -> tuple[Task, ...]:
+        vocabulary = "语料中的中文词和方法标签" if self.frozen else "英文论文检索词"
+        plan = self.chat.structured(
+            "planner",
+            f"拆出 1–5 个研究任务，version 为 1，给出合理的依赖，使用互不重复的{vocabulary}。"
+            "任务 ID 简短，status 为 pending，allowed_tools 只可用 search_openalex、search_arxiv。"
+            "对于方法比较，优先分别查原论文，再检查实验是否可比。历史检索提示只用于改进查询，本次事实需重新核实。",
+            {
+                "question": question,
+                "optional_search_hints": self.hints,
+                **(
+                    {"retrieval": "固定合成语料，保留问题使用的语言和方法标签"}
+                    if self.frozen
+                    else {}
+                ),
+            },
+            LivePlan,
+        )
+        return plan.tasks
+
+    def choose(self, task: Task, dependencies: Sequence[Evidence]) -> PaperAction:
+        tools = tuple(tool for tool in task.allowed_tools if tool in PAPER_TOOLS)
+        if not tools:
+            raise ModelError("no_allowed_tools")
+        return self.chat.action(
+            {
+                "task": task.model_dump(mode="json"),
+                "dependency_evidence": evidence_payload(dependencies, self.sources),
+                **({"retrieval": "固定合成语料，沿用任务的中文标签"} if self.frozen else {}),
+            },
+            tools,
+            task.id,
+        )
+
+    def review(self, question: str, evidence: Sequence[Evidence]) -> Review:
+        review = self.chat.structured(
+            "critic",
+            "审查证据是否覆盖问题，判断冲突和实验条件。只使用已提供 evidence_id。"
+            "冲突时分别填写 support_ids 和 counter_ids。"
+            "若同模型、数据集、环境或预算缺直接证据，生成具体 gap、查询和完成条件；"
+            "从摘要不得推断全文结果、统计显著性或普遍优势。task_id 用 comparison。",
+            {"question": question, "evidence": evidence_payload(evidence, self.sources)},
+            Review,
+        )
+        valid = {item.evidence_id for item in evidence}
+        support = tuple(dict.fromkeys(key for key in review.support_ids if key in valid))
+        counter = tuple(dict.fromkeys(key for key in review.counter_ids if key in valid))
+        verdict = review.verdict
+        if (verdict == "supported" and not support) or (
+            verdict == "conflict" and (not support or not counter)
+        ):
+            verdict = "insufficient"
+        return review.model_copy(
+            update={
+                "verdict": verdict,
+                "support_ids": support,
+                "counter_ids": counter,
+            }
+        )
+
+    def write(
+        self,
+        question: str,
+        evidence: Sequence[Evidence],
+        review: Review,
+        feedback: tuple[str, ...] = (),
+    ) -> ReportDraft:
+        return self.chat.structured(
+            "writer",
+            "写中文报告。每条事实和推论绑定证据 ID，证据不足时在局限中说明。"
+            "冲突需呈现两方证据及条件。原文引语和转述分开。"
+            "只使用输入里的 evidence_id，不输出 URL，实验设计只作为 proposal。"
+            "全文至多八条主张，每条不超过一百二十字，避免摘要与正文重复。"
+            "若收到校验反馈，重新提交完整草稿并移除或修正相应主张。",
+            {
+                "question": question,
+                "evidence": evidence_payload(evidence, self.sources),
+                "review": review.model_dump(mode="json"),
+                "validation_feedback": feedback,
+            },
+            ReportDraft,
+            repair=False,
+        )
+
+    def agent_step(
+        self,
+        question: str,
+        evidence: Sequence[Evidence],
+        queries: Sequence[SearchArgs],
+        can_search: bool,
+        feedback: tuple[str, ...],
+    ) -> AgentDecision:
+        return self.chat.structured(
+            "agent",
+            "你是同一个研究智能体。每次选择一个新的本地检索 query 或提交 draft。"
+            "禁止检索时必须提交 draft。只有证据足以回答问题时设置 evidence_sufficient 为 true。"
+            "根据检索快照保留原文、冲突和适用条件。"
+            "写中文报告，每项事实和推论引用已提供 evidence_id。"
+            "若收到校验反馈，使用相同证据修复报告。",
+            {
+                "question": question,
+                "evidence": evidence_payload(evidence, self.sources),
+                "previous_queries": [query.model_dump(mode="json") for query in queries],
+                "search_allowed": can_search,
+                "feedback": feedback,
+            },
+            AgentDecision,
+            repair=False,
+        )
+
+    def verify(
+        self, draft: ReportDraft, evidence: Sequence[Evidence], already_invalid: set[str]
+    ) -> SemanticReview:
+        items = [
+            item.model_dump(mode="json")
+            for item in claims(draft)
+            if item.claim_id not in already_invalid
+        ]
+        if not items:
+            return SemanticReview(items=())
+        ids = {key for item in claims(draft) for key in item.evidence_ids}
+        return self.chat.structured(
+            "verify",
+            "独立逐条核验主张和各自绑定的证据。每个 claim_id 返回一次。"
+            "支持用 supported，部分支持用 partial，与证据相反用 contradicted，"
+            "无法判断用 insufficient。摘要不能证明未披露的实验条件。"
+            "对明确的待验证提议和如实说明的研究局限可给 supported。"
+            "kind 为 proposal 或 limitation 的句子若包含事实，仍须核实事实。给出简短可公开理由。",
+            {
+                "claims": items,
+                "cited_evidence": evidence_payload(
+                    [item for item in evidence if item.evidence_id in ids], self.sources
+                ),
+            },
+            SemanticReview,
+            repair=False,
+        )
+
+
+def evidence_payload(
+    evidence: Sequence[Evidence], sources: Mapping[str, Source]
+) -> list[dict[str, object]]:
+    payload: list[dict[str, object]] = []
+    for item in evidence:
+        source = sources[item.source_id]
+        payload.append(
+            {
+                "evidence_id": item.evidence_id,
+                "scope": item.scope,
+                "text": item.exact_span,
+                "title": source.title,
+                "publication_year": source.published_at.year if source.published_at else None,
+            }
+        )
+    return payload

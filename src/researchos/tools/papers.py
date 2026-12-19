@@ -1,0 +1,439 @@
+import re
+from collections.abc import Callable
+from datetime import UTC, datetime
+from hashlib import sha256
+from threading import Lock
+from time import monotonic, sleep, time
+from urllib.parse import quote, unquote, urlsplit
+from xml.etree import ElementTree
+
+import httpx
+from pydantic import HttpUrl, ValidationError
+
+from researchos.contracts import Contract, Paper, PaperAction, PaperSearchArgs, PaperTool
+from researchos.persistence.retry import backoff, retry_after
+from researchos.storage import Trace
+
+ATOM = "{http://www.w3.org/2005/Atom}"
+ARXIV = "{http://arxiv.org/schemas/atom}"
+DOI = re.compile(r"10\.\d{4,9}/[^\s]+", re.IGNORECASE)
+ARXIV_ID = re.compile(r"((?:\d{4}\.\d{4,5}|[a-z][a-z.-]*/\d{7}))(v\d+)?", re.IGNORECASE)
+OPENALEX_ID = re.compile(r"https://openalex\.org/W\d+/?", re.IGNORECASE)
+
+
+def normalize_doi(value: str | None) -> str | None:
+    raw = (value or "").strip()
+    try:
+        parsed = urlsplit(raw)
+        if parsed.scheme in ("https", "http") and parsed.hostname in ("doi.org", "dx.doi.org"):
+            raw = parsed.path.lstrip("/")
+    except ValueError:
+        return None
+    cleaned = re.sub(r"^doi:\s*", "", unquote(raw), flags=re.IGNORECASE)
+    return cleaned.casefold() if DOI.fullmatch(cleaned) else None
+
+
+def arxiv_parts(value: str | None) -> tuple[str | None, str | None]:
+    value = (value or "").strip()
+    if "://" in value:
+        try:
+            parsed = urlsplit(value)
+        except ValueError:
+            return None, None
+        if parsed.hostname not in ("arxiv.org", "www.arxiv.org", "export.arxiv.org"):
+            return None, None
+        value = re.sub(r"^/(?:abs|pdf)/", "", parsed.path).removesuffix(".pdf")
+    value = re.sub(r"^arxiv:\s*", "", value, flags=re.IGNORECASE)
+    match = ARXIV_ID.fullmatch(value)
+    if match:
+        return match[1].casefold(), match[2]
+    return None, None
+
+
+def reconstruct_abstract(index: object) -> str | None:
+    if not isinstance(index, dict):
+        return None
+    positions: dict[int, str] = {}
+    for word, indices in index.items():
+        if not isinstance(word, str) or not isinstance(indices, list):
+            continue
+        for position in indices:
+            if type(position) is int and 0 <= position < 12000:
+                if position in positions and positions[position] != word:
+                    return None
+                positions[position] = word
+    text = " ".join(word for _, word in sorted(positions.items()))
+    return text[:12000] or None
+
+
+def safe_date(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        date = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return date if date.tzinfo else date.replace(tzinfo=UTC)
+
+
+def parse_openalex(payload: object) -> tuple[Paper, ...]:
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        raise ValueError("OpenAlex response shape")
+    papers: list[Paper] = []
+    for item in payload["results"]:
+        if not isinstance(item, dict):
+            continue
+        work_id = item.get("id")
+        title = item.get("display_name")
+        if not isinstance(work_id, str) or not OPENALEX_ID.fullmatch(work_id):
+            continue
+        if not isinstance(title, str) or not title.strip():
+            continue
+        raw_doi = item.get("doi")
+        doi = normalize_doi(raw_doi if isinstance(raw_doi, str) else None)
+        links = [item.get("primary_location"), item.get("best_oa_location")]
+        locations = item.get("locations")
+        if isinstance(locations, list):
+            links.extend(locations)
+        arxiv_id = version = None
+        for location in links:
+            if isinstance(location, dict) and isinstance(
+                url := location.get("landing_page_url"), str
+            ):
+                arxiv_id, version = arxiv_parts(url)
+                if arxiv_id:
+                    break
+        if not arxiv_id and doi and doi.startswith("10.48550/arxiv."):
+            arxiv_id, version = arxiv_parts(doi.removeprefix("10.48550/arxiv."))
+        if doi:
+            canonical = f"https://doi.org/{quote(doi, safe='/')}"
+        elif arxiv_id:
+            canonical = f"https://arxiv.org/abs/{arxiv_id}{version or ''}"
+        else:
+            canonical = work_id
+        try:
+            papers.append(
+                Paper(
+                    title=title,
+                    canonical_url=HttpUrl(canonical),
+                    doi=doi,
+                    arxiv_id=arxiv_id,
+                    version=version,
+                    published_at=safe_date(item.get("publication_date")),
+                    abstract=reconstruct_abstract(item.get("abstract_inverted_index")),
+                    provider="search_openalex",
+                )
+            )
+        except ValidationError:
+            continue
+    return tuple(papers)
+
+
+def parse_arxiv(payload: bytes) -> tuple[Paper, ...]:
+    if re.search(rb"<!\s*(?:DOCTYPE|ENTITY)", payload, re.IGNORECASE):
+        raise ValueError("unsafe XML")
+    root = ElementTree.fromstring(payload)
+    if root.tag != f"{ATOM}feed":
+        raise ValueError("arXiv response shape")
+    papers = []
+    for row in root.findall(f"{ATOM}entry"):
+        record_id = row.findtext(f"{ATOM}id")
+        arxiv_id, version = arxiv_parts(record_id)
+        title = " ".join((row.findtext(f"{ATOM}title") or "").split())
+        if not arxiv_id and title.casefold() == "error":
+            raise ValueError("arXiv query error")
+        if not arxiv_id or not title:
+            continue
+        raw = row.findtext(f"{ATOM}summary") or ""
+        # The snapshot uses a single whitespace normalization for provider text.
+        abstract = " ".join(raw.split())[:12000] or None
+        try:
+            papers.append(
+                Paper(
+                    title=title,
+                    canonical_url=HttpUrl(f"https://arxiv.org/abs/{arxiv_id}{version or ''}"),
+                    doi=normalize_doi(row.findtext(f"{ARXIV}doi")),
+                    arxiv_id=arxiv_id,
+                    version=version,
+                    published_at=safe_date(row.findtext(f"{ATOM}published")),
+                    abstract=abstract,
+                    provider="search_arxiv",
+                )
+            )
+        except ValidationError:
+            continue
+    return tuple(papers)
+
+
+def query_parameters(tool: PaperTool, args: PaperSearchArgs) -> dict[str, str | int]:
+    if tool == "search_openalex":
+        params: dict[str, str | int] = {
+            "search": args.query,
+            "per_page": args.limit,
+            "select": "id,display_name,doi,publication_date,abstract_inverted_index,"
+            "primary_location,best_oa_location,locations",
+        }
+        if args.year_range:
+            first, last = args.year_range
+            params["filter"] = (
+                f"from_publication_date:{first}-01-01,to_publication_date:{last}-12-31"
+            )
+        return params
+    # Emit only a literal phrase or a conjunction of simple terms, never raw arXiv operators.
+    terms = re.findall(r"[^\W_]+", args.query, re.UNICODE)[:24]
+    query = " AND ".join(f'all:"{word}"' for word in terms)
+    if not query:
+        raise ValueError("empty arXiv query")
+    if args.year_range:
+        first, last = args.year_range
+        query += f" AND submittedDate:[{first}01010000 TO {last}12312359]"
+    return {"search_query": query, "max_results": args.limit, "sortBy": "relevance"}
+
+
+class PaperResult(Contract):
+    ok: bool
+    data: tuple[Paper, ...] = ()
+    error_code: str | None = None
+    retryable: bool = False
+    duration_ms: float = 0
+    cache_hit: bool = False
+    provider: PaperTool
+    requested: bool = False
+    retry_after_seconds: float = 0
+
+
+class PaperTools:
+    ENDPOINTS: dict[PaperTool, str] = {
+        "search_openalex": "https://api.openalex.org/works",
+        "search_arxiv": "https://export.arxiv.org/api/query",
+    }
+
+    def __init__(
+        self,
+        client: httpx.Client,
+        openalex_key: str = "",
+        *,
+        clock: Callable[[], float] = monotonic,
+        pause: Callable[[float], None] = sleep,
+        trace: Trace | None = None,
+        max_calls: int = 18,
+    ) -> None:
+        self.client = client
+        self.openalex_key = openalex_key
+        self.clock = clock
+        self.pause = pause
+        self.trace = trace
+        self.store = trace.store if trace else None
+        self.max_calls = max_calls
+        self.locks = {tool: Lock() for tool in self.ENDPOINTS}
+        self.last_start: dict[PaperTool, float] = {}
+        self.cache: dict[str, tuple[Paper, ...]] = {}
+
+    def research(
+        self,
+        action: PaperAction,
+        allowed: tuple[PaperTool, ...],
+        deadline: float,
+        task_id: str,
+        max_attempts: int,
+    ) -> tuple[PaperResult, int]:
+        backup = next((name for name in allowed if name != action.tool), None)
+        current = action
+        physical = 0
+        primary: PaperResult | None = None
+        reply = PaperResult(ok=False, provider=action.tool, error_code="tool_budget")
+        for attempt in range(1, max_attempts + 1):
+            marker = sha256(current.model_dump_json().encode()).hexdigest()
+            key = f"tool:v1:{task_id}:{attempt}:{marker}"
+            reply = self.search(current, deadline, key=key)
+            physical += int(reply.requested)
+            if self.trace:
+                self.trace.emit(
+                    "researcher",
+                    "tool_attempt_finished",
+                    reply.error_code or "ok",
+                    task_id=task_id,
+                    once=key,
+                    usage={"external_tool_calls": int(reply.requested)},
+                    details={
+                        "attempt": attempt,
+                        "provider": current.tool,
+                        "retryable": reply.retryable,
+                        "cache_hit": reply.cache_hit,
+                        "retry_after_seconds": reply.retry_after_seconds,
+                    },
+                )
+            if reply.data and not reply.cache_hit:
+                break
+            if reply.error_code in {"unknown_operation", "tool_budget", "time_budget", "cancelled"}:
+                break
+            if attempt == max_attempts:
+                break
+            delay = backoff(attempt, reply.retry_after_seconds)
+            if (
+                current.tool == action.tool
+                and backup
+                and (
+                    not reply.retryable
+                    or attempt + 1 == max_attempts
+                    or self.clock() + delay >= deadline
+                )
+            ):
+                if self.trace:
+                    self.trace.emit(
+                        "researcher",
+                        "tool_fallback",
+                        reply.error_code or "empty_or_duplicate",
+                        task_id=task_id,
+                        once=f"fallback:{key}",
+                        details={"from": current.tool, "to": backup},
+                    )
+                primary = reply
+                current = current.model_copy(update={"tool": backup})
+                continue
+            if not reply.retryable or self.clock() + delay >= deadline:
+                break
+            if self.trace:
+                self.trace.emit(
+                    "researcher",
+                    "tool_retry",
+                    reply.error_code or "retry",
+                    task_id=task_id,
+                    once=f"retry:{key}",
+                    details={"delay_seconds": delay},
+                )
+            if self.store and self.store.cancelled():
+                break
+            self.pause(delay)
+        if not reply.data and primary is not None and primary.data:
+            return primary, physical
+        return reply, physical
+
+    def search(
+        self, action: PaperAction, deadline: float, *, key: str | None = None
+    ) -> PaperResult:
+        start = self.clock()
+        tool = action.tool
+        try:
+            params = query_parameters(tool, action.args)
+        except ValueError:
+            return PaperResult(ok=False, provider=tool, error_code="invalid_query")
+        cache_key = (
+            "paper-cache:" + sha256(repr((tool, sorted(params.items()))).encode()).hexdigest()
+        )
+        if tool == "search_openalex" and self.openalex_key:
+            params["api_key"] = self.openalex_key
+        interval = 3.0 if tool == "search_arxiv" else 0.15
+        with self.locks[tool]:
+            if self.store and key and (previous := self.store.get_operation(key)):
+                if previous.status == "done" and previous.payload:
+                    return PaperResult.model_validate_json(previous.payload)
+                return PaperResult(ok=False, provider=tool, error_code="unknown_operation")
+            if self.clock() >= deadline:
+                return PaperResult(ok=False, provider=tool, error_code="time_budget")
+            if self.store and self.store.disabled(tool):
+                return PaperResult(ok=False, provider=tool, error_code="provider_disabled")
+            if cache_key in self.cache:
+                return PaperResult(
+                    ok=True, provider=tool, data=self.cache[cache_key], cache_hit=True
+                )
+            if self.store and (cached := self.store.get(cache_key)):
+                return PaperResult.model_validate_json(cached).model_copy(
+                    update={"requested": False, "cache_hit": True, "duration_ms": 0}
+                )
+            wait = self.last_start.get(tool, self.clock() - interval) + interval - self.clock()
+            if self.store and (stamp := self.store.get(f"rate:{tool}")):
+                wait = max(wait, float(stamp) + interval - time())
+            if wait > 0:
+                if self.clock() + wait >= deadline:
+                    return PaperResult(ok=False, provider=tool, error_code="time_budget")
+                self.pause(wait)
+            remaining = deadline - self.clock()
+            if remaining <= 0:
+                return PaperResult(ok=False, provider=tool, error_code="time_budget")
+            if self.store and key:
+                reservation = self.store.reserve(key, "tool", self.max_calls)
+                if reservation.status != "reserved":
+                    code = "tool_budget" if reservation.status == "budget" else reservation.status
+                    return PaperResult(ok=False, provider=tool, error_code=code)
+            self.last_start[tool] = self.clock()
+            if self.store:
+                self.store.put(f"rate:{tool}", time())
+            result = self._request(tool, params, action.args.limit, deadline, start)
+            if self.trace:
+                result = PaperResult.model_validate(
+                    self.trace.redactor.value(result.model_dump(mode="json"))
+                )
+            if self.store and key:
+                self.store.finish(
+                    key,
+                    result.model_dump_json(),
+                    cache_key=cache_key if result.data else None,
+                    disable_provider=tool
+                    if result.error_code in ("http_401", "http_403")
+                    else None,
+                )
+            if result.data:
+                self.cache[cache_key] = result.data
+            return result
+
+    def _request(
+        self,
+        tool: PaperTool,
+        params: dict[str, str | int],
+        limit: int,
+        deadline: float,
+        start: float,
+    ) -> PaperResult:
+        try:
+            with self.client.stream(
+                "GET",
+                self.ENDPOINTS[tool],
+                params=params,
+                headers={"User-Agent": "ResearchOS/0.2 (local research CLI)"},
+                timeout=max(0.001, min(15, deadline - self.clock())),
+                follow_redirects=False,
+            ) as response:
+                if response.status_code >= 300:
+                    status = response.status_code
+                    return PaperResult(
+                        ok=False,
+                        provider=tool,
+                        error_code=f"http_{status}",
+                        retryable=status == 429 or status >= 500,
+                        retry_after_seconds=retry_after(response.headers.get("Retry-After")),
+                        requested=True,
+                        duration_ms=(self.clock() - start) * 1000,
+                    )
+                raw = bytearray()
+                for chunk in response.iter_bytes():
+                    raw.extend(chunk)
+                    if len(raw) > 2_000_000 or self.clock() >= deadline:
+                        raise ValueError("tool response limit")
+                if tool == "search_openalex":
+                    data = parse_openalex(httpx.Response(200, content=bytes(raw)).json())
+                else:
+                    data = parse_arxiv(bytes(raw))
+        except httpx.TimeoutException:
+            err, retryable = "timeout", True
+        except httpx.RequestError:
+            err, retryable = "connection_error", True
+        except (ValueError, ElementTree.ParseError):
+            err, retryable = "invalid_response", False
+        else:
+            bounded = data[:limit]
+            return PaperResult(
+                ok=True,
+                provider=tool,
+                data=bounded,
+                requested=True,
+                duration_ms=(self.clock() - start) * 1000,
+            )
+        return PaperResult(
+            ok=False,
+            provider=tool,
+            error_code=err,
+            retryable=retryable,
+            requested=True,
+            duration_ms=(self.clock() - start) * 1000,
+        )

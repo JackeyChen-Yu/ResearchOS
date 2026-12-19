@@ -1,0 +1,56 @@
+[project]
+name = "researchos"
+version = "0.1.0"
+description = "Evidence-traceable research workflows"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "httpx>=0.28,<1",
+    "langgraph>=1.0,<2",
+    "langgraph-checkpoint-sqlite>=3,<4",
+    "langsmith>=0.4,<1",
+    "pydantic>=2.12,<3",
+    "pydantic-settings>=2.12,<3",
+    "uvicorn>=0.34,<1",
+]
+
+[project.scripts]
+researchos = "researchos.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.19,<3",
+    "pytest>=9,<10",
+    "pytest-socket>=0.7,<1",
+    "ruff>=0.14,<1",
+]
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/researchos"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"fixtures/synthetic/corpus.json" = "researchos/data/synthetic/corpus.json"
+"benchmarks/v1" = "researchos/data/benchmark-v1"
+
+[tool.pytest.ini_options]
+addopts = "--disable-socket"
+testpaths = ["tests"]
+markers = ["live: explicitly enabled tests that require network access"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = [".uv-cache*", ".conda", ".frontend-tools", ".npm-cache", "runs", "dist", "node_modules"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+plugins = ["pydantic.mypy"]
+python_version = "3.12"
+strict = true

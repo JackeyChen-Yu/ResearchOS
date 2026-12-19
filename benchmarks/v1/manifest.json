@@ -1,0 +1,13 @@
+{
+  "version": "synthetic-research-v1",
+  "provenance": "fictitious",
+  "sha256": {
+    "public.jsonl": "25614f34a953a13e3d856d5b8a7ff0d8e4cbf7b59a5162348802e47bcb2a3504",
+    "corpora.jsonl": "9957a64d3c3843db1cb5a2f5d84d43a8406768203f495197c1578918c99998e3",
+    "grader_only.jsonl": "1ebdad7686a26c37b5afd84ce83e78c69894af23845b8b9df77a7cac8b876b10"
+  },
+  "split_counts": {
+    "dev": 10,
+    "frozen": 40
+  }
+}

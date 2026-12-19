@@ -1,0 +1,15 @@
+{
+  "run_id": "56a60a48-99f5-4ccd-928a-425530fa6c7a",
+  "mode": "offline",
+  "status": "completed",
+  "stop_reason": "evidence_sufficient",
+  "adapter": "RuleAdapter",
+  "model": null,
+  "tools": [
+    "search_local"
+  ],
+  "prompt_version": null,
+  "dataset_hash": "e96df3e8e821898112e0622a60c2db802de48dabdeb7a6c36652bad5221aa7bc",
+  "finished_at": "2026-12-18T18:02:08.236379+00:00",
+  "report": "report.md"
+}

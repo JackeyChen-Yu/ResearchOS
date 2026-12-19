@@ -1,0 +1,3 @@
+strategy,name,layer,value,numerator,denominator,samples
+F,Mechanism Pass Rate,mechanism,1.0,12,12,N/A
+F,Recovery Rate,mechanism,1.0,3,3,N/A

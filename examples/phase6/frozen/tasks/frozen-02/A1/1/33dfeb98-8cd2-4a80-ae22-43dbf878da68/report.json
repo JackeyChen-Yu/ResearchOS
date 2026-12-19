@@ -1,0 +1,126 @@
+{
+  "summary_claims": [
+    {
+      "claim_id": "unresolved",
+      "text": "在本次检索范围内，无法直接比较两种方法。",
+      "kind": "limitation",
+      "evidence_ids": []
+    }
+  ],
+  "sections": [
+    {
+      "title": "实验记录与证据",
+      "claims": [
+        {
+          "claim_id": "quote-ev-3685401adbaefb50",
+          "text": "原文摘录「方法丙在环境 Y2、每次最多 7 次工具调用、任务集 U2 的设置下，完成了 22 个任务中的 13 个。」",
+          "kind": "fact",
+          "evidence_ids": [
+            "ev-3685401adbaefb50"
+          ]
+        },
+        {
+          "claim_id": "quote-ev-b547a331fa75a449",
+          "text": "原文摘录「方法甲在环境 X2、每次最多 5 次工具调用、任务集 T2 的设置下，完成了 22 个任务中的 11 个。」",
+          "kind": "fact",
+          "evidence_ids": [
+            "ev-b547a331fa75a449"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "研究建议",
+      "claims": [
+        {
+          "claim_id": "design",
+          "text": "在同一模型、环境和任务集上固定每次工具预算，用相同工具与评分规则做配对复测，并报告重复次数和不确定性。",
+          "kind": "proposal",
+          "evidence_ids": []
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    {
+      "claim_id": "scope",
+      "text": "此处的记录均为合成材料，单次实验差值无法确立统计显著性或普遍优势。",
+      "kind": "limitation",
+      "evidence_ids": []
+    },
+    {
+      "claim_id": "review-limit",
+      "text": "已发现记录的环境、工具预算、任务集不一致，无法直接比较。需要补查方法丙在环境 X2、预算 5、任务集 T2的结果。",
+      "kind": "limitation",
+      "evidence_ids": [
+        "ev-b547a331fa75a449",
+        "ev-3685401adbaefb50"
+      ]
+    }
+  ],
+  "title": "离线研究报告",
+  "question": "码头泊位时段分配的两项试验中，方法甲和方法丙在相同条件下各完成多少？哪一方更高？",
+  "references": [
+    {
+      "number": 1,
+      "evidence": {
+        "evidence_id": "ev-3685401adbaefb50",
+        "source_id": "src-15dfbf5a7f3d9ab5",
+        "snapshot_id": "snap-cd8cd4bef9bf1226",
+        "exact_span": "方法丙在环境 Y2、每次最多 7 次工具调用、任务集 U2 的设置下，完成了 22 个任务中的 13 个。",
+        "locator": {
+          "start": 0,
+          "end": 53
+        },
+        "scope": "fixture",
+        "task_id": "initial-2"
+      },
+      "source": {
+        "source_id": "src-15dfbf5a7f3d9ab5",
+        "title": "码头泊位时段分配·虚构记录 b·方法丙",
+        "canonical_url": "https://fixtures.researchos.invalid/synthetic/frozen-02-b",
+        "doi": null,
+        "arxiv_id": null,
+        "published_at": null,
+        "retrieved_at": "2026-12-19T07:01:41.221272Z",
+        "content_hash": "d06f56b2cd68b092752764c5c17d86fd6851c3182caa0b5a5c3c510fbf1f15a1",
+        "source_type": "fictitious",
+        "work_id": null,
+        "providers": []
+      }
+    },
+    {
+      "number": 2,
+      "evidence": {
+        "evidence_id": "ev-b547a331fa75a449",
+        "source_id": "src-631125584613660e",
+        "snapshot_id": "snap-40f0bdae5eca5493",
+        "exact_span": "方法甲在环境 X2、每次最多 5 次工具调用、任务集 T2 的设置下，完成了 22 个任务中的 11 个。",
+        "locator": {
+          "start": 0,
+          "end": 53
+        },
+        "scope": "fixture",
+        "task_id": "initial-1"
+      },
+      "source": {
+        "source_id": "src-631125584613660e",
+        "title": "码头泊位时段分配·虚构记录 a·方法甲",
+        "canonical_url": "https://fixtures.researchos.invalid/synthetic/frozen-02-a",
+        "doi": null,
+        "arxiv_id": null,
+        "published_at": null,
+        "retrieved_at": "2026-12-19T07:01:41.221097Z",
+        "content_hash": "27d72a33d39ea63291fbdda4bd21a2bcf41ff8100e48d88141820b3be17cdc37",
+        "source_type": "fictitious",
+        "work_id": null,
+        "providers": []
+      }
+    }
+  ],
+  "stop_reason": "supplement_disabled",
+  "mode": "offline",
+  "status": "partial",
+  "dropped_claims": 0,
+  "leads": []
+}

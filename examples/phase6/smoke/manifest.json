@@ -1,0 +1,33 @@
+{
+  "version": "phase4-v1",
+  "suite": "smoke",
+  "mode": "offline",
+  "pytest_exit_code": 0,
+  "passed": 12,
+  "cases": 12,
+  "observed_pytest_items": 21,
+  "test_selectors": [
+    "tests/test_phase2_graph.py::test_s01_send_runs_independent_workers_and_waits_for_dependencies",
+    "tests/test_phase2_graph.py::test_s01_skips_downstream_if_dependency_returns_no_evidence",
+    "tests/test_workflow.py::test_three_counterfactual_runs",
+    "tests/test_phase2_live.py::test_s02_live_critic_adds_gap_and_retains_previous_evidence",
+    "tests/test_phase2_papers.py::test_index_order_versions_and_s03_same_doi_is_one_independent_source",
+    "tests/test_phase2_papers.py::test_s03_arxiv_version_alias_and_providers_keep_provenance",
+    "tests/test_workflow.py::test_same_setting_conflict_preserves_both_sources",
+    "tests/test_evidence.py::test_stable_evidence_and_snapshot_verification",
+    "tests/test_workflow.py::test_invalid_writer_output_retries_once_and_degrades",
+    "tests/test_phase2_live.py::test_live_http_native_tool_calls_structured_repair_conflict_and_semantic_review",
+    "tests/test_phase3_faults.py::test_s06_retry_after_429_succeeds_and_counts_each_attempt",
+    "tests/test_phase3_faults.py::test_s07_primary_timeouts_use_last_slot_for_fallback",
+    "tests/test_phase3_faults.py::test_s08_all_sources_empty_ends_cleanly_without_claims",
+    "tests/test_phase3_recovery.py::test_s09_sigkill_after_tool_commit_and_resume_in_a_new_process",
+    "tests/test_phase3_recovery.py::test_s09_uncertain_external_request_is_not_repeated_after_sigkill",
+    "tests/test_phase3_faults.py::test_s10_parallel_candidates_with_one_slot_send_one_physical_request",
+    "tests/test_phase3_faults.py::test_s11_abstract_instruction_cannot_add_tools_or_expose_credentials",
+    "tests/test_phase3_recovery.py::test_s12_deny_approval_keeps_prior_evidence_and_replay_is_idempotent"
+  ],
+  "real_model_calls": 0,
+  "finished_at": "2026-12-19T07:01:39.088667+00:00",
+  "report": "summary.md",
+  "trace_root": "check-runs/"
+}

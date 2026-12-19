@@ -1,0 +1,126 @@
+{
+  "summary_claims": [
+    {
+      "claim_id": "unresolved",
+      "text": "在本次检索范围内，无法直接比较两种方法。",
+      "kind": "limitation",
+      "evidence_ids": []
+    }
+  ],
+  "sections": [
+    {
+      "title": "实验记录与证据",
+      "claims": [
+        {
+          "claim_id": "quote-ev-28f236a8db62a697",
+          "text": "原文摘录「方法丁在环境 Y3、每次最多 8 次工具调用、任务集 U3 的设置下，完成了 23 个任务中的 11 个。」",
+          "kind": "fact",
+          "evidence_ids": [
+            "ev-28f236a8db62a697"
+          ]
+        },
+        {
+          "claim_id": "quote-ev-731de1894bf779c9",
+          "text": "原文摘录「方法乙在环境 X3、每次最多 6 次工具调用、任务集 T3 的设置下，完成了 23 个任务中的 12 个。」",
+          "kind": "fact",
+          "evidence_ids": [
+            "ev-731de1894bf779c9"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "研究建议",
+      "claims": [
+        {
+          "claim_id": "design",
+          "text": "在同一模型、环境和任务集上固定每次工具预算，用相同工具与评分规则做配对复测，并报告重复次数和不确定性。",
+          "kind": "proposal",
+          "evidence_ids": []
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    {
+      "claim_id": "scope",
+      "text": "此处的记录均为合成材料，单次实验差值无法确立统计显著性或普遍优势。",
+      "kind": "limitation",
+      "evidence_ids": []
+    },
+    {
+      "claim_id": "review-limit",
+      "text": "已发现记录的环境、工具预算、任务集不一致，无法直接比较。需要补查方法丁在环境 X3、预算 6、任务集 T3的结果。",
+      "kind": "limitation",
+      "evidence_ids": [
+        "ev-731de1894bf779c9",
+        "ev-28f236a8db62a697"
+      ]
+    }
+  ],
+  "title": "离线研究报告",
+  "question": "博物馆展签翻译的两项试验中，方法乙和方法丁在相同条件下各完成多少？哪一方更高？",
+  "references": [
+    {
+      "number": 1,
+      "evidence": {
+        "evidence_id": "ev-28f236a8db62a697",
+        "source_id": "src-c86d9e9a4130c501",
+        "snapshot_id": "snap-9771f56081159a8e",
+        "exact_span": "方法丁在环境 Y3、每次最多 8 次工具调用、任务集 U3 的设置下，完成了 23 个任务中的 11 个。",
+        "locator": {
+          "start": 0,
+          "end": 53
+        },
+        "scope": "fixture",
+        "task_id": "initial-2"
+      },
+      "source": {
+        "source_id": "src-c86d9e9a4130c501",
+        "title": "博物馆展签翻译·虚构记录 b·方法丁",
+        "canonical_url": "https://fixtures.researchos.invalid/synthetic/frozen-03-b",
+        "doi": null,
+        "arxiv_id": null,
+        "published_at": null,
+        "retrieved_at": "2026-12-19T07:01:41.350966Z",
+        "content_hash": "58ee868c38244ee112df735c99bc0faa4614518654dee312855b46f5ee9cbfce",
+        "source_type": "fictitious",
+        "work_id": null,
+        "providers": []
+      }
+    },
+    {
+      "number": 2,
+      "evidence": {
+        "evidence_id": "ev-731de1894bf779c9",
+        "source_id": "src-993ccf399c9009a7",
+        "snapshot_id": "snap-1d24418a10d7b6a6",
+        "exact_span": "方法乙在环境 X3、每次最多 6 次工具调用、任务集 T3 的设置下，完成了 23 个任务中的 12 个。",
+        "locator": {
+          "start": 0,
+          "end": 53
+        },
+        "scope": "fixture",
+        "task_id": "initial-1"
+      },
+      "source": {
+        "source_id": "src-993ccf399c9009a7",
+        "title": "博物馆展签翻译·虚构记录 a·方法乙",
+        "canonical_url": "https://fixtures.researchos.invalid/synthetic/frozen-03-a",
+        "doi": null,
+        "arxiv_id": null,
+        "published_at": null,
+        "retrieved_at": "2026-12-19T07:01:41.350802Z",
+        "content_hash": "8eff2afbc1781ad62b5ef03eb9d9dd5668ccb24120c4172a208f747f20db2234",
+        "source_type": "fictitious",
+        "work_id": null,
+        "providers": []
+      }
+    }
+  ],
+  "stop_reason": "supplement_disabled",
+  "mode": "offline",
+  "status": "partial",
+  "dropped_claims": 0,
+  "leads": []
+}

@@ -1,0 +1,7 @@
+{
+  "question": "甲和乙哪个更好？请检查实验条件是否一致。",
+  "mode": "offline",
+  "max_tools": 18,
+  "max_rounds": 3,
+  "max_active_seconds": 180
+}

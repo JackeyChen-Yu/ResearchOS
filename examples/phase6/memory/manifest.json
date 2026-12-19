@@ -1,0 +1,19 @@
+{
+  "version": "phase4-v1",
+  "mode": "offline",
+  "suite": "memory",
+  "strategies": [
+    "F",
+    "A3"
+  ],
+  "paired_scenarios": 7,
+  "mechanism_tests": {
+    "passed": 1,
+    "total": 1,
+    "exit": 0
+  },
+  "attempts": 14,
+  "successful": 14,
+  "real_model_calls": 0,
+  "report": "summary.md"
+}
