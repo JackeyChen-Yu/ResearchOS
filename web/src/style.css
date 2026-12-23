@@ -271,6 +271,7 @@ th { color: var(--muted); }
 .settings-fields input, .settings-key input, .history-search input { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); }
 .control-actions .check-row { padding-right: 8px; }
 .import-row, .start-row, .detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.start-row { justify-content: flex-end; }
 .detail-heading { align-items: flex-start; }
 .detail-heading h2 { font-size: 19px; overflow-wrap: anywhere; }
 .connection-result { color: var(--muted); font-size: 13px; }

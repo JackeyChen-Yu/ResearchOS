@@ -47,7 +47,7 @@ function patch(changes: Partial<LibraryPaper>) {
   })
 }
 
-// Coalesce rapid page turns and serialize requests so an older page cannot finish last.
+// Coalesce rapid scrolling and serialize writes so an older position cannot finish last.
 let pageWrites = Promise.resolve()
 let latestPage = props.paper.page
 function savePage(page: number) {

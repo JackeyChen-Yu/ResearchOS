@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from researchos.api.app import create_app
+from researchos.api.preferences import FileConnectionStore
 from researchos.config import Settings
 
 pytestmark = pytest.mark.allow_hosts(["127.0.0.1"], allow_unix_socket=True)
@@ -32,6 +33,7 @@ def test_research_check_distinguishes_reply_failures(
         requests.append(request)
         assert request.url == "https://api.deepseek.com/chat/completions"
         data = json.loads(request.content)
+        assert data["model"] == "fixture-model"
         assert data["thinking"] == {"type": "disabled"}
         assert data["response_format"] == {"type": "json_object"}
         assert data["max_tokens"] == 128
@@ -44,7 +46,7 @@ def test_research_check_distinguishes_reply_failures(
     monkeypatch.setattr(
         httpx, "Client", lambda **kwargs: factory(transport=httpx.MockTransport(provider), **kwargs)
     )
-    settings = Settings(_env_file=None, llm_api_key="fixture-key")
+    settings = Settings(_env_file=None, llm_api_key="fixture-key", llm_model="fixture-model")
     with TestClient(create_app(settings, tmp_path / "runs"), base_url="http://127.0.0.1") as client:
         reply = client.post("/api/preferences/check/research")
     assert reply.status_code == status
@@ -83,3 +85,41 @@ def test_model_list_check_reports_transport_and_body_separately(
     assert reply.status_code == status
     assert message in next(iter(reply.json().values()))
     assert "fixture-secret" not in reply.text
+
+
+def test_desktop_can_list_models_before_selecting_one(tmp_path, monkeypatch):
+    factory = httpx.Client
+    requests = []
+
+    def provider(request):
+        requests.append(request)
+        assert request.method == "GET"
+        assert request.url == "https://api.deepseek.com/models"
+        assert request.headers["Authorization"] == "Bearer fixture-key"
+        return httpx.Response(200, json={"data": [{"id": "fixture-model"}]})
+
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kwargs: factory(transport=httpx.MockTransport(provider), **kwargs)
+    )
+    store = FileConnectionStore(tmp_path / ".connection.json")
+    settings = Settings(_env_file=None)
+    app = create_app(settings, tmp_path / "runs", connection_store=store)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        assert client.get("/api/preferences").json()["model"] == ""
+        saved = client.put("/api/preferences", json={"api_key": "fixture-key"})
+        assert saved.is_success and saved.json()["model"] == "" and saved.json()["has_key"]
+        blocked = client.post("/api/preferences/check/research")
+        assert blocked.status_code == 422 and "请先选择并保存模型" in blocked.json()["detail"]
+        assert requests == []
+        listed = client.post("/api/preferences/check/models")
+        assert listed.is_success and listed.json()["models"] == ["fixture-model"]
+        chosen = client.put("/api/preferences", json={"model": "fixture-model"})
+        assert chosen.is_success and chosen.json()["has_key"]
+        assert chosen.json()["model"] == "fixture-model"
+        assert chosen.json()["arxiv_enabled"] is True
+        rejected = client.put(
+            "/api/preferences",
+            json={"arxiv_enabled": False, "openalex_enabled": False},
+        )
+        assert rejected.status_code == 422
+    assert store.read().model == "fixture-model"

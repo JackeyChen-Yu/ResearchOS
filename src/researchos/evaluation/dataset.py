@@ -14,6 +14,7 @@ from researchos.tools.local import Fixture, LocalCorpus
 type Split = Literal["dev", "frozen"]
 type Category = Literal["comparison", "fact_check", "synthesis", "conflict_or_insufficient"]
 type ClaimKind = Literal["fact", "inference", "proposal", "limitation"]
+type Provenance = Literal["fictitious", "published_papers"]
 FILES = ("public.jsonl", "corpora.jsonl", "grader_only.jsonl")
 
 
@@ -24,6 +25,7 @@ class PublicTask(Contract):
     category: Category
     question: str = Field(min_length=1, max_length=4000)
     corpus_id: str
+    report_language: Literal["zh", "en"] = Field("zh", exclude_if=lambda value: value == "zh")
     max_tools: int = Field(6, ge=1, le=18)
     max_rounds: int = Field(3, ge=1, le=3)
     max_models: int = Field(18, ge=4, le=24)
@@ -54,7 +56,7 @@ class Label(Contract):
 
 class DatasetManifest(Contract):
     version: str
-    provenance: Literal["fictitious"] = "fictitious"
+    provenance: Provenance = "fictitious"
     sha256: dict[str, str]
     split_counts: dict[str, int]
 
@@ -88,6 +90,13 @@ class FrozenDataset:
             raise ValueError("开发集和冻结集的主题分组重叠")
         if any(task.corpus_id not in corpora for task in tasks):
             raise ValueError("公开任务引用了未知语料")
+        source_type = "paper" if manifest.provenance == "published_papers" else "fictitious"
+        if any(
+            doc.source_type != source_type
+            for corpus in corpora.values()
+            for doc in corpus.documents
+        ):
+            raise ValueError("语料来源与冻结清单不一致")
         return cls(root, manifest, tasks, corpora)
 
     def labels(self) -> dict[str, Label]:
@@ -134,6 +143,7 @@ def freeze(
     labels: tuple[Label, ...],
     *,
     version: str,
+    provenance: Provenance = "fictitious",
 ) -> FrozenDataset:
     if output.exists() and any(output.iterdir()):
         raise ValueError("输出目录已存在数据，请为新版本选择新目录")
@@ -143,6 +153,7 @@ def freeze(
     write_jsonl(output / FILES[2], labels)
     manifest = DatasetManifest(
         version=version,
+        provenance=provenance,
         sha256={name: file_hash(output / name) for name in FILES},
         split_counts={
             split: sum(task.split == split for task in tasks) for split in ("dev", "frozen")

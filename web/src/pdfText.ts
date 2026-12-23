@@ -1,3 +1,9 @@
+import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
+
+export function plainPageText(content: Awaited<ReturnType<PDFPageProxy['getTextContent']>>): string {
+  return content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : '') : '').join('').trim()
+}
+
 // PDF text runs can split a word across several spans, including in CJK documents.
 export function searchKey(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/[\s\u00ad]+/gu, '')

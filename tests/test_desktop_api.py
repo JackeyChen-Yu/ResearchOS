@@ -221,7 +221,14 @@ def test_paper_search_uses_model_and_persists_search_metadata(tmp_path, monkeypa
 
     monkeypatch.setattr(httpx, "Client", mock_client)
     store = FileConnectionStore(tmp_path / CONNECTION_FILE)
-    store.write(Connection(api_key="fixture-key", openalex_enabled=True))
+    store.write(
+        Connection(
+            api_key="fixture-key",
+            model="fixture-model",
+            arxiv_enabled=False,
+            openalex_enabled=True,
+        )
+    )
     settings = Settings(_env_file=None)
     with TestClient(
         create_app(settings, tmp_path / "runs", connection_store=store),
@@ -235,7 +242,6 @@ def test_paper_search_uses_model_and_persists_search_metadata(tmp_path, monkeypa
                 else "最近最热门的 agent 论文",
                 "mode": "papers",
                 "allow_external": True,
-                "paper_sources": ["search_openalex"],
                 "publication_years": None if relative else [2024, 2025],
             },
         )

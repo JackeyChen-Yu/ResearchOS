@@ -201,10 +201,12 @@ def create_app(
         cap = data.max_model_calls or settings.max_model_calls
         if mode == "live" and cap < 4:
             raise HTTPException(422, "模型研究至少需要 4 次模型请求额度")
-        sources: tuple[PaperTool, ...] = ("search_arxiv",)
+        sources: tuple[PaperTool, ...] = ("search_arxiv",) if profile.arxiv_enabled else ()
         if profile.openalex_enabled:
             sources += ("search_openalex",)
         selected_sources = data.paper_sources or sources
+        if mode == "live" and not selected_sources:
+            raise HTTPException(422, "请在设置中启用至少一个资料来源")
         if not set(selected_sources) <= set(sources) or len(set(selected_sources)) != len(
             selected_sources
         ):

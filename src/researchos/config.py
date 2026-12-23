@@ -35,6 +35,19 @@ class Settings(BaseSettings):
     max_active_seconds: int = Field(180, gt=0, le=180)
     max_concurrency: int = Field(3, ge=1, le=3)
 
+    def check_model_endpoint(self) -> None:
+        try:
+            endpoint = urlsplit(self.llm_base_url)
+            allowed = endpoint.scheme == "https" or (
+                endpoint.scheme == "http" and endpoint.hostname in ("localhost", "127.0.0.1", "::1")
+            )
+            if not allowed or not endpoint.hostname or endpoint.username or endpoint.password:
+                raise ValueError
+            if endpoint.port == 0 or endpoint.query or endpoint.fragment:
+                raise ValueError
+        except ValueError:
+            raise ConfigError("LLM_BASE_URL 应为 HTTPS 服务地址或本机 HTTP 地址") from None
+
     def check_mode(self, mode: Mode) -> None:
         offline_command = 'researchos run --mode offline --question "甲和乙哪个更好？"'
         if mode == "live":
@@ -48,18 +61,7 @@ class Settings(BaseSettings):
                 raise ConfigError(
                     "live 配置缺少 " + ", ".join(missing) + f"。可先运行 {offline_command}"
                 )
-            try:
-                endpoint = urlsplit(self.llm_base_url)
-                allowed = endpoint.scheme == "https" or (
-                    endpoint.scheme == "http"
-                    and endpoint.hostname in ("localhost", "127.0.0.1", "::1")
-                )
-                if not allowed or not endpoint.hostname or endpoint.username or endpoint.password:
-                    raise ValueError
-                if endpoint.port == 0 or endpoint.query or endpoint.fragment:
-                    raise ValueError
-            except ValueError:
-                raise ConfigError("LLM_BASE_URL 应为 HTTPS 服务地址或本机 HTTP 地址") from None
+            self.check_model_endpoint()
         if self.enable_remote_tracing:
             raise ConfigError("当前阶段要求 ENABLE_REMOTE_TRACING=false")
 

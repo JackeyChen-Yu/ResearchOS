@@ -14,7 +14,7 @@ from langsmith import tracing_context
 from pydantic import TypeAdapter
 
 from researchos.config import Settings
-from researchos.contracts import PaperTool, Report, Request
+from researchos.contracts import PaperTool, Plan, Report, Request
 from researchos.evidence.ledger import Ledger, digest
 from researchos.evidence.report import markdown
 from researchos.graph.researcher import PaperPolicy
@@ -97,7 +97,12 @@ def execute(
     client: httpx.Client | None = None,
     paper_source: PaperTool | None = None,
     reserved_directory: Path | None = None,
+    initial_plan: Plan | None = None,
 ) -> Run:
+    if initial_plan is not None and (
+        corpus is None or initial_plan.version != 1 or initial_plan.gap_id is not None
+    ):
+        raise ValueError("复用首轮计划需要冻结语料和无补检缺口的初始计划")
     if request.mode == "live" and corpus is None and request.research_date is None:
         today = date.today()
         dates = request.publication_dates
@@ -151,6 +156,8 @@ def execute(
         store.put("request", request.model_dump(mode="json"))
         store.put("preferred_source", selected)
         store.put("memory_hints", hints)
+        if initial_plan is not None:
+            store.put("initial_plan", redactor.value(initial_plan.model_dump(mode="json")))
         if request.mode == "live" and settings:
             store.put("model_identity", model_identity(settings))
         if corpus is not None:
@@ -301,6 +308,8 @@ def drive(
                 ledger.sources,
                 tuple(json.loads(store.get("memory_hints") or "[]")),
                 frozen=corpus is not None,
+                frozen_papers=corpus is not None
+                and any(doc.source_type == "paper" for doc in corpus.documents),
                 request=request,
             )
             if corpus is None or request.strategy not in ("B0", "B1"):
@@ -321,7 +330,16 @@ def drive(
         "retrieval": "frozen_fixture" if corpus is not None else "online_papers",
     }
     with tracing_context(enabled=False), checkpointer(directory / "checkpoints.sqlite3") as saver:
-        workflow = Workflow(corpus, selected, ledger, trace, paper_tools=tools, paper_policy=policy)
+        saved_plan = store.get("initial_plan")
+        workflow = Workflow(
+            corpus,
+            selected,
+            ledger,
+            trace,
+            paper_tools=tools,
+            paper_policy=policy,
+            initial_plan=Plan.model_validate_json(saved_plan) if saved_plan else None,
+        )
         graph = compile_workflow(workflow, saver)
         previous = graph.get_state(config, subgraphs=True) if resuming else None
         payload: State | Command[str] | None = None

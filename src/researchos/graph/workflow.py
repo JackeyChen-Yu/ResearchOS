@@ -72,10 +72,12 @@ class Workflow:
         *,
         paper_tools: PaperTools | None = None,
         paper_policy: PaperPolicy | None = None,
+        initial_plan: Plan | None = None,
     ) -> None:
         self.adapter = adapter
         self.ledger = ledger
         self.trace = trace
+        self.initial_plan = initial_plan
         self.worker = Researcher(trace, corpus=corpus, tools=paper_tools, policy=paper_policy)
         self.live_adapter = adapter if isinstance(adapter, LiveAdapter) else None
 
@@ -96,7 +98,9 @@ class Workflow:
 
     def planner(self, state: State) -> State:
         plans = state.get("plans", ())
-        if not plans:
+        if not plans and self.initial_plan is not None:
+            plan = self.initial_plan
+        elif not plans:
             try:
                 request = state["request"]
                 with operation_scope("planner:1"):

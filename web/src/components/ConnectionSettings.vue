@@ -9,6 +9,7 @@ const provider = ref(props.profile.provider)
 const address = ref('')
 const model = ref('')
 const key = ref('')
+const arxiv = ref(true)
 const openalex = ref(false)
 const openalexKey = ref('')
 const removeKey = ref(false)
@@ -24,18 +25,22 @@ watch(() => props.profile, profile => {
   provider.value = profile.provider
   address.value = profile.base_url
   model.value = profile.model
+  arxiv.value = profile.arxiv_enabled
   openalex.value = profile.openalex_enabled
   key.value = openalexKey.value = ''
   removeKey.value = removeOpenAlexKey.value = false
 }, { immediate: true })
 
 const changed = computed(() => provider.value !== props.profile.provider || address.value.trim() !== props.profile.base_url
-  || model.value.trim() !== props.profile.model || openalex.value !== props.profile.openalex_enabled || !!key.value
+  || model.value.trim() !== props.profile.model || arxiv.value !== props.profile.arxiv_enabled
+  || openalex.value !== props.profile.openalex_enabled || !!key.value
   || !!openalexKey.value || removeKey.value || removeOpenAlexKey.value)
 
 function preset() {
   address.value = provider.value === 'deepseek' ? 'https://api.deepseek.com' : ''
-  model.value = provider.value === 'deepseek' ? 'deepseek-flash' : ''
+  model.value = ''
+  results.value = {}
+  models.value = []
 }
 
 async function perform(action: () => Promise<void>) {
@@ -54,7 +59,7 @@ function save() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         provider: provider.value, base_url: address.value.trim(), model: model.value.trim(),
-        openalex_enabled: openalex.value,
+        arxiv_enabled: arxiv.value, openalex_enabled: openalex.value,
         api_key: removeKey.value ? '' : key.value.trim() || undefined,
         openalex_key: removeOpenAlexKey.value ? '' : openalexKey.value.trim() || undefined,
       }),
@@ -109,7 +114,7 @@ function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
             <input v-model="address" type="url" required placeholder="https://api.deepseek.com" :readonly="!profile.editable">
           </label>
           <label>默认模型
-            <input v-model="model" type="text" required list="provider-models" :readonly="!profile.editable">
+            <input v-model="model" type="text" list="provider-models" placeholder="手动输入或读取模型列表" :readonly="!profile.editable">
             <datalist id="provider-models"><option v-for="item in models" :key="item" :value="item" /></datalist>
           </label>
           <label>API Key
@@ -120,7 +125,7 @@ function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
         <label v-if="profile.has_key && profile.editable" class="check-row"><input v-model="removeKey" type="checkbox">移除已保存的 API Key</label>
         <div class="control-actions">
           <button type="button" class="button secondary" :disabled="busy || changed || !profile.has_key" @click="check('models')">测试连接并读取模型</button>
-          <button type="button" class="button secondary" :disabled="busy || changed || !profile.has_key" @click="check('research')">验证模型输出</button>
+          <button type="button" class="button secondary" :disabled="busy || changed || !profile.has_key || !profile.model" @click="check('research')">验证模型输出</button>
         </div>
         <p class="muted">验证模型输出会发送一次简短请求，供应商可能计费。</p>
         <p v-if="results.models" :class="results.models.failed ? 'notice danger' : 'connection-result'" :role="results.models.failed ? 'alert' : 'status'">{{ results.models.message }}<template v-if="!results.models.failed && models.length"> · {{ models.length }} 个模型</template></p>
@@ -128,11 +133,15 @@ function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
       </div>
     </section>
     <section class="card">
-      <div class="card-header"><div class="card-icon"><LibraryBig :size="18" /></div><h2>论文来源</h2></div>
+      <div class="card-header"><div class="card-icon"><LibraryBig :size="18" /></div><h2>资料范围</h2></div>
       <div class="form-content">
-        <div class="import-row"><span>arXiv</span><button type="button" class="button secondary compact" :disabled="busy" @click="check('arxiv')">测试 arXiv</button></div>
+        <div class="import-row">
+          <label class="check-row"><input v-model="arxiv" type="checkbox" :disabled="busy || !profile.editable">启用 arXiv</label>
+          <button type="button" class="button secondary compact" :disabled="busy || !arxiv" @click="check('arxiv')">测试 arXiv</button>
+        </div>
         <p v-if="results.arxiv" :class="results.arxiv.failed ? 'notice danger' : 'muted'" :role="results.arxiv.failed ? 'alert' : 'status'">{{ results.arxiv.message }}</p>
         <label class="check-row"><input v-model="openalex" type="checkbox" :disabled="!profile.editable">启用 OpenAlex</label>
+        <p v-if="!arxiv && !openalex" class="notice">请至少启用一个资料来源。</p>
         <template v-if="openalex">
           <label class="settings-key">OpenAlex API Key
             <input v-model="openalexKey" type="password" autocomplete="off" :disabled="!profile.editable || removeOpenAlexKey"
@@ -146,7 +155,7 @@ function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
     </section>
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
     <div class="import-row">
-      <button v-if="profile.editable" class="button primary" type="submit" :disabled="busy || !changed">保存设置</button>
+      <button v-if="profile.editable" class="button primary" type="submit" :disabled="busy || !changed || (!arxiv && !openalex)">保存设置</button>
       <p v-if="status" class="connection-result" role="status">{{ status }}</p>
     </div>
   </form>

@@ -26,6 +26,7 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
     private var engine: Process?
     private var control: FileHandle?
     private var startupTimeout: Task<Void, Never>?
+    private var magnificationMonitor: Any?
     private var closing = false
 
     private let data: URL = {
@@ -47,6 +48,19 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
         installMenus()
+        magnificationMonitor = NSEvent.addLocalMonitorForEvents(matching: .magnify) { [weak self] event in
+            guard let self, event.window === self.window, let view = self.web, self.isLocal(view.url),
+                  event.magnification.isFinite else { return event }
+            let point = view.convert(event.locationInWindow, from: nil)
+            guard view.bounds.contains(point) else { return event }
+            let y = view.isFlipped ? point.y : view.bounds.height - point.y
+            view.evaluateJavaScript("""
+                window.dispatchEvent(new CustomEvent('researchos:pdf-magnify', {
+                    detail: { x: \(point.x), y: \(y), delta: \(event.magnification) }
+                }))
+                """)
+            return nil
+        }
         showStatus("正在启动本地研究工作台…", waiting: true)
         startEngine()
     }
@@ -56,6 +70,7 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
     func applicationWillTerminate(_ notification: Notification) {
         closing = true
         startupTimeout?.cancel()
+        if let magnificationMonitor { NSEvent.removeMonitor(magnificationMonitor) }
         try? control?.close()
     }
 
@@ -82,7 +97,11 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
     }
 
     private func startEngine() {
-        guard let resources = Bundle.main.resourceURL, let launcher = Bundle.main.executableURL else {
+        let helper = Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Helpers/researchos-engine.app", isDirectory: true)
+        guard let resources = Bundle.main.resourceURL,
+              let executable = Bundle(url: helper)?.executableURL,
+              FileManager.default.isExecutableFile(atPath: executable.path) else {
             showStatus("应用资源不完整，请重新安装 ResearchOS。", waiting: false)
             return
         }
@@ -101,8 +120,7 @@ private final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDele
             }
             let log = try FileHandle(forWritingTo: logURL)
             try log.truncate(atOffset: 0)
-            process.executableURL = launcher.deletingLastPathComponent()
-                .appendingPathComponent("researchos-engine")
+            process.executableURL = executable
             process.arguments = ["--app-data", data.path, "--web-dir", resources.appendingPathComponent("web").path]
             process.standardInput = input
             process.standardOutput = output

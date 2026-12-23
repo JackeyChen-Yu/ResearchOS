@@ -143,12 +143,14 @@ class LiveAdapter:
         hints: tuple[str, ...] = (),
         *,
         frozen: bool = False,
+        frozen_papers: bool = False,
         request: Request | None = None,
     ) -> None:
         self.chat = chat
         self.sources = sources
         self.hints = hints
         self.frozen = frozen
+        self.frozen_papers = frozen_papers
         self.request = request
 
     def research_scope(self) -> dict[str, object]:
@@ -169,7 +171,11 @@ class LiveAdapter:
         }
 
     def plan(self, question: str) -> tuple[Task, ...]:
-        vocabulary = "语料中的中文词和方法标签" if self.frozen else "英文论文检索词"
+        vocabulary = (
+            "语料中的中文词和方法标签"
+            if self.frozen and not self.frozen_papers
+            else "英文论文检索词"
+        )
         plan = self.chat.structured(
             "planner",
             f"拆出 1–5 个研究任务，version 为 1，给出合理的依赖，使用互不重复的{vocabulary}。"
@@ -180,7 +186,11 @@ class LiveAdapter:
                 "optional_search_hints": self.hints,
                 **self.research_scope(),
                 **(
-                    {"retrieval": "固定合成语料，保留问题使用的语言和方法标签"}
+                    {
+                        "retrieval": "固定论文段落，使用可精确命中的英文关键词和术语"
+                        if self.frozen_papers
+                        else "固定合成语料，保留问题使用的语言和方法标签"
+                    }
                     if self.frozen
                     else {}
                 ),
@@ -209,7 +219,15 @@ class LiveAdapter:
                 "task": task.model_dump(mode="json"),
                 "dependency_evidence": evidence_payload(dependencies, self.sources),
                 **self.research_scope(),
-                **({"retrieval": "固定合成语料，沿用任务的中文标签"} if self.frozen else {}),
+                **(
+                    {
+                        "retrieval": "固定论文段落，使用英文关键词"
+                        if self.frozen_papers
+                        else "固定合成语料，沿用任务的中文标签"
+                    }
+                    if self.frozen
+                    else {}
+                ),
             },
             tools,
             task.id,
@@ -311,7 +329,12 @@ class LiveAdapter:
             "你是同一个研究智能体。每次选择一个新的本地检索 query 或提交 draft。"
             "禁止检索时必须提交 draft。只有证据足以回答问题时设置 evidence_sufficient 为 true。"
             "根据检索快照保留原文、冲突和适用条件。"
-            "写中文报告，每项事实和推论引用已提供 evidence_id。"
+            + (
+                "写英文报告，"
+                if self.request and self.request.report_language == "en"
+                else "写中文报告，"
+            )
+            + "每项事实和推论引用已提供 evidence_id。"
             "若收到校验反馈，使用相同证据修复报告。",
             {
                 "question": question,

@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from math import ceil
 from pathlib import Path
 from random import Random
+from shlex import quote
 from statistics import fmean
 from time import monotonic
 from typing import Literal
@@ -86,6 +87,7 @@ def public_request(
         max_model_calls=task.max_models,
         max_estimated_tokens=task.max_tokens,
         max_active_seconds=task.max_seconds,
+        report_language=task.report_language,
     )
 
 
@@ -499,7 +501,12 @@ def export_quality(
         "",
         f"模式 {mode} · 数据 {dataset.manifest.version} · {cases} 道题 · {len(entries)} 次尝试",
         "",
-        "语料均为合成材料。结果为规则自动估计，标注审阅状态和语义复核覆盖分别记录。",
+        (
+            "语料为已发布论文的冻结段落。"
+            if dataset.manifest.provenance == "published_papers"
+            else "语料均为合成材料。"
+        )
+        + "结果为规则自动估计，标注审阅状态和语义复核覆盖分别记录。",
         f"人工复核 {checked}/{len(packets)} 份报告，与规则判断分歧 "
         f"{disagreements if checked else 'N/A'}。",
         "",
@@ -571,6 +578,8 @@ def export_quality(
             f"uv run researchos eval --suite {suite} --mode {mode} --case-id {row.task_id}"
             f" --strategy {row.strategy} --seed {seed}"
         )
+        if dataset.manifest.provenance == "published_papers":
+            command += f" --dataset {quote(str(dataset.root))}"
         if mode == "live":
             command += " --allow-paid"
         failure_lines.extend(
@@ -598,7 +607,7 @@ def export_quality(
             "seed": seed,
             "repeats": repeats,
             "strategies": strategies,
-            "retrieval": "frozen_fictitious",
+            "retrieval": f"frozen_{dataset.manifest.provenance}",
             "tasks": cases,
             "attempts": len(entries),
             "model": model,

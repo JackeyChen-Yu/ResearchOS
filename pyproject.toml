@@ -1,6 +1,6 @@
 [project]
 name = "researchos"
-version = "0.4.0"
+version = "0.4.1"
 description = "Evidence-traceable research workflows"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

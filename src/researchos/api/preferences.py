@@ -21,7 +21,8 @@ from researchos.tools.papers import PaperTools, query_parameters
 class ConnectionFields(Contract):
     provider: Literal["deepseek", "compatible"] = "deepseek"
     base_url: str = Field("https://api.deepseek.com", min_length=1, max_length=2000)
-    model: str = Field("deepseek-flash", min_length=1, max_length=240)
+    model: str = Field("", max_length=240)
+    arxiv_enabled: bool = True
     openalex_enabled: bool = False
 
 
@@ -111,7 +112,7 @@ class Preferences:
             if base.llm_base_url.rstrip("/") in ("", "https://api.deepseek.com")
             else "compatible",
             base_url=base.llm_base_url or "https://api.deepseek.com",
-            model=base.llm_model or "deepseek-flash",
+            model=base.llm_model,
             api_key=base.llm_api_key,
             openalex_enabled=bool(base.openalex_api_key.get_secret_value()),
             openalex_key=base.openalex_api_key,
@@ -148,10 +149,12 @@ class Preferences:
     def save(self, profile: Connection) -> None:
         if self.store is None:
             raise HTTPException(403, "请在 macOS 客户端保存配置")
-        # Validate the address even when the user is removing a key.
-        candidate = self.settings(profile).model_copy(update={"llm_api_key": SecretStr("probe")})
+        if not (profile.arxiv_enabled or profile.openalex_enabled):
+            raise HTTPException(422, "请至少启用一个资料来源")
+        candidate = self.settings(profile)
         try:
-            candidate.check_mode("live")
+            candidate.check_mode("offline")
+            candidate.check_model_endpoint()
             self.store.write(profile)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
@@ -276,6 +279,9 @@ def connection_routes(preferences: Preferences) -> APIRouter:
                     provider=update.provider,
                     base_url=update.base_url.rstrip("/"),
                     model=update.model,
+                    arxiv_enabled=update.arxiv_enabled
+                    if "arxiv_enabled" in update.model_fields_set
+                    else current.arxiv_enabled,
                     api_key=update.api_key
                     if update.api_key is not None
                     else (current.api_key if same_endpoint else SecretStr("")),
@@ -301,8 +307,15 @@ def connection_routes(preferences: Preferences) -> APIRouter:
         if kind in ("models", "research"):
             if not profile.api_key.get_secret_value().strip():
                 raise HTTPException(422, "请先保存模型 API Key")
+            if kind == "research" and not profile.model:
+                raise HTTPException(422, "请先选择并保存模型")
+            candidate = preferences.settings(profile)
             try:
-                preferences.settings(profile).check_mode("live")
+                if kind == "models":
+                    candidate.check_mode("offline")
+                    candidate.check_model_endpoint()
+                else:
+                    candidate.check_mode("live")
             except ConfigError as exc:
                 raise HTTPException(422, str(exc)) from None
         try:

@@ -19,6 +19,7 @@ export interface ConnectionProfile {
   base_url: string
   model: string
   has_key: boolean
+  arxiv_enabled: boolean
   openalex_enabled: boolean
   has_openalex_key: boolean
   legacy_available: boolean

@@ -1,47 +1,97 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { BookOpen, ChevronLeft, ChevronRight, Maximize2, Minimize2, Minus, NotebookPen, Plus, Search, X } from 'lucide-vue-next'
-import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url'
 import { api } from '../api'
-import { matchingRuns, passage, searchKey } from '../pdfText'
+import { passage, plainPageText, searchKey } from '../pdfText'
+import PdfPage from './PdfPage.vue'
 
 const props = defineProps<{ paperId: string; initialPage: number }>()
 const emit = defineEmits<{ page: [number]; note: [string] }>()
 const path = '/api/library/' + encodeURIComponent(props.paperId)
 const stage = ref<HTMLDivElement>()
-const sheet = ref<HTMLDivElement>()
+const stack = ref<HTMLDivElement>()
+const pdf = shallowRef<PDFDocumentProxy>()
 const page = ref(1)
-const jump = ref(1)
 const total = ref(0)
 const zoom = ref(100)
+const baseWidth = ref(1)
+const width = computed(() => baseWidth.value * zoom.value / 100)
+const renderWidth = ref(1)
 const expanded = ref(false)
-const rendering = ref(true)
 const error = ref('')
-const text = ref('')
-const selectable = ref(false)
-const selection = ref('')
-const excerpt = computed(() => selection.value || text.value)
+const defaultRatio = ref(612 / 792)
+const sizes = reactive(new Map<number, number>())
+const visible = reactive(new Set<number>())
+const nearby = new Set<number>()
+const texts = reactive(new Map<number, string>())
+const text = computed(() => texts.get(page.value) ?? '')
+const rendering = computed(() => !error.value && !texts.has(page.value))
+const selection = shallowRef<{ text: string; page: number } | null>(null)
+const excerpt = computed(() => selection.value?.text || text.value)
 const scope = computed(() => selection.value ? '选区' : '本页')
 let engine: typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 let loading: PDFDocumentLoadingTask | undefined
-let pdf: PDFDocumentProxy | undefined
-let visible: PDFPageProxy | undefined
-let painting: RenderTask | undefined
-let layer: TextLayer | undefined
-let observer: ResizeObserver
-let resizeTimer = 0
-let sequence = 0
+let pages: IntersectionObserver | undefined
+let resize: ResizeObserver | undefined
+let paintTimer = 0
+let scrollFrame = 0
 let closed = false
 
-type Content = Awaited<ReturnType<PDFPageProxy['getTextContent']>>
-function plain(content: Content) {
-  return content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : '') : '').join('').trim()
+function sheet(number: number) {
+  return stack.value?.children.item(number - 1) as HTMLElement | null | undefined
+}
+
+function setSize(number: number, ratio: number) {
+  if (Number.isFinite(ratio) && ratio > 0) sizes.set(number, ratio)
+}
+
+function selectPage(number: number) {
+  if (page.value !== number) {
+    if (!nearby.has(page.value)) {
+      visible.delete(page.value)
+      texts.delete(page.value)
+    }
+    page.value = number
+    visible.add(number)
+    emit('page', number)
+  }
+}
+
+function pageAt(offset: number) {
+  let first = 1
+  let last = total.value
+  while (first < last) {
+    const mid = Math.floor((first + last) / 2)
+    const element = sheet(mid)
+    if (!element) return page.value
+    if (element.offsetTop + element.offsetHeight <= offset) first = mid + 1
+    else last = mid
+  }
+  return first
+}
+
+function followScroll() {
+  if (!total.value || scrollFrame) return
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = 0
+    const panel = stage.value
+    if (panel) selectPage(pageAt(panel.scrollTop + panel.clientHeight / 2))
+  })
+}
+
+function scrollToPage(number: number) {
+  const panel = stage.value
+  const element = sheet(number)
+  if (!panel || !element) return
+  visible.add(number)
+  panel.scrollTop = element.offsetTop
+  selectPage(number)
 }
 
 async function openPdf() {
   error.value = ''
-  rendering.value = true
   try {
     engine = await import('pdfjs-dist/legacy/build/pdf.mjs')
     if (closed) return
@@ -52,136 +102,150 @@ async function openPdf() {
       standardFontDataUrl: '/assets/pdfjs/standard_fonts/', wasmUrl: '/assets/pdfjs/wasm/',
       canvasMaxAreaInBytes: 64 * 1024 * 1024,
     })
-    pdf = await loading.promise
+    const document = await loading.promise
+    const first = await document.getPage(1)
     if (closed) return
-    total.value = pdf.numPages
-    page.value = jump.value = Math.min(total.value, Math.max(1, props.initialPage || 1))
-    if (page.value !== props.initialPage) emit('page', page.value)
-    await renderPage()
+    const dimensions = first.getViewport({ scale: 1 })
+    defaultRatio.value = dimensions.width / dimensions.height
+    pdf.value = document
+    total.value = document.numPages
+    await nextTick()
+    if (closed || !stage.value) return
+    pages = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const number = Number((entry.target as HTMLElement).dataset.page)
+        if (entry.isIntersecting) {
+          nearby.add(number)
+          visible.add(number)
+        } else {
+          nearby.delete(number)
+          if (number !== page.value) {
+            visible.delete(number)
+            texts.delete(number)
+          }
+        }
+      }
+    }, { root: stage.value, rootMargin: '480px 0px' })
+    for (const element of Array.from(stack.value?.children ?? [])) pages.observe(element)
+    scrollToPage(Math.min(total.value, Math.max(1, props.initialPage || 1)))
   } catch (reason) {
     if (closed) return
     error.value = reason instanceof Error && reason.name === 'PasswordException'
       ? '文件已加密，请导入解密后的 PDF。' : '无法打开 PDF，请检查文件是否完整。'
-    rendering.value = false
     await loading?.destroy()
   }
 }
 
-async function renderPage(keepPosition = false) {
-  const box = sheet.value
+async function resizePages(value: number, nextWidth: number, clientX?: number, clientY?: number) {
   const panel = stage.value
-  if (!pdf || !panel || !box || !panel.clientWidth) return
-  const request = ++sequence
-  const position = keepPosition ? panel.scrollTop / panel.scrollHeight : 0
-  painting?.cancel()
-  layer?.cancel()
-  layer = undefined
-  rendering.value = true
-  selectable.value = false
-  error.value = text.value = selection.value = ''
-  const number = page.value
-  try {
-    const source = await pdf.getPage(number)
-    if (request !== sequence) return
-    if (visible !== source) visible?.cleanup()
-    visible = source
-    const width = Math.max(1, panel.clientWidth - 24) * zoom.value / 100
-    const scale = width / source.getViewport({ scale: 1 }).width
-    const viewport = source.getViewport({ scale })
-    const height = viewport.height
-    if (!Number.isFinite(height) || height < 1 || height > 100000) throw new Error()
-    // Bound the backing surface even on high-density screens and oversized pages.
-    const ratio = Math.min(
-      window.devicePixelRatio || 1, 2, 8192 / Math.max(width, height), Math.sqrt(12000000 / (width * height)),
-    )
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.ceil(width * ratio)
-    canvas.height = Math.ceil(height * ratio)
-    canvas.setAttribute('aria-hidden', 'true')
-    const overlay = document.createElement('div')
-    overlay.className = 'textLayer'
-    box.style.width = width + 'px'
-    box.style.height = height + 'px'
-    box.style.setProperty('--total-scale-factor', String(scale * source.userUnit))
-    box.replaceChildren(canvas, overlay)
-    panel.scrollTop = panel.scrollHeight * position
-    if (!keepPosition) panel.scrollLeft = 0
-    painting = source.render({
-      canvas, viewport, transform: [ratio, 0, 0, ratio, 0, 0],
-      annotationMode: engine.AnnotationMode.DISABLE,
-    })
-    const [content] = await Promise.all([source.getTextContent().catch(() => null), painting.promise])
-    if (request !== sequence || !content) return
-    text.value = plain(content)
-    layer = new engine.TextLayer({ textContentSource: content, container: overlay, viewport })
-    await layer.render()
-    if (request === sequence) {
-      selectable.value = layer.textDivs.length > 0
-      highlight(!keepPosition)
-    }
-  } catch {
-    if (request !== sequence) return
-    if (!text.value) {
-      box.replaceChildren()
-      error.value = '本页加载失败，请重试或查看其他页。'
-    }
-  } finally {
-    if (request === sequence) rendering.value = false
-  }
-}
-
-function navigate(number: number) {
-  const target = Number.isInteger(number) ? Math.min(total.value, Math.max(1, number)) : page.value
-  jump.value = target
-  if (page.value === target) return
-  page.value = target
-  emit('page', target)
-  void renderPage()
-}
-function magnify(value: number) {
+  if (!panel || (zoom.value === value && baseWidth.value === nextWidth)) return
+  const box = panel.getBoundingClientRect()
+  const x = clientX !== undefined ? Math.min(box.width, Math.max(0, clientX - box.left)) : panel.clientWidth / 2
+  const y = clientY !== undefined ? Math.min(box.height, Math.max(0, clientY - box.top)) : panel.clientHeight / 3
+  const offset = panel.scrollTop + y
+  const number = pageAt(offset)
+  const before = sheet(number)
+  const vertical = before ? (offset - before.offsetTop) / Math.max(1, before.offsetHeight) : 0
+  const horizontal = before ? (panel.scrollLeft + x - before.offsetLeft) / Math.max(1, before.offsetWidth) : 0
   zoom.value = value
-  void renderPage(true)
-}
-function capture() {
-  if (!selectable.value || rendering.value) return
-  const current = window.getSelection()
-  if (current && sheet.value?.contains(current.anchorNode) && sheet.value.contains(current.focusNode)) {
-    selection.value = current.toString().trim()
+  baseWidth.value = nextWidth
+  await nextTick()
+  const after = sheet(number)
+  if (after) {
+    panel.scrollTop = after.offsetTop + after.offsetHeight * vertical - y
+    panel.scrollLeft = after.offsetLeft + after.offsetWidth * horizontal - x
   }
+  window.clearTimeout(paintTimer)
+  paintTimer = window.setTimeout(() => { renderWidth.value = width.value }, 120)
 }
 
-// Index only after a search request. Keep page matches, not a second copy of the document.
+let zoomFrame = 0
+let queuedZoom = 100
+function magnify(value: number, clientX?: number, clientY?: number) {
+  queuedZoom = Math.round(Math.min(300, Math.max(50, value)))
+  cancelAnimationFrame(zoomFrame)
+  zoomFrame = requestAnimationFrame(() => {
+    zoomFrame = 0
+    void resizePages(queuedZoom, baseWidth.value, clientX, clientY)
+  })
+}
+
+let gestureZoom: number | undefined
+function startGesture(event: Event) {
+  event.preventDefault()
+  gestureZoom = zoom.value
+}
+function changeGesture(event: Event) {
+  event.preventDefault()
+  const { scale, clientX, clientY } = event as Event & { scale: number; clientX?: number; clientY?: number }
+  if (gestureZoom !== undefined && Number.isFinite(scale)) magnify(gestureZoom * scale, clientX, clientY)
+}
+function endGesture(event: Event) {
+  event.preventDefault()
+  gestureZoom = undefined
+}
+function pinchWheel(event: WheelEvent) {
+  if (!event.ctrlKey) return
+  event.preventDefault()
+  if (gestureZoom !== undefined) return
+  const delta = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1)
+  magnify((zoomFrame ? queuedZoom : zoom.value) * Math.exp(-delta * .012), event.clientX, event.clientY)
+}
+
+function nativePinch(event: Event) {
+  const { x, y, delta } = (event as CustomEvent<{ x: number; y: number; delta: number }>).detail
+  if (!stage.value?.contains(document.elementFromPoint(x, y)) || !Number.isFinite(delta)) return
+  magnify((zoomFrame ? queuedZoom : zoom.value) * (1 + delta), x, y)
+}
+
+function capture() {
+  const current = window.getSelection()
+  function pageOf(node: Node | null) {
+    const element = node instanceof Element ? node : node?.parentElement
+    const source = element?.closest<HTMLElement>('.sheet')
+    return source && stage.value?.contains(source) ? Number(source.dataset.page) : null
+  }
+  const start = pageOf(current?.anchorNode ?? null)
+  const selected = current?.toString().trim()
+  selection.value = start && selected && pageOf(current?.focusNode ?? null) === start
+    ? { page: start, text: selected } : null
+}
+
 const searching = ref(false)
 const findBox = ref<HTMLInputElement>()
 const keyword = ref('')
 const matches = ref<number[]>([])
 const scanned = ref(0)
 const skipped = ref(0)
+const activeKey = ref('')
 let searchId = 0
-let activeKey = ''
+let targetMatch: number | undefined
 
-function highlight(scroll: boolean) {
-  if (!layer || !stage.value) return
-  if (!activeKey) {
-    sheet.value?.querySelectorAll('.match').forEach(span => span.classList.remove('match'))
-    return
-  }
-  const runs = matchingRuns(layer.textContentItemsStr, activeKey)
-  layer.textDivs.forEach((span, i) => span.classList.toggle('match', runs[i]))
-  const first = layer.textDivs[runs.indexOf(true)]
-  if (!scroll || !first) return
-  const panel = stage.value
+function scrollMatch() {
+  if (!stage.value || !targetMatch) return
+  const first = sheet(targetMatch)?.querySelector('.match')
+  if (!first) return
   const rect = first.getBoundingClientRect()
-  const area = panel.getBoundingClientRect()
-  panel.scrollTop += rect.top - area.top - panel.clientHeight / 3
-  panel.scrollLeft += rect.left - area.left - 40
+  const area = stage.value.getBoundingClientRect()
+  stage.value.scrollTop = Math.max(
+    sheet(targetMatch)?.offsetTop ?? 0,
+    stage.value.scrollTop + rect.top - area.top - stage.value.clientHeight / 3,
+  )
+  selectPage(targetMatch)
+  if (rect.left < area.left || rect.right > area.right) stage.value.scrollLeft += rect.left - area.left - 24
+  targetMatch = undefined
+}
+
+function pageReady(number: number, content: string) {
+  texts.set(number, content)
+  if (number === targetMatch) scrollMatch()
 }
 function resetSearch() {
   searchId++
   matches.value = []
   scanned.value = skipped.value = 0
-  activeKey = ''
-  highlight(false)
+  targetMatch = undefined
+  activeKey.value = ''
 }
 async function toggleSearch() {
   searching.value = !searching.value
@@ -190,26 +254,29 @@ async function toggleSearch() {
   findBox.value?.focus()
 }
 function nextMatch(direction: number) {
-  const pages = matches.value
+  const hits = matches.value
   const target = direction > 0
-    ? pages.find(n => n > page.value) ?? pages[0]
-    : [...pages].reverse().find(n => n < page.value) ?? pages[pages.length - 1]
-  if (target === page.value) highlight(true)
-  else if (target) navigate(target)
+    ? hits.find(n => n > page.value) ?? hits[0]
+    : [...hits].reverse().find(n => n < page.value) ?? hits[hits.length - 1]
+  if (!target) return
+  targetMatch = target
+  if (target !== page.value) scrollToPage(target)
+  void nextTick(scrollMatch)
 }
 async function find() {
-  if (!pdf) return
+  const document = pdf.value
+  if (!document) return
   const key = searchKey(keyword.value)
-  if (key && key === activeKey) return nextMatch(1)
+  if (key && key === activeKey.value) return nextMatch(1)
   resetSearch()
   if (!key) return
-  activeKey = key
+  activeKey.value = key
   const id = searchId
   for (let number = 1; number <= total.value; number++) {
     try {
-      const source = await pdf.getPage(number)
+      const source = await document.getPage(number)
       if (id !== searchId) return
-      const contents = plain(await source.getTextContent())
+      const contents = plainPageText(await source.getTextContent())
       if (id !== searchId) return
       if (searchKey(contents).includes(key)) {
         matches.value.push(number)
@@ -228,26 +295,24 @@ const fragment = ref('')
 const fragmentPage = ref(1)
 const truncated = ref(false)
 const question = ref('')
-const consent = ref(false)
 const pending = ref(false)
 const explanation = ref<{ answer: string; model: string }>()
 const explainError = ref('')
 let request: AbortController | undefined
-function note(value: string, label: string, number = page.value) {
+function note(value: string, label: string, number = selection.value?.page ?? page.value) {
   emit('note', '第 ' + number + ' 页 · ' + label + '\n' + value)
 }
 function showExplain() {
-  fragmentPage.value = page.value
+  fragmentPage.value = selection.value?.page ?? page.value
   fragment.value = passage(excerpt.value)
   truncated.value = fragment.value.length < excerpt.value.length
   question.value = '请解释这段文字的核心观点、依据与局限。'
   explanation.value = undefined
-  consent.value = false
   explainError.value = ''
   dialog.value?.showModal()
 }
 async function explain() {
-  if (pending.value || !consent.value || !question.value.trim()) return
+  if (pending.value || !question.value.trim()) return
   pending.value = true
   explainError.value = ''
   request = new AbortController()
@@ -261,34 +326,39 @@ async function explain() {
   } catch (reason) {
     if (!request.signal.aborted) explainError.value = (reason as Error).message
   } finally {
-    pending.value = consent.value = false
+    pending.value = false
   }
 }
 
 onMounted(() => {
-  let lastWidth = 0
-  observer = new ResizeObserver(() => {
-    const width = stage.value?.clientWidth
-    if (!width || width === lastWidth) return
-    const refit = !!lastWidth || !!pdf
-    lastWidth = width
-    window.clearTimeout(resizeTimer)
-    if (refit) resizeTimer = window.setTimeout(() => void renderPage(true), 120)
-  })
-  observer.observe(stage.value!)
+  const panel = stage.value!
+  const fitWidth = () => Math.max(1, panel.clientWidth - 24)
+  baseWidth.value = renderWidth.value = fitWidth()
+  resize = new ResizeObserver(() => void resizePages(zoom.value, fitWidth()))
+  resize.observe(panel)
+  panel.addEventListener('gesturestart', startGesture, { passive: false })
+  panel.addEventListener('gesturechange', changeGesture, { passive: false })
+  panel.addEventListener('gestureend', endGesture, { passive: false })
+  panel.addEventListener('wheel', pinchWheel, { passive: false })
+  window.addEventListener('researchos:pdf-magnify', nativePinch)
   document.addEventListener('selectionchange', capture)
   void openPdf()
 })
 onBeforeUnmount(() => {
   closed = true
-  sequence++
   searchId++
-  window.clearTimeout(resizeTimer)
-  observer.disconnect()
+  cancelAnimationFrame(zoomFrame)
+  cancelAnimationFrame(scrollFrame)
+  window.clearTimeout(paintTimer)
+  resize?.disconnect()
+  pages?.disconnect()
+  stage.value?.removeEventListener('gesturestart', startGesture)
+  stage.value?.removeEventListener('gesturechange', changeGesture)
+  stage.value?.removeEventListener('gestureend', endGesture)
+  stage.value?.removeEventListener('wheel', pinchWheel)
+  window.removeEventListener('researchos:pdf-magnify', nativePinch)
   document.removeEventListener('selectionchange', capture)
   request?.abort()
-  painting?.cancel()
-  layer?.cancel()
   void loading?.destroy()
 })
 </script>
@@ -296,14 +366,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="pdf-reader card" :class="{ expanded }" aria-label="PDF 阅读器" data-testid="pdf-reader">
     <div class="reader-tools">
-      <div class="tools">
-        <button class="icon-button" aria-label="上一页" title="上一页" :disabled="page <= 1" @click="navigate(page - 1)"><ChevronLeft /></button>
-        <form class="pager" @submit.prevent="navigate(jump)">
-          <input v-model.number="jump" type="number" min="1" :max="total" :disabled="!total" aria-label="跳转页码" @change="navigate(jump)">
-          <span>/ {{ total || '…' }}</span>
-        </form>
-        <button class="icon-button" aria-label="下一页" title="下一页" :disabled="page >= total" @click="navigate(page + 1)"><ChevronRight /></button>
-      </div>
+      <span aria-label="阅读页码">第 {{ page }} / {{ total || '…' }} 页</span>
       <div class="tools">
         <button class="icon-button" aria-label="缩小" title="缩小" :disabled="zoom <= 50" @click="magnify(zoom - 25)"><Minus /></button>
         <button class="fit" aria-label="适合宽度" title="适合宽度" @click="magnify(100)">{{ zoom === 100 ? '适宽' : zoom + '%' }}</button>
@@ -334,17 +397,23 @@ onBeforeUnmount(() => {
         <button class="text-button" :disabled="!excerpt || pending" @mousedown.prevent @click="showExplain"><BookOpen />解读{{ scope }}</button>
       </div>
       <span v-if="rendering" class="muted" role="status">正在读取第 {{ page }} 页…</span>
-      <span v-else-if="selection" class="muted">已选 {{ selection.length }} 字</span>
-      <span v-else-if="text" class="muted">{{ selectable ? '拖选原文可摘录片段' : '本页仅可整页摘录' }}</span>
+      <span v-else-if="selection" class="muted">已选 {{ selection.text.length }} 字</span>
+      <span v-else-if="text" class="muted">拖选原文可摘录片段</span>
       <span v-else-if="!error" class="muted">本页无可提取文字</span>
     </div>
-    <div ref="stage" class="stage" tabindex="0" :aria-label="'PDF 第 ' + page + ' 页'" :aria-busy="rendering"
-      @keydown.left.prevent="page > 1 && navigate(page - 1)" @keydown.right.prevent="page < total && navigate(page + 1)"
-      @pointerdown="selection = ''">
+    <div ref="stage" class="stage" tabindex="0" aria-label="连续阅读 PDF" :aria-busy="rendering"
+      @scroll.passive="followScroll" @pointerdown="selection = null">
       <div v-if="error" class="empty-state" role="alert">
-        <p>{{ error }}</p><button class="button secondary compact" @click="total ? renderPage() : openPdf()">重新加载</button>
+        <p>{{ error }}</p><button class="button secondary compact" @click="openPdf">重新加载</button>
       </div>
-      <div ref="sheet" v-show="!error" class="sheet"></div>
+      <div v-else ref="stack" class="page-stack" :style="{ '--sheet-width': width + 'px' }">
+        <div v-for="number in total" :key="number" class="sheet" :data-page="number"
+          :style="{ aspectRatio: String(sizes.get(number) ?? defaultRatio) }">
+          <PdfPage v-if="visible.has(number) && pdf" :engine="engine" :pdf="pdf" :number="number"
+            :width="width" :render-width="renderWidth" :keyword="activeKey"
+            @size="setSize" @ready="pageReady" />
+        </div>
+      </div>
     </div>
     <dialog ref="dialog" class="explain" aria-labelledby="reader-explain-title" @close="request?.abort()">
       <div class="controls-head">
@@ -357,9 +426,8 @@ onBeforeUnmount(() => {
       </details>
       <form v-if="!explanation" @submit.prevent="explain">
         <textarea v-model="question" :readonly="pending" aria-label="向模型提问" maxlength="2000" required rows="3"></textarea>
-        <label class="check-row"><input v-model="consent" :disabled="pending" type="checkbox">允许将上述原文和问题发送给已配置的模型，可能产生费用。</label>
         <p v-if="explainError" role="alert" class="notice danger">{{ explainError }}</p>
-        <button class="button primary compact" :disabled="pending || !consent || !question.trim()">{{ pending ? '正在解读…' : '开始解读' }}</button>
+        <button class="button primary compact" :disabled="pending || !question.trim()">{{ pending ? '正在解读…' : '开始解读' }}</button>
       </form>
       <template v-else>
         <p><strong>{{ question }}</strong></p>
@@ -376,43 +444,23 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .pdf-reader { overflow: hidden; min-width: 0; align-self: start; }
-.reader-tools, .tools, .pager, .find, .extract { display: flex; align-items: center; }
+.reader-tools, .tools, .find, .extract { display: flex; align-items: center; }
 .reader-tools, .find, .extract { padding: 8px 12px; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .reader-tools, .extract { justify-content: space-between; }
-.reader-tools, .pager { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.reader-tools { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .icon-button { color: var(--text); }
 .icon-button[aria-pressed=true] { background: var(--tint); color: var(--accent); }
 .icon-button :deep(svg) { width: 17px; height: 17px; }
 .fit { padding: 0 5px; min-width: 50px; height: 30px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); color: var(--text); font-size: 12px; }
-.pager { gap: 5px; }
-.pager input, .find input { background: var(--field); color: var(--text); height: 30px; min-height: 30px; border: 1px solid var(--edge); border-radius: 7px; padding: 0 8px; }
-.pager input { text-align: center; width: 46px; appearance: textfield; padding: 0; }
-.pager input::-webkit-inner-spin-button { appearance: none; }
+.find input { background: var(--field); color: var(--text); height: 30px; min-height: 30px; border: 1px solid var(--edge); border-radius: 7px; padding: 0 8px; }
 .find input { min-width: 100px; flex: 1; font-size: 13px; }
 .find p { width: 100%; }
 .extract .tools { gap: 16px; }
 .extract :deep(svg) { width: 15px; height: 15px; }
-.stage { padding: 12px; overflow: auto; height: clamp(315px, 65dvh, 1000px); background: var(--sidebar); scrollbar-gutter: stable; overflow-anchor: none; }
+.stage { position: relative; overflow: auto; height: clamp(315px, 65dvh, 1000px); background: var(--sidebar); scrollbar-gutter: stable; }
 .expanded .stage { height: 80dvh; }
-.sheet { margin-inline: auto; position: relative; background: white; box-shadow: 0 2px 8px #0a173325; }
-.sheet :deep(canvas) { width: 100%; height: 100%; display: block; }
-/* PDF.js positions its transparent, selectable text runs via CSS variables. */
-.sheet :deep(.textLayer) {
-  position: absolute; inset: 0; overflow: hidden; color-scheme: only light; line-height: 1;
-  transform-origin: 0 0; -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none;
-  --scale-round-x: 1px; --scale-round-y: 1px; --min-font-size: 1;
-}
-.sheet :deep([data-main-rotation="90"]) { transform: rotate(90deg) translateY(-100%); }
-.sheet :deep([data-main-rotation="180"]) { transform: rotate(180deg) translate(-100%, -100%); }
-.sheet :deep([data-main-rotation="270"]) { transform: rotate(270deg) translateX(-100%); }
-.sheet :deep(.textLayer :is(span, br)) {
-  color: transparent; position: absolute; white-space: pre; cursor: text;
-  -webkit-user-select: text; user-select: text; transform-origin: 0 0;
-  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
-  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
-}
-.sheet :deep(.match) { background: #ffcb2990; }
-.sheet :deep(span::selection) { background: #498eff66; }
+.page-stack { display: grid; justify-items: center; gap: 12px; width: max(100%, calc(var(--sheet-width) + 16px)); padding: 12px 8px; box-sizing: border-box; }
+.sheet { width: var(--sheet-width); position: relative; overflow: hidden; background: white; box-shadow: 0 2px 8px #0a173325; }
 .explain { width: min(580px, calc(100vw - 28px)); max-height: 85dvh; border: 1px solid var(--edge); color: var(--text); background: var(--surface); border-radius: 14px; padding: 18px; overflow-wrap: anywhere; }
 .explain::backdrop { background: #10182880; }
 .explain[open], .explain form { display: grid; gap: 14px; font-size: 14px; }
@@ -420,6 +468,5 @@ onBeforeUnmount(() => {
 .explain summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .explain details p, .answer { white-space: pre-wrap; }
 .explain details p { max-height: 24dvh; overflow: auto; margin-top: 8px; padding: 10px; background: var(--field); border-radius: 8px; }
-.explain .check-row { font-weight: 450; }
 .explain .button { justify-self: end; }
 </style>

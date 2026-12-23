@@ -3,12 +3,21 @@ from shutil import copytree
 
 import httpx
 import pytest
+from pydantic import HttpUrl
 from test_phase2_live import output
 
 from researchos.cli import main
 from researchos.config import Settings
-from researchos.contracts import Claim, Report
-from researchos.evaluation.dataset import FrozenDataset, default_dataset
+from researchos.contracts import Claim, Plan, Report
+from researchos.evaluation.dataset import (
+    Aspect,
+    Corpus,
+    FrozenDataset,
+    Label,
+    PublicTask,
+    default_dataset,
+    freeze,
+)
 from researchos.evaluation.judge import judge_packet, stratify
 from researchos.evaluation.quality import (
     PRIMARY,
@@ -17,6 +26,7 @@ from researchos.evaluation.quality import (
     evaluate,
     execute_public,
     paired,
+    public_request,
 )
 from researchos.evaluation.scoring import (
     CitationAudit,
@@ -26,10 +36,78 @@ from researchos.evaluation.scoring import (
     grade,
     load_usage,
 )
+from researchos.providers.offline import RuleAdapter
+from researchos.service import execute
+from researchos.tools.local import Fixture
 
 
 def load_json(path):
     return json.loads(path.read_bytes())
+
+
+def test_initial_plan_replay_preserves_plan_and_changes_dispatch_width(tmp_path):
+    dataset = FrozenDataset.load(default_dataset())
+    task = next(row for row in dataset.tasks if row.id == "dev-01")
+    plan = Plan(version=1, tasks=RuleAdapter().plan(task.question))
+    assert len(plan.tasks) > 1
+    widths = {}
+    for strategy in ("F", "A2"):
+        run = execute(
+            public_request(task, strategy, "offline"),
+            tmp_path,
+            corpus=dataset.corpus_for(task),
+            initial_plan=plan,
+        )
+        assert run.report is not None
+        assert Plan.model_validate(load_json(run.directory / "plan_versions.json")[0]) == plan
+        events = run.directory.joinpath("events.jsonl").read_text().splitlines()
+        first_wave = next(
+            row for line in events if (row := json.loads(line))["event_type"] == "wave_dispatched"
+        )
+        widths[strategy] = len(first_wave["details"]["task_ids"])
+    assert widths == {"F": 2, "A2": 1}
+
+
+def test_frozen_paper_survives_graph_checkpoint_and_resolves_citation(tmp_path):
+    paper = Fixture(
+        id="p001",
+        title="Example benchmark paper · Results",
+        text="The experiment evaluated word alignment on two datasets.",
+        tags=("alignment",),
+        source_type="paper",
+        canonical_url=HttpUrl("https://example.org/research/paper"),
+    )
+    task = PublicTask(
+        id="paper-01",
+        split="frozen",
+        category="fact_check",
+        topic_group="paper-01",
+        corpus_id="paper-01",
+        question="What did the word alignment experiment evaluate?",
+        report_language="en",
+    )
+    label = Label(
+        id=task.id,
+        status="draft",
+        aspects=(Aspect(id="datasets", patterns=("two datasets",), source_groups=((paper.id,),)),),
+    )
+    dataset = freeze(
+        tmp_path / "dataset",
+        (task,),
+        (Corpus(id=task.corpus_id, documents=(paper,)),),
+        (label,),
+        version="test-real-paper",
+        provenance="published_papers",
+    )
+    (attempt,) = execute_public(
+        tmp_path / "runs", dataset, (task,), ("B0",), repeats=1, mode="offline"
+    )
+    assert attempt.error is None and attempt.directory is not None
+    audit = CitationAudit.load(attempt.directory, (paper,))
+    (evidence,) = audit.ledger.evidence.values()
+    assert evidence.scope == "full_text"
+    assert audit.origin(evidence.evidence_id) == paper.id
+    assert audit.ledger.sources[evidence.source_id].canonical_url == paper.canonical_url
 
 
 def test_frozen_dataset_validates_hash_split_sizes_quota_and_stratification(tmp_path):

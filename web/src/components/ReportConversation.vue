@@ -5,7 +5,7 @@ import { api, ApiError, post, type Conversation, type Report } from '../api'
 
 const props = defineProps<{ runId: string; report: Report }>()
 const emit = defineEmits<{ evidence: [id: string] }>()
-// ReportView keys this component by run so drafts and consent stay with one report.
+// ReportView keys this component by run so drafts stay with one report.
 const path = `/api/runs/${props.runId}/conversation`
 const online = computed(() => props.report.mode !== 'offline')
 const references = computed(() => new Map(props.report.references.map(item => [item.number, item])))
@@ -14,14 +14,13 @@ const conversation = ref<Conversation>()
 const pinned = computed(() => conversation.value?.pinned_turn)
 const draft = ref('')
 const historyLimit = ref<0 | 3 | 6>(6)
-const consent = ref(false)
 type Action = 'send' | 'clear' | 'pin'
 const pending = ref<'load' | Action | null>(null)
 const error = ref('')
 const transcript = ref<HTMLOListElement>()
 const confirmation = ref<HTMLDialogElement>()
 const canSend = computed(() =>
-  !pending.value && !!conversation.value && !!draft.value.trim() && (!online.value || consent.value),
+  !pending.value && !!conversation.value && !!draft.value.trim(),
 )
 
 function sources(numbers: number[]) {
@@ -68,7 +67,7 @@ async function update(action: Action, pinnedTurn: number | null = null) {
     if (action === 'send') {
       conversation.value = await post<Conversation>(path, {
         question: draft.value.trim(), revision, history_limit: historyLimit.value,
-        allow_external: online.value && consent.value,
+        allow_external: online.value,
       })
       draft.value = ''
       await showTurn()
@@ -79,7 +78,6 @@ async function update(action: Action, pinnedTurn: number | null = null) {
       })
     } else {
       conversation.value = await api<Conversation>(`${path}?revision=${encodeURIComponent(revision)}`, { method: 'DELETE' })
-      consent.value = false
     }
   } catch (reason) {
     if (reason instanceof ApiError && reason.status === 409) {
@@ -154,10 +152,6 @@ function sendShortcut(event: KeyboardEvent) {
         </div>
         <textarea v-model="draft" aria-label="追问内容" rows="2" maxlength="2000" required :readonly="!!pending"
           placeholder="例如，哪些证据最能支持这个结论？" @keydown.enter="sendShortcut"></textarea>
-        <label v-if="online" class="check-row">
-          <input v-model="consent" type="checkbox" :disabled="!!pending">
-          允许发送问题、报告摘录、证据和所选对话给当前模型，可能产生费用。
-        </label>
         <div class="controls-head">
           <span v-if="pending === 'send'" class="muted" role="status">正在整理回答…</span>
           <span v-else-if="pending === 'clear'" class="muted" role="status">正在清空对话…</span>

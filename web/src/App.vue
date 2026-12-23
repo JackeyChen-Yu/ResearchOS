@@ -23,12 +23,10 @@ const firstDate = ref('')
 const lastDate = ref('')
 const paperSort = ref<'auto' | 'relevance' | 'recent' | 'citations'>('auto')
 const language = ref<'zh' | 'en'>('zh')
-const paperSources = ref(['search_arxiv'])
 const maxTools = ref(12)
 const maxRounds = ref(4)
 const maxModels = ref(24)
 const needsApproval = ref(false)
-const resumeConsent = ref(false)
 const busy = ref(false)
 const running = ref<Run | null>(null)
 const selected = ref('')
@@ -44,6 +42,8 @@ const events = ref<TraceEvent[]>([])
 const connected = ref(false)
 const error = ref('')
 const active = computed(() => isActive(running.value?.status))
+const modelReady = computed(() => !!(profile.value?.has_key && profile.value.model))
+const sourcesReady = computed(() => !!(profile.value?.arxiv_enabled || profile.value?.openalex_enabled))
 const title = computed(() => ({ research: selected.value ? '研究详情' : '新建研究', history: '研究历史', library: '论文库', settings: '设置' })[view.value])
 let source: EventSource | undefined
 let refreshTimer: number | undefined
@@ -108,7 +108,6 @@ async function openSettings() {
 }
 function updateProfile(value: ConnectionProfile) {
   profile.value = value
-  paperSources.value = value.openalex_enabled ? ['search_arxiv', 'search_openalex'] : ['search_arxiv']
 }
 async function syncRun(id: string) {
   if (!id) return
@@ -158,7 +157,6 @@ async function chooseRun(id: string) {
   view.value = 'research'
   running.value = null
   events.value = []
-  resumeConsent.value = false
   if (!id) return
   sessionStorage.setItem('researchos.run', id)
   await syncRun(id)
@@ -174,14 +172,13 @@ async function newRun() {
   question.value = ''
   showReport.value = false
   firstDate.value = lastDate.value = ''
-  resumeConsent.value = false
   sessionStorage.removeItem('researchos.run')
   view.value = 'research'
   void nextTick(() => questionInput.value?.focus())
 }
 function toggleSidebar() { sidebarVisible.value = !sidebarVisible.value }
 async function start() {
-  if (busy.value || !question.value.trim() || !profile.value?.has_key || !paperSources.value.length) return
+  if (busy.value || !question.value.trim() || !modelReady.value || !sourcesReady.value) return
   if ((firstDate.value === '') !== (lastDate.value === '')) {
     error.value = '请同时填写起始日期和结束日期'
     return
@@ -191,8 +188,7 @@ async function start() {
   try {
     const run = await post<{ run_id: string }>('/api/runs', {
       question: question.value, mode: 'live', output: output.value, report_language: language.value,
-      paper_sources: paperSources.value,
-      paper_sort: paperSort.value === 'auto' || (paperSort.value === 'citations' && !paperSources.value.includes('search_openalex')) ? undefined : paperSort.value,
+      paper_sort: paperSort.value === 'auto' || (paperSort.value === 'citations' && !profile.value?.openalex_enabled) ? undefined : paperSort.value,
       publication_dates: firstDate.value && lastDate.value ? [firstDate.value, lastDate.value] : null,
       max_tools: maxTools.value, max_rounds: maxRounds.value, max_model_calls: maxModels.value,
       require_approval: needsApproval.value, allow_external: true,
@@ -208,7 +204,7 @@ async function runAction(action: 'cancel' | 'resume', decision?: Decision) {
   busy.value = true
   error.value = ''
   try {
-    await post(`/api/runs/${id}/${action}`, action === 'resume' ? { decision, allow_external: resumeConsent.value } : {})
+    await post(`/api/runs/${id}/${action}`, action === 'resume' ? { decision, allow_external: running.value?.mode !== 'offline' } : {})
     await syncRun(id)
     if (selected.value === id && action === 'resume') watchRun(id)
   } catch (reason) { error.value = (reason as Error).message }
@@ -225,7 +221,7 @@ onMounted(async () => {
     maxModels.value = limits.max_model_calls
     maxRounds.value = limits.default_rounds
     updateProfile(connection)
-    if (connection.editable && !connection.has_key) openSettings()
+    if (connection.editable && !modelReady.value) openSettings()
   } catch (reason) { error.value = (reason as Error).message }
   const stored = sessionStorage.getItem('researchos.run')
   if (stored && view.value === 'research' && !selected.value) void chooseRun(stored)
@@ -289,8 +285,8 @@ onUnmounted(() => {
       </section>
 
       <section v-else-if="view === 'research' && !selected" class="composer-page">
-        <div v-if="profile && !profile.has_key" class="notice import-row">
-          <span>配置模型 API 后即可发起研究。</span>
+        <div v-if="profile && !modelReady" class="notice import-row">
+          <span>{{ profile.has_key ? '选择并保存模型后即可发起研究。' : '配置模型 API 后即可发起研究。' }}</span>
           <button class="button secondary compact" @click="openSettings">连接模型</button>
         </div>
         <form class="card composer" @submit.prevent="start">
@@ -305,16 +301,7 @@ onUnmounted(() => {
                 <button type="button" class="mode-button" :aria-pressed="output === 'literature'" @click="output = 'literature'">论文检索</button>
               </div>
             </fieldset>
-            <div v-if="profile?.has_key" class="tag-row"><span class="tag">{{ profile.model }}</span>
-              <span class="muted">两种任务均用模型规划检索并分析论文。</span></div>
-            <fieldset>
-              <legend>资料范围</legend>
-              <div class="control-actions">
-                <label class="check-row"><input v-model="paperSources" type="checkbox" value="search_arxiv">arXiv</label>
-                <label v-if="profile?.openalex_enabled" class="check-row"><input v-model="paperSources" type="checkbox" value="search_openalex">OpenAlex</label>
-                <button v-else type="button" class="text-button" @click="openSettings">配置 OpenAlex</button>
-              </div>
-            </fieldset>
+            <div v-if="modelReady && profile" class="tag-row"><span class="tag">{{ profile.model }}</span></div>
             <details class="advanced-options">
               <summary>高级选项</summary>
               <div class="settings-fields">
@@ -323,7 +310,7 @@ onUnmounted(() => {
                 <label>论文排序
                   <select v-model="paperSort">
                     <option value="auto">自动判断</option><option value="relevance">相关性</option><option value="recent">发表时间</option>
-                    <option v-if="paperSources.includes('search_openalex')" value="citations">OpenAlex 引用次数</option>
+                    <option v-if="profile?.openalex_enabled" value="citations">OpenAlex 引用次数</option>
                   </select>
                 </label>
                 <label>报告语言<select v-model="language"><option value="zh">中文</option><option value="en">English</option></select></label>
@@ -336,8 +323,7 @@ onUnmounted(() => {
               <label class="check-row"><input v-model="needsApproval" type="checkbox">补检前等待我的批准</label>
             </details>
             <div class="start-row">
-              <p class="muted">开始研究后，模型服务会接收问题和论文片段。资料服务会接收检索词。模型调用可能计费。</p>
-              <button class="button primary" type="submit" :disabled="busy || !profile?.has_key || !question.trim() || !paperSources.length">
+              <button class="button primary" type="submit" :disabled="busy || !modelReady || !question.trim() || !sourcesReady">
                 开始研究 <ArrowRight :size="17" />
               </button>
             </div>
@@ -361,15 +347,13 @@ onUnmounted(() => {
             <p v-if="running.error" class="notice danger">{{ running.error.message }}</p>
             <template v-if="running.status === 'awaiting_approval' && !running.cancel_requested">
               <p class="approval-note">{{ running.approval?.description || '补充检索需要审批。' }}</p>
-              <label v-if="running.mode !== 'offline'" class="check-row"><input v-model="resumeConsent" type="checkbox">允许继续当前联网运行</label>
               <div class="control-actions">
-                <button class="button primary" :disabled="busy || (running.mode !== 'offline' && !resumeConsent)" @click="runAction('resume', 'approve')">批准补检</button>
-                <button class="button secondary" :disabled="busy || (running.mode !== 'offline' && !resumeConsent)" @click="runAction('resume', 'deny')">拒绝补检</button>
+                <button class="button primary" :disabled="busy" @click="runAction('resume', 'approve')">批准补检</button>
+                <button class="button secondary" :disabled="busy" @click="runAction('resume', 'deny')">拒绝补检</button>
               </div>
             </template>
             <div v-if="running.status === 'incomplete' || (running.status === 'awaiting_approval' && running.cancel_requested)" class="control-actions">
-              <label v-if="running.mode !== 'offline'" class="check-row"><input v-model="resumeConsent" type="checkbox">允许继续当前联网运行</label>
-              <button class="button secondary" :disabled="busy || (running.mode !== 'offline' && !resumeConsent)" @click="runAction('resume')">恢复运行</button>
+              <button class="button secondary" :disabled="busy" @click="runAction('resume')">恢复运行</button>
             </div>
             <button v-if="(active || running.status === 'awaiting_approval') && !running.cancel_requested" class="text-button cancel" :disabled="busy" @click="runAction('cancel')">停止后续调用</button>
             <p v-if="running.cancel_requested" class="muted">已请求停止后续调用。</p>

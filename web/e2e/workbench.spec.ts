@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 
 const question = '比较方法甲和方法乙。请检查实验条件是否一致，并说明有依据的结论。'
 const profile = {
-  provider: 'deepseek', base_url: 'https://api.deepseek.com', model: 'deepseek-flash',
-  has_key: true, openalex_enabled: false, has_openalex_key: false,
+  provider: 'deepseek', base_url: 'https://api.deepseek.com', model: 'fixture-model',
+  has_key: true, arxiv_enabled: true, openalex_enabled: false, has_openalex_key: false,
   legacy_available: false, editable: true, storage_error: null,
 }
 
@@ -17,6 +17,8 @@ async function researchFixture(page: Page, approve = false) {
     expect(body.max_rounds).toBe(4)
     expect(body.max_tools).toBe(12)
     expect(body.max_model_calls).toBe(24)
+    expect(body.allow_external).toBe(true)
+    expect(body.paper_sources).toBeUndefined()
     await route.fulfill({
       response: await route.fetch({ postData: { ...body, mode: 'offline', require_approval: approve } }),
     })
@@ -26,13 +28,17 @@ async function researchFixture(page: Page, approve = false) {
 test('first launch opens settings, saves a masked key and reads models', async ({ page }) => {
   await page.route('**/api/preferences', async route => {
     if (route.request().method() === 'PUT') {
-      expect(route.request().postDataJSON().api_key).toBe('fixture-secret')
-      return route.fulfill({ json: profile })
+      const update = route.request().postDataJSON()
+      if (!update.model) expect(update.api_key).toBe('fixture-secret')
+      else expect(update.model).toBe(profile.model)
+      return route.fulfill({ json: {
+        ...profile, model: update.model, arxiv_enabled: update.arxiv_enabled, openalex_enabled: update.openalex_enabled,
+      } })
     }
-    await route.fulfill({ json: { ...profile, has_key: false } })
+    await route.fulfill({ json: { ...profile, model: '', has_key: false } })
   })
   await page.route('**/api/preferences/check/models', route => route.fulfill({
-    json: { message: '模型接口已连接', models: ['deepseek-flash'] },
+    json: { message: '模型接口已连接', models: [profile.model] },
   }))
   let checks = 0
   await page.route('**/api/preferences/check/research', route => route.fulfill(++checks === 1 ? {
@@ -43,16 +49,30 @@ test('first launch opens settings, saves a masked key and reads models', async (
   }))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '设置', exact: true })).toBeVisible()
+  const model = page.getByLabel('默认模型')
+  await expect(model).toHaveValue('')
   await page.getByLabel('API Key', { exact: true }).fill('fixture-secret')
   await page.getByRole('button', { name: '保存设置' }).click()
   await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('')
   await page.getByRole('button', { name: '测试连接并读取模型' }).click()
   await expect(page.getByText('模型接口已连接')).toBeVisible()
+  await expect(page.getByRole('button', { name: '验证模型输出' })).toBeDisabled()
+  await expect(page.locator('#provider-models option')).toHaveAttribute('value', profile.model)
+  await model.fill(profile.model)
+  await page.getByRole('button', { name: '保存设置' }).click()
+  await page.getByRole('button', { name: '测试连接并读取模型' }).click()
   await page.getByRole('button', { name: '验证模型输出' }).click()
   await expect(page.getByRole('alert')).toContainText('结构化输出为空')
   await expect(page.getByText('模型接口已连接')).toBeVisible()
   await page.getByRole('button', { name: '验证模型输出' }).click()
   await expect(page.getByText('模型已通过结构化响应检查')).toBeVisible()
+  await page.getByLabel('启用 arXiv').uncheck()
+  await expect(page.getByRole('button', { name: '保存设置' })).toBeDisabled()
+  await page.getByLabel('启用 OpenAlex').check()
+  await page.getByRole('button', { name: '保存设置' }).click()
+  await expect(page.getByText('设置已保存')).toBeVisible()
+  await expect(page.getByLabel('启用 arXiv')).not.toBeChecked()
+  await expect(page.getByLabel('启用 OpenAlex')).toBeChecked()
 })
 
 test('paper research opens the report and exports a cited result', async ({ page }, info) => {
@@ -60,7 +80,10 @@ test('paper research opens the report and exports a cited result', async ({ page
   await page.setViewportSize({ width: 1440, height: 960 })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '新建研究' })).toBeVisible()
+  await expect(page.getByText('资料范围', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/开始研究后，模型服务会接收/)).toHaveCount(0)
   await expect(page.getByText('离线语料', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('两种任务均用模型规划检索并分析论文。', { exact: true })).toHaveCount(0)
   await page.getByLabel('研究问题').fill(question)
   await page.getByRole('button', { name: '论文检索' }).click()
   await expect(page.getByRole('button', { name: '论文检索' })).toHaveAttribute('aria-pressed', 'true')
@@ -177,7 +200,7 @@ test('follow-ups retain evidence, selection and pins across report visits', asyn
   await expect(page.getByRole('heading', { name: '离线研究报告' })).toBeVisible()
 })
 
-test('live follow-ups require consent and keep the draft after conflicts', async ({ page }) => {
+test('live follow-ups submit directly and keep the draft after conflicts', async ({ page }) => {
   await researchFixture(page)
   await page.route('**/api/runs/*/report', async route => {
     const response = await route.fetch()
@@ -202,8 +225,8 @@ test('live follow-ups require consent and keep the draft after conflicts', async
   await openConversation(page)
   const send = page.getByRole('button', { name: '发送追问' })
   await page.getByLabel('追问内容').fill('能复现吗？')
-  await expect(send).toBeDisabled()
-  await page.getByRole('checkbox', { name: /允许发送/ }).check()
+  await expect(send).toBeEnabled()
+  await expect(page.getByRole('checkbox', { name: /允许发送/ })).toHaveCount(0)
   await send.click()
   await expect(page.getByRole('alert')).toContainText('对话已更新')
   await expect(page.getByLabel('追问内容')).toHaveValue('能复现吗？')

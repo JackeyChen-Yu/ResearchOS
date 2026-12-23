@@ -14,8 +14,16 @@ from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 
+def bundled_engine(app: Path) -> Path:
+    contents = app / "Contents"
+    helper = contents / "Helpers" / "researchos-engine.app" / "Contents" / "MacOS"
+    if helper.is_dir():
+        return helper / "researchos-engine"
+    return contents / "MacOS" / "researchos-engine"
+
+
 def verify(app: Path, data: Path) -> None:
-    engine = app / "Contents" / "MacOS" / "researchos-engine"
+    engine = bundled_engine(app)
     web = app / "Contents" / "Resources" / "web"
     environment = {
         **os.environ,
@@ -80,17 +88,23 @@ def verify(app: Path, data: Path) -> None:
             preferences = fetch("/api/preferences")
             assert isinstance(preferences, dict) and preferences["editable"]
             assert preferences["has_key"] is False and "api_key" not in preferences
-            assert preferences["storage_error"] is None
+            assert preferences["storage_error"] is None and preferences["model"] == ""
             saved = fetch(
                 "/api/preferences",
                 method="PUT",
                 body={
                     "base_url": "https://api.deepseek.com",
-                    "model": "deepseek-flash",
                     "api_key": "researchos-synthetic-verification",
                 },
             )
             assert isinstance(saved, dict) and saved["has_key"] and "api_key" not in saved
+            assert saved["model"] == ""
+            chosen = fetch("/api/preferences", method="PUT", body={"model": "fixture-model"})
+            assert (
+                isinstance(chosen, dict)
+                and chosen["has_key"]
+                and chosen["model"] == "fixture-model"
+            )
             record = data / ".connection.json"
             assert stat.S_IMODE(record.stat().st_mode) == 0o600
             assert json.loads(record.read_text())["api_key"] == "researchos-synthetic-verification"

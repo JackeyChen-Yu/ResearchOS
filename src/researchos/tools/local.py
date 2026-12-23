@@ -2,9 +2,9 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, TypeAdapter
+from pydantic import Field, TypeAdapter, model_validator
 
-from researchos.contracts import Contract, SearchArgs
+from researchos.contracts import Contract, SearchArgs, SerializedURL
 
 TOKEN = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]*|[\u3400-\u9fff]+")
 
@@ -14,7 +14,14 @@ class Fixture(Contract):
     title: str = Field(min_length=1)
     text: str = Field(min_length=1, max_length=4000)
     tags: tuple[str, ...]
-    source_type: Literal["fictitious"] = "fictitious"
+    source_type: Literal["fictitious", "paper"] = "fictitious"
+    canonical_url: SerializedURL | None = Field(None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def check_source(self) -> "Fixture":
+        if (self.source_type == "paper") != (self.canonical_url is not None):
+            raise ValueError("真实论文段落需要来源 URL")
+        return self
 
 
 class Hit(Contract):

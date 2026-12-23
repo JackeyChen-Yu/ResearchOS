@@ -13,6 +13,10 @@ def digest(text: str) -> str:
     return sha256(text.encode("utf-8")).hexdigest()
 
 
+def frozen_paper_source_id(document: Fixture) -> str:
+    return f"src-{digest(f'{document.canonical_url}:{document.id}')[:16]}"
+
+
 class Ledger:
     def __init__(self) -> None:
         self.sources: dict[str, Source] = {}
@@ -39,10 +43,17 @@ class Ledger:
         self.work_by_source.update(mapping.validate_python(state["work_by_source"]))
 
     def register(self, task_id: str, document: Fixture) -> str:
-        url = f"https://fixtures.researchos.invalid/synthetic/{document.id}"
-        source_id = f"src-{digest(url)[:16]}"
+        url = str(
+            document.canonical_url or f"https://fixtures.researchos.invalid/synthetic/{document.id}"
+        )
+        is_paper = document.source_type == "paper"
+        source_id = frozen_paper_source_id(document) if is_paper else f"src-{digest(url)[:16]}"
         content_hash = digest(document.text)
-        snapshot_id = f"snap-{digest(source_id + content_hash)[:16]}"
+        snapshot_id = (
+            paper_snapshot_id(source_id, content_hash, None, None)
+            if is_paper
+            else f"snap-{digest(source_id + content_hash)[:16]}"
+        )
         evidence_id = f"ev-{digest(snapshot_id + ':0:' + str(len(document.text)))[:16]}"
         self.sources.setdefault(
             source_id,
@@ -52,6 +63,7 @@ class Ledger:
                 canonical_url=HttpUrl(url),
                 retrieved_at=datetime.now(UTC),
                 content_hash=content_hash,
+                source_type=document.source_type,
             ),
         )
         self.snapshots.setdefault(
@@ -71,6 +83,7 @@ class Ledger:
                 snapshot_id=snapshot_id,
                 exact_span=document.text,
                 locator=Locator(start=0, end=len(document.text)),
+                scope="full_text" if is_paper else "fixture",
                 task_id=task_id,
             ),
         )

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from researchos.contracts import Claim, Contract, Evidence, Report, Snapshot, Source
 from researchos.evaluation.dataset import Aspect, Label, PublicTask, read_rows
-from researchos.evidence.ledger import Ledger
+from researchos.evidence.ledger import Ledger, frozen_paper_source_id
 from researchos.evidence.report import claims
 from researchos.tools.local import Fixture
 
@@ -41,15 +41,35 @@ class CitationAudit:
             return None
         evidence = self.ledger.evidence[key]
         source = self.ledger.sources[evidence.source_id]
-        url = urlsplit(str(source.canonical_url))
-        if url.hostname != "fixtures.researchos.invalid" or not url.path.startswith("/synthetic/"):
-            return None
-        name = url.path.removeprefix("/synthetic/")
-        original = self.corpus.get(name)
+        if source.source_type == "paper":
+            if evidence.scope != "full_text":
+                return None
+            original = next(
+                (
+                    doc
+                    for doc in self.corpus.values()
+                    if doc.source_type == "paper"
+                    and doc.canonical_url == source.canonical_url
+                    and frozen_paper_source_id(doc) == source.source_id
+                ),
+                None,
+            )
+        else:
+            url = urlsplit(str(source.canonical_url))
+            if url.hostname != "fixtures.researchos.invalid" or not url.path.startswith(
+                "/synthetic/"
+            ):
+                return None
+            original = self.corpus.get(url.path.removeprefix("/synthetic/"))
         snapshot = self.ledger.snapshots[evidence.snapshot_id]
-        if not original or original.text != snapshot.text or original.title != source.title:
+        if (
+            not original
+            or original.text != snapshot.text
+            or original.title != source.title
+            or original.source_type != source.source_type
+        ):
             return None
-        return name
+        return original.id
 
 
 def index[T: Contract](path: Path, schema: type[T], key_field: str) -> dict[str, T]:

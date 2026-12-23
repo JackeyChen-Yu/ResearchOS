@@ -22,7 +22,8 @@ npm --prefix web run build
 staged="$work/image/ResearchOS.app/Contents"
 executables="$staged/MacOS"
 resources="$staged/Resources"
-mkdir -p "$executables" "$resources" "$work/ResearchOS.iconset"
+helpers="$staged/Helpers"
+mkdir -p "$executables" "$resources" "$helpers" "$work/ResearchOS.iconset"
 swiftc -parse-as-library -O -target arm64-apple-macos14.0 -module-cache-path "$work/swift-cache" \
   macos/ResearchOS.swift -o "$executables/ResearchOS"
 swiftc -target arm64-apple-macos14.0 -module-cache-path "$work/swift-cache" \
@@ -30,12 +31,19 @@ swiftc -target arm64-apple-macos14.0 -module-cache-path "$work/swift-cache" \
 "$work/draw-icon" "$work/ResearchOS.iconset"
 iconutil -c icns "$work/ResearchOS.iconset" -o "$resources/ResearchOS.icns"
 
-PYTHONPATH="$work/deps" "$python" -m PyInstaller --onefile --noconfirm --target-arch arm64 \
-  --name researchos-engine --distpath "$executables" --workpath "$work/engine" --specpath "$work" \
+PYTHONPATH="$work/deps" "$python" -m PyInstaller --onedir --windowed --noconfirm --target-arch arm64 \
+  --name researchos-engine --osx-bundle-identifier org.researchos.desktop.engine \
+  --distpath "$work/engine-dist" --workpath "$work/engine" --specpath "$work" \
   --paths "$root/src" \
   --add-data "$root/fixtures/synthetic/corpus.json:researchos/data/synthetic" \
   --add-data "$root/benchmarks/v1:researchos/data/benchmark-v1" \
   "$root/src/researchos/desktop.py"
+
+engine="$helpers/researchos-engine.app"
+ditto "$work/engine-dist/researchos-engine.app" "$engine"
+/usr/libexec/PlistBuddy -c "Add :LSBackgroundOnly bool true" "$engine/Contents/Info.plist"
+codesign --force --sign - "$engine"
+codesign --verify --deep --strict "$engine"
 
 cp macos/Info.plist "$staged/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$staged/Info.plist"
@@ -43,7 +51,6 @@ cp macos/Info.plist "$staged/Info.plist"
 ditto web/dist "$resources/web"
 "$python" macos/notices.py "$resources/ThirdPartyNotices" "$work/deps" "$root/web/node_modules"
 
-codesign --force --sign - "$executables/researchos-engine"
 codesign --force --sign - "$work/image/ResearchOS.app"
 codesign --verify --deep --strict "$work/image/ResearchOS.app"
 ln -s /Applications "$work/image/Applications"
