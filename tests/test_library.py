@@ -96,7 +96,7 @@ def test_import_attach_export_removal_and_duplicate_files(tmp_path, monkeypatch)
 
 
 def test_save_reference_or_lead_survives_run_deletion(tmp_path):
-    base = Path(__file__).resolve().parents[1] / "examples/phase1/baseline/report.json"
+    base = Path(__file__).parent / "fixtures/conversation_report.json"
     run = tmp_path / "runs" / str(uuid4())
     run.mkdir(parents=True)
     report = json.loads(base.read_bytes())

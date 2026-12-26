@@ -1,0 +1,8 @@
+attempt,event_id,node,result,duration_ms,input_tokens,output_tokens,report_status,stop_reason,external_tool_calls
+1,3,planner,ok,8794.458,366,205,partial,review_failed,0
+1,27,critic,unknown_operation,25002.663,,,partial,review_failed,0
+1,30,writer,unknown_operation,25046.099,,,partial,review_failed,0
+2,3,planner,ok,18745.926,366,197,completed,evidence_sufficient,0
+2,27,critic,ok,8471.277,2900,160,completed,evidence_sufficient,0
+2,30,writer,ok,64935.591,2934,1023,completed,evidence_sufficient,0
+2,32,verify,ok,33335.866,3104,517,completed,evidence_sufficient,0

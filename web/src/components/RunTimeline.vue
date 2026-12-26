@@ -21,6 +21,7 @@ const stage = computed(() => {
 const plan = computed(() => props.run?.plans.at(-1))
 const searchScope = computed(() => {
   const run = props.run
+  if (run?.library_count) return `本机全文 · ${run.library_count} 篇 PDF`
   if (!run?.paper_sources?.length) return ''
   const pieces: string[] = run.paper_sources.map(source => source === 'search_arxiv' ? 'arXiv' : 'OpenAlex')
   if (run.publication_dates) pieces.push(run.publication_dates.join(' 至 '))

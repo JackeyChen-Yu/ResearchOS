@@ -22,7 +22,7 @@ from researchos.contracts import (
 from researchos.evidence.report import claims
 from researchos.providers.chat import ChatClient, ModelError
 
-PROMPT_VERSION = "phase2-roles-v1"
+PROMPT_VERSION = "phase7-roles-v1"
 PAPER_TOOLS: tuple[PaperTool, ...] = ("search_openalex", "search_arxiv")
 
 
@@ -143,14 +143,12 @@ class LiveAdapter:
         hints: tuple[str, ...] = (),
         *,
         frozen: bool = False,
-        frozen_papers: bool = False,
         request: Request | None = None,
     ) -> None:
         self.chat = chat
         self.sources = sources
         self.hints = hints
         self.frozen = frozen
-        self.frozen_papers = frozen_papers
         self.request = request
 
     def research_scope(self) -> dict[str, object]:
@@ -171,14 +169,18 @@ class LiveAdapter:
         }
 
     def plan(self, question: str) -> tuple[Task, ...]:
-        vocabulary = (
-            "语料中的中文词和方法标签"
-            if self.frozen and not self.frozen_papers
-            else "英文论文检索词"
-        )
+        cap = 5
+        if self.request:
+            req = self.request
+            protect = (
+                2 if req.max_rounds > 1 and req.max_model_calls >= 7 and req.max_tools > 1 else 0
+            )
+            cap = min(
+                5, req.max_tools - int(protect > 0), max(1, req.max_model_calls - 4 - protect)
+            )
         plan = self.chat.structured(
             "planner",
-            f"拆出 1–5 个研究任务，version 为 1，给出合理的依赖，使用互不重复的{vocabulary}。"
+            f"拆出 1–{cap} 个研究任务，version 为 1，给出合理的依赖，使用互不重复的英文论文检索词。"
             "任务 ID 简短，status 为 pending，allowed_tools 只可用 search_openalex、search_arxiv。"
             "对于方法比较，优先分别查原论文，再检查实验是否可比。历史检索提示只用于改进查询，本次事实需重新核实。",
             {
@@ -186,11 +188,7 @@ class LiveAdapter:
                 "optional_search_hints": self.hints,
                 **self.research_scope(),
                 **(
-                    {
-                        "retrieval": "固定论文段落，使用可精确命中的英文关键词和术语"
-                        if self.frozen_papers
-                        else "固定合成语料，保留问题使用的语言和方法标签"
-                    }
+                    {"retrieval": "同篇论文，每次最多 5 段。优先用原文术语。"}
                     if self.frozen
                     else {}
                 ),
@@ -220,11 +218,7 @@ class LiveAdapter:
                 "dependency_evidence": evidence_payload(dependencies, self.sources),
                 **self.research_scope(),
                 **(
-                    {
-                        "retrieval": "固定论文段落，使用英文关键词"
-                        if self.frozen_papers
-                        else "固定合成语料，沿用任务的中文标签"
-                    }
+                    {"retrieval": "检索本篇论文的正文段落。使用简短的英文关键词，每次最多 5 段。"}
                     if self.frozen
                     else {}
                 ),
@@ -253,7 +247,13 @@ class LiveAdapter:
     def review(self, question: str, evidence: Sequence[Evidence]) -> Review:
         review = self.chat.structured(
             "critic",
-            "审查证据是否覆盖问题，判断冲突和实验条件。只使用已提供 evidence_id。"
+            (
+                "只回答当前这篇论文的问题。缺少被问及的具体名称、条件或枚举项时，用新的正文关键词补检，"
+                "填写 gap.suggested_query，stop_recommendation 设为 false。"
+                if self.frozen
+                else ""
+            )
+            + "审查证据是否覆盖问题，判断冲突和实验条件。只使用已提供 evidence_id。"
             "冲突时分别填写 support_ids 和 counter_ids。"
             "若同模型、数据集、环境或预算缺直接证据，生成具体 gap、查询和完成条件；"
             "从摘要不得推断全文结果、统计显著性或普遍优势。task_id 用 comparison。"
@@ -326,7 +326,8 @@ class LiveAdapter:
     ) -> AgentDecision:
         return self.chat.structured(
             "agent",
-            "你是同一个研究智能体。每次选择一个新的本地检索 query 或提交 draft。"
+            "你是同一个研究智能体。每次选择一个新的论文段落检索 query 或提交 draft。"
+            "每次最多 5 段。使用英文关键词，any 匹配任意词，all 要求所有词。"
             "禁止检索时必须提交 draft。只有证据足以回答问题时设置 evidence_sufficient 为 true。"
             "根据检索快照保留原文、冲突和适用条件。"
             + (
@@ -335,6 +336,7 @@ class LiveAdapter:
                 else "写中文报告，"
             )
             + "每项事实和推论引用已提供 evidence_id。"
+            "报告最多八条主张，每条不超过一百二十字，优先简洁回答原问题，避免重复摘录。"
             "若收到校验反馈，使用相同证据修复报告。",
             {
                 "question": question,
@@ -388,6 +390,11 @@ def evidence_payload(
                 "scope": item.scope,
                 "text": item.exact_span,
                 "title": source.title,
+                **(
+                    {"page": item.locator.page, "section": item.locator.section}
+                    if item.locator.page is not None
+                    else {}
+                ),
                 "publication_year": source.published_at.year if source.published_at else None,
                 **(
                     {
@@ -402,7 +409,7 @@ def evidence_payload(
                         ),
                         "providers": source.providers,
                     }
-                    if source.source_type == "paper"
+                    if source.source_type == "paper" and not source.library_id
                     else {}
                 ),
             }

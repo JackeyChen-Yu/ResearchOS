@@ -13,6 +13,8 @@ type ResearchOutput = Literal["report", "literature"]
 type PaperSort = Literal["relevance", "recent", "citations"]
 type Strategy = Literal["B0", "B1", "F", "A1", "A2", "A3"]
 type ToolName = Literal["search_local", "search_openalex", "search_arxiv"]
+type LibraryID = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+type LibraryIDs = Annotated[tuple[LibraryID, ...], Field(min_length=1, max_length=3)]
 
 
 class Contract(BaseModel):
@@ -40,9 +42,24 @@ class Request(Contract):
     research_date: date | None = None
     paper_sort: PaperSort = "relevance"
     report_language: Literal["zh", "en"] = "zh"
+    library_ids: LibraryIDs | None = None
 
     @model_validator(mode="after")
     def live_model_floor(self) -> Self:
+        if self.library_ids and (
+            self.mode != "live"
+            or self.output != "report"
+            or self.strategy != "F"
+            or self.paper_sources
+            or self.publication_dates
+            or self.publication_years
+            or self.paper_sort != "relevance"
+            or self.remember
+            or len(set(self.library_ids)) != len(self.library_ids)
+        ):
+            raise ValueError("全文研究只使用明确选中的不同论文与真实模型")
+        if self.mode != "live" and self.strategy != "F":
+            raise ValueError("策略对照只支持真实模型研究")
         if self.mode == "live" and self.max_model_calls < 4:
             raise ValueError("live 至少需要 4 次模型请求额度")
         if self.publication_years:
@@ -154,7 +171,8 @@ class Source(Contract):
     source_id: str
     title: str
     authors: tuple[str, ...] = ()
-    canonical_url: SerializedURL
+    canonical_url: SerializedURL | None
+    library_id: LibraryID | None = None
     doi: str | None = None
     arxiv_id: str | None = None
     published_at: datetime | None = None
@@ -165,6 +183,12 @@ class Source(Contract):
     source_type: Literal["fictitious", "paper"] = "fictitious"
     work_id: str | None = None
     providers: tuple[PaperTool, ...] = ()
+
+    @model_validator(mode="after")
+    def require_origin(self) -> Self:
+        if self.canonical_url is None and self.library_id is None:
+            raise ValueError("必须有论文地址或本机 PDF 标识")
+        return self
 
 
 class Snapshot(Contract):
@@ -179,6 +203,8 @@ class Snapshot(Contract):
 class Locator(Contract):
     start: int = Field(ge=0)
     end: int = Field(gt=0)
+    page: int | None = Field(None, ge=1)
+    section: str | None = None
 
 
 class Evidence(Contract):
@@ -236,6 +262,10 @@ class ReportDraft(Contract):
 
 StopReason = Literal[
     "evidence_sufficient",
+    "model_budget",
+    "token_budget",
+    "review_failed",
+    "writer_failed",
     "no_new_strategy",
     "round_limit",
     "tool_budget",
@@ -244,6 +274,7 @@ StopReason = Literal[
     "cancelled",
     "approval_denied",
     "supplement_disabled",
+    "incomplete_comparison",
 ]
 
 
@@ -258,6 +289,7 @@ class Report(ReportDraft):
     leads: tuple[Source, ...] = ()
     publication_dates: DateRange | None = None
     research_date: date | None = None
+    library_titles: tuple[str, ...] = ()
 
 
 class Event(Contract):

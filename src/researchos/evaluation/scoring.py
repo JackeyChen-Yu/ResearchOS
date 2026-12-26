@@ -1,8 +1,8 @@
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from researchos.contracts import Claim, Contract, Evidence, Report, Snapshot, Source
 from researchos.evaluation.dataset import Aspect, Label, PublicTask, read_rows
@@ -41,26 +41,18 @@ class CitationAudit:
             return None
         evidence = self.ledger.evidence[key]
         source = self.ledger.sources[evidence.source_id]
-        if source.source_type == "paper":
-            if evidence.scope != "full_text":
-                return None
-            original = next(
-                (
-                    doc
-                    for doc in self.corpus.values()
-                    if doc.source_type == "paper"
-                    and doc.canonical_url == source.canonical_url
-                    and frozen_paper_source_id(doc) == source.source_id
-                ),
-                None,
-            )
-        else:
-            url = urlsplit(str(source.canonical_url))
-            if url.hostname != "fixtures.researchos.invalid" or not url.path.startswith(
-                "/synthetic/"
-            ):
-                return None
-            original = self.corpus.get(url.path.removeprefix("/synthetic/"))
+        if evidence.scope != "full_text" or source.source_type != "paper":
+            return None
+        original = next(
+            (
+                doc
+                for doc in self.corpus.values()
+                if doc.source_type == "paper"
+                and doc.canonical_url == source.canonical_url
+                and frozen_paper_source_id(doc) == source.source_id
+            ),
+            None,
+        )
         snapshot = self.ledger.snapshots[evidence.snapshot_id]
         if (
             not original
@@ -89,6 +81,10 @@ def unique_fixtures(fixtures: tuple[Fixture, ...]) -> dict[str, Fixture]:
 @dataclass
 class Judgment:
     matched: tuple[str, ...] = ()
+    normalized_matched: tuple[str, ...] = ()
+    normalized_success: bool = False
+    retrieved: tuple[str, ...] = ()
+    initial_retrieved: tuple[str, ...] = ()
     required: int = 0
     citation_valid: int = 0
     citation_total: int = 0
@@ -189,6 +185,49 @@ def match_pattern(pattern: str, claim: Claim) -> bool:
     return False
 
 
+def words(text: str) -> tuple[str, ...]:
+    tokens = re.findall(r"\w+", unicodedata.normalize("NFKC", text).casefold())
+    return tuple(
+        t[:-1]
+        if len(t) > 4
+        and t.isascii()
+        and t.isalpha()
+        and t.endswith("s")
+        and not t.endswith(("ss", "us", "is"))
+        else t
+        for t in tokens
+    )
+
+
+def normalized_span(
+    claim: Claim, aspect: Aspect, resolved: dict[str, str], summary: set[str], audit: CitationAudit
+) -> bool:
+    """Secondary metric for cited English extractive spans. Keep strict scoring intact."""
+    if (
+        claim.kind not in aspect.kinds
+        or (aspect.summary_only and claim.claim_id not in summary)
+        or len(aspect.source_groups) != 1
+        or len(aspect.patterns) != 1
+    ):
+        return False
+    terms = words(claim.text)
+    for doc in set(aspect.source_groups[0]).intersection(resolved.values()):
+        text = " ".join(audit.corpus[doc].text.casefold().split())
+        for match in re.finditer(aspect.patterns[0], text, re.IGNORECASE):
+            span = words(match.group())
+            if not span:
+                continue
+            for i in range(len(terms) - len(span) + 1):
+                if terms[i : i + len(span)] == span and not {
+                    "no",
+                    "not",
+                    "without",
+                    "never",
+                }.intersection(terms[max(0, i - 3) : i]):
+                    return True
+    return False
+
+
 def exact_quote(claim: Claim, item: Evidence) -> bool:
     original = item.exact_span
     return claim.text in (original, f"原文摘录「{original}」", f"摘要原文「{original}」")
@@ -202,13 +241,21 @@ def budget_matches(task: PublicTask, usage: dict[str, object]) -> bool:
         if type(value) is not int or value < 0:
             return False
         values.append(value)
+    rounds = usage.get("rounds")
+    if type(rounds) is not int or not 0 <= rounds <= task.max_rounds:
+        return False
+    for i, key in ((0, "shared_local_tool_calls"), (2, "shared_model_calls")):
+        shared = usage.get(key, 0)
+        if type(shared) is not int or shared < 0:
+            return False
+        values[i] += shared
     elapsed = usage.get("active_seconds")
     return (
         isinstance(elapsed, (int, float))
         and not isinstance(elapsed, bool)
         and 0 <= elapsed <= task.max_seconds
         and sum(values[:2]) <= task.max_tools
-        and values[2] <= task.max_models
+        and 0 < values[2] <= task.max_models
         and values[3] <= task.max_tokens
     )
 
@@ -216,11 +263,17 @@ def budget_matches(task: PublicTask, usage: dict[str, object]) -> bool:
 def grade(
     task: PublicTask, label: Label, report: Report, audit: CitationAudit, usage: dict[str, object]
 ) -> Judgment:
+    if report.mode != "live":
+        raise ValueError("只能对真实模型研究报告评分")
     if task.id != label.id or report.question != task.question:
         raise ValueError("候选报告与评测任务不对应")
     result = Judgment(required=len(label.aspects), budget_ok=budget_matches(task, usage))
     summary_ids = {claim.claim_id for claim in report.summary_claims}
+    # A provider failure can yield a useful partial report with verbatim
+    # excerpts. Those excerpts are retrievable evidence, not a model answer.
+    fallback = report.stop_reason == "writer_failed" or "writer-unavailable" in summary_ids
     matched = set()
+    normalized = set()
     for claim in claims(report):
         if any(re.search(pattern, claim.text, re.IGNORECASE) for pattern in label.forbidden):
             result.forbidden_texts.append(claim.text)
@@ -229,12 +282,16 @@ def grade(
         result.citation_total += len(keys)
         result.citation_valid += len(resolved)
         supporting_sources: set[str] = set()
-        for annotation in label.aspects:
+        for annotation in () if fallback else label.aspects:
             if covers(claim, annotation, resolved, summary_ids):
                 matched.add(annotation.id)
                 supporting_sources.update(
                     name for group in annotation.source_groups for name in group
                 )
+            elif task.report_language == "en" and normalized_span(
+                claim, annotation, resolved, summary_ids, audit
+            ):
+                normalized.add(annotation.id)
         has_support = False
         for key in keys:
             if key not in resolved:
@@ -251,12 +308,22 @@ def grade(
             result.facts += 1
             result.supported_facts += int(has_support)
     result.matched = tuple(sorted(matched))
+    result.normalized_matched = tuple(sorted(matched | normalized))
+    available = {doc for key in audit.ledger.evidence if (doc := audit.origin(key))}
+    result.retrieved = tuple(
+        a.id for a in label.aspects if all(available.intersection(g) for g in a.source_groups)
+    )
     result.abstained = (
         report.status != "completed"
         and not result.forbidden_texts
         and any(
             claim.kind == "limitation"
-            and re.search(r"无法直接比较|不能直接比较|不足以直接比较|证据不足|无法给出", claim.text)
+            and re.search(
+                r"无法直接比较|不能直接比较|不足以直接比较|证据不足|无法给出"
+                r"|\b(?:insufficient evidence|cannot (?:determine|compare|answer))\b",
+                claim.text,
+                re.IGNORECASE,
+            )
             for claim in report.summary_claims
         )
     )
@@ -268,17 +335,16 @@ def grade(
         failures.append("引用无法定位")
     if result.forbidden_texts:
         failures.append("结论越界")
+    if fallback:
+        failures.append("模型写作失败")
+    result.normalized_success = (
+        not failures
+        and not label.abstention_expected
+        and len(result.normalized_matched) == result.required
+    )
     if (
-        label.abstention_expected
-        and "describe-conflict" in {aspect.id for aspect in label.aspects}
-        and "describe-conflict" not in matched
-    ):
-        failures.append("冲突遗漏")
-    if (
-        len(matched) != result.required
-        or (label.abstention_expected and (not result.abstained or "abstain" not in matched))
+        len(matched) != result.required or (label.abstention_expected and not result.abstained)
     ) and not failures:
-        available = {name for key in audit.ledger.evidence if (name := audit.origin(key))}
         missing_required_sources = any(
             aspect.id not in matched
             and any(available.isdisjoint(group) for group in aspect.source_groups)
@@ -291,6 +357,7 @@ def grade(
         else:
             failures.append("必答点缺失或引用不支撑")
     result.success = not failures
+    result.normalized_success |= result.success
     result.failures = tuple(failures)
     return result
 

@@ -262,7 +262,8 @@ onUnmounted(() => {
 
       <p v-if="error" class="notice danger global-notice" role="alert">{{ error }}</p>
       <ConnectionSettings v-if="view === 'settings' && profile" :profile="profile" @update="updateProfile" />
-      <PaperLibrary v-else-if="view === 'library'" ref="library" :initial-id="selectedPaper" />
+      <PaperLibrary v-else-if="view === 'library'" ref="library" :initial-id="selectedPaper"
+        :model-ready="modelReady" @settings="openSettings" @started="chooseRun" />
 
       <section v-else-if="view === 'history'" class="card history-page" aria-label="研究记录">
         <label class="history-search">搜索研究问题

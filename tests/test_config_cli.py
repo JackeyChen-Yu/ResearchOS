@@ -17,7 +17,7 @@ def test_safe_defaults_and_missing_live_config(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     settings = load_settings()
     assert settings.researchos_mode == "offline"
-    with pytest.raises(ConfigError, match="LLM_API_KEY.*--mode offline"):
+    with pytest.raises(ConfigError, match=r"LLM_API_KEY.*\.env"):
         settings.check_mode("live")
 
 
@@ -40,5 +40,5 @@ def test_cli_reports_invalid_settings_and_missing_live_key(tmp_path, monkeypatch
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     assert main(["run", "--mode", "live", "--question", "test"]) == 2
     error = capsys.readouterr().err
-    assert "LLM_API_KEY" in error and "--mode offline" in error
+    assert "LLM_API_KEY" in error and ".env" in error and "offline" not in error
     assert not (tmp_path / "runs").exists()

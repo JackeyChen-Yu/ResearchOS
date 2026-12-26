@@ -73,7 +73,13 @@ class Completion(Contract):
 
 
 def request_completion(
-    client: httpx.Client, url: str, key: str, data: dict[str, object], deadline: float
+    client: httpx.Client,
+    url: str,
+    key: str,
+    data: dict[str, object],
+    deadline: float,
+    *,
+    read_timeout: float = 25,
 ) -> Completion:
     """One bounded model request. The caller owns retries, accounting and output validation."""
     remaining = deadline - monotonic()
@@ -84,7 +90,7 @@ def request_completion(
         url,
         json=data,
         headers={"Authorization": f"Bearer {key}"},
-        timeout=min(25, remaining),
+        timeout=httpx.Timeout(min(25, remaining), read=min(read_timeout, remaining)),
         follow_redirects=False,
     ) as response:
         if response.status_code != 200:
@@ -115,6 +121,8 @@ class ChatClient:
         trace: Trace,
         deadline: float,
         max_estimated_tokens: int = 500_000,
+        *,
+        read_timeout: float = 25,
     ) -> None:
         self.client = client
         self.url = base_url.rstrip("/") + "/chat/completions"
@@ -128,9 +136,26 @@ class ChatClient:
         self.usage_unavailable = 0
         self.trace = trace
         self.deadline = deadline
+        self.read_timeout = read_timeout
         self.max_estimated_tokens = max_estimated_tokens
         self.store = trace.store
         self.lock = Lock()
+
+    def remaining_calls(self) -> int:
+        used = self.store.count("model") if self.store else self.calls
+        return max(0, self.max_calls - used)
+
+    def reserve_for_later(self, role: Role) -> int:
+        # One writer + one verifier are mandatory. Rewriting is optional.
+        if role == "planner":
+            return min(4, self.max_calls - 1)
+        if role == "researcher":
+            return min(3, self.max_calls - 2)
+        if role == "critic":
+            return 2
+        if role in ("writer", "agent"):
+            return 1
+        return 0
 
     def data(
         self,
@@ -149,7 +174,7 @@ class ChatClient:
                 },
                 {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
             ],
-            "max_tokens": {"writer": 3600, "verify": 2400}.get(role, 1600),
+            "max_tokens": {"writer": 3600, "agent": 3600, "verify": 2400}.get(role, 1600),
             "temperature": 0,
             **({"thinking": {"type": "disabled"}} if self.deepseek else {}),
         }
@@ -204,9 +229,7 @@ class ChatClient:
         remaining = self.deadline - monotonic()
         if remaining <= 0:
             return ModelError("time_budget")
-        reserve = 1 if role in ("writer", "agent") else min(4, self.max_calls - 2)
-        if role in ("verify", "grader"):
-            reserve = 0
+        reserve = self.reserve_for_later(role)
         with self.lock:
             if self.store:
                 held_for_report = min(12_000, self.max_estimated_tokens // 4) if reserve else 0
@@ -227,7 +250,9 @@ class ChatClient:
         usage = None
         unknown = False
         try:
-            completion = request_completion(self.client, self.url, self.key, data, self.deadline)
+            completion = request_completion(
+                self.client, self.url, self.key, data, self.deadline, read_timeout=self.read_timeout
+            )
             usage = completion.usage
             if not completion.choices or completion.choices[0].finish_reason not in (
                 "stop",
@@ -304,10 +329,23 @@ class ChatClient:
         data = self.data(role, guidance, context)
         data["response_format"] = {"type": "json_object"}
         for attempt in range(2 if repair else 1):
+            message = self._post(role, data, task_id)
+            raw = (message.content or "").strip()
             try:
-                message = self._post(role, data, task_id)
-                return schema.model_validate_json(message.content or "")
+                return schema.model_validate_json(raw)
             except ValidationError:
+                # Accept a single surplus closing brace on a complete, schema-valid
+                # review. Never accept trailing prose, multiple objects or missing fields.
+                if role == "critic" and raw.endswith("}"):
+                    try:
+                        parsed = schema.model_validate_json(raw[:-1])
+                    except ValidationError:
+                        pass
+                    else:
+                        self.trace.emit(
+                            role, "model_output_normalized", "移除多余右括号后审查结果通过校验"
+                        )
+                        return parsed
                 if not repair or attempt:
                     raise ModelError("invalid_output") from None
                 self.trace.emit(role, "model_output_rejected", "输出不符合结构，尝试修复一次")
@@ -334,7 +372,7 @@ class ChatClient:
                 task_id=task_id,
             )
         instruction = (
-            "针对当前任务选择一次冻结语料检索，沿用任务的词和方法标签。"
+            "从本篇论文中检索段落。只提交一个简短英文查询，使用原文可能出现的关键词。"
             if "retrieval" in context
             else "针对单个研究任务选择一次论文检索。优先使用准确的英文关键词。"
         )

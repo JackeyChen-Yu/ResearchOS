@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { BookOpen, FileDown, FileText, Library, NotebookText, Plus, Upload } from 'lucide-vue-next'
+import { BookOpen, CheckCircle2, Circle, FileDown, FileSearch, FileText, Library, NotebookText, Plus, Upload } from 'lucide-vue-next'
 import { api, post, uploadPdf, type LibraryPaper } from '../api'
 import PaperWorkspace from './PaperWorkspace.vue'
+import FullTextResearch from './FullTextResearch.vue'
 
-const props = defineProps<{ initialId: string }>()
+const props = defineProps<{ initialId: string; modelReady: boolean }>()
+const emit = defineEmits<{ settings: []; started: [id: string] }>()
+const researching = ref(false)
+const starting = ref(false)
+const selected = ref<string[]>([])
+const selectedPapers = computed(() => papers.value.filter(item => selected.value.includes(item.id)))
 const statuses = { unread: '未读', reading: '在读', read: '已读' }
 const papers = ref<LibraryPaper[]>([])
 const current = ref('')
@@ -52,13 +58,24 @@ async function load() {
 onMounted(load)
 
 async function savePending() {
-  if (adding.value) return false
+  if (adding.value || starting.value) return false
   return workspace.value ? workspace.value.savePending() : true
 }
 defineExpose({ savePending })
 
 async function choose(id: string) {
+  if (researching.value) {
+    if (selected.value.includes(id)) selected.value = selected.value.filter(key => key !== id)
+    else if (selected.value.length < 3) selected.value.push(id)
+    return
+  }
   if (id !== current.value && await savePending()) current.value = id
+}
+async function toggleResearch() {
+  if (!await savePending()) return
+  // Never silently include another PDF when a metadata-only record is open.
+  selected.value = paper.value?.has_pdf ? [current.value] : []
+  researching.value = !researching.value
 }
 function replace(value: LibraryPaper) {
   const index = papers.value.findIndex(item => item.id === value.id)
@@ -115,7 +132,7 @@ function importFile() {
           <h2><Library :size="18" />全部论文</h2>
           <span class="muted">{{ matches.length }} / {{ papers.length }} 篇</span>
         </div>
-        <div class="pair">
+        <div v-if="!researching" class="pair">
           <button class="button compact primary" :disabled="loading || adding" @click="startAdding">
             <Plus :size="15" />添加论文
           </button>
@@ -124,6 +141,11 @@ function importFile() {
           </button>
           <input ref="picker" type="file" accept="application/pdf,.pdf" aria-label="导入 PDF" hidden @change="importFile">
         </div>
+        <button v-if="papers.length" class="button compact secondary" :disabled="loading || adding || starting"
+          :aria-pressed="researching" @click="toggleResearch">
+          <FileSearch :size="15" />{{ researching ? '返回论文详情' : '全文研究' }}
+        </button>
+        <p v-if="researching" class="muted">选择 1–3 篇带 PDF 的论文 · 已选 {{ selected.length }} 篇</p>
         <input v-model="query" type="search" aria-label="搜索论文" placeholder="标题、作者、标识、标签或笔记">
         <div class="pair">
           <select v-model="status" aria-label="按阅读状态筛选">
@@ -141,12 +163,18 @@ function importFile() {
         <p v-if="loading || adding" class="muted" role="status">{{ loading ? '正在读取论文库…' : '正在保存论文…' }}</p>
       </div>
       <div v-if="matches.length" class="results">
-        <button v-for="item in matches" :key="item.id" class="result" :aria-pressed="current === item.id"
-          :aria-label="item.title" :disabled="adding" @click="choose(item.id)">
-          <strong>{{ item.title }}</strong>
+        <button v-for="item in matches" :key="item.id" class="result"
+          :aria-pressed="researching ? selected.includes(item.id) : current === item.id" :aria-label="item.title"
+          :disabled="adding || starting || (researching && (!item.has_pdf || (selected.length === 3 && !selected.includes(item.id))))"
+          @click="choose(item.id)">
+          <strong>
+            <component :is="selected.includes(item.id) ? CheckCircle2 : Circle" v-if="researching" :size="16" />
+            {{ item.title }}
+          </strong>
           <span class="tag-row">
             <span class="muted">{{ statuses[item.status] }}</span>
             <span v-if="item.has_pdf" class="pdf"><FileText :size="12" />PDF</span>
+            <span v-else-if="researching" class="muted">未添加 PDF</span>
             <span v-for="label in item.tags.slice(0, 2)" :key="label" class="tag">{{ label }}</span>
           </span>
         </button>
@@ -163,7 +191,9 @@ function importFile() {
         <p v-if="workspace?.editing" class="muted">请在修改保存后导出。</p>
       </div>
     </aside>
-    <PaperWorkspace v-if="paper" :key="paper.id" ref="workspace" v-model:reading="reading" :inert="adding"
+    <FullTextResearch v-if="researching" v-model:starting="starting" :papers="selectedPapers" :model-ready="modelReady"
+      @remove="choose" @settings="emit('settings')" @started="emit('started', $event)" />
+    <PaperWorkspace v-else-if="paper" :key="paper.id" ref="workspace" v-model:reading="reading" :inert="adding"
       :paper="paper" :statuses="statuses" @update="replace" @removed="remove" />
     <div v-else-if="!loading && !papers.length && !error" class="card empty-card">
       <BookOpen :size="30" />
@@ -207,6 +237,7 @@ input:not([type=file]), select { width: 100%; min-width: 0; min-height: 36px; pa
 .results { max-height: max(280px, calc(100dvh - 365px)); overflow-y: auto; border-top: 1px solid var(--line); }
 .result { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 7px; text-align: left; padding: 14px 16px; background: transparent; border: 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .result strong { line-height: 1.55; font-weight: 600; overflow-wrap: anywhere; }
+.result strong svg { vertical-align: -3px; margin-right: 4px; }
 .result .tag { overflow: hidden; }
 .result:hover { background: var(--field); }
 .result[aria-pressed=true] { background: var(--tint); color: var(--accent); box-shadow: inset 3px 0 var(--accent); }

@@ -15,7 +15,7 @@ from researchos.storage import write_json
 
 pytestmark = pytest.mark.allow_hosts(["127.0.0.1"], allow_unix_socket=True)
 KEY = "private-test-credential"
-BASELINE = Path(__file__).resolve().parents[1] / "examples/phase1/baseline/report.json"
+BASELINE = Path(__file__).parent / "fixtures/conversation_report.json"
 
 
 def run(tmp_path, mode="offline"):

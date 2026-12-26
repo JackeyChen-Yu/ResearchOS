@@ -45,6 +45,7 @@ def checkpointer(path: Path) -> Iterator[SqliteSaver]:
             ("researchos.providers.papers", "SemanticReview"),
             ("researchos.providers.papers", "Verdict"),
             ("researchos.tools.local", "Fixture"),
+            ("researchos.tools.local", "PDFPage"),
             ("researchos.tools.local", "Hit"),
             ("researchos.tools.papers", "PaperResult"),
         ]

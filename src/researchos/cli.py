@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
             option.add_argument("--decision", choices=("approve", "deny"))
     from researchos.evaluation.cli import arguments as evaluation_arguments
 
-    evaluation_arguments(commands.add_parser("eval", help="运行机制验收或冻结语料对照评测"))
+    evaluation_arguments(commands.add_parser("eval", help="真实模型论文评测与论文接口连通性检查"))
     server = commands.add_parser("serve", help="启动本机单用户研究工作台")
     server.add_argument("--host", default="127.0.0.1")
     server.add_argument("--port", default=8000, type=int)

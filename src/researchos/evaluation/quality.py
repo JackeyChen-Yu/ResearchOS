@@ -1,3 +1,4 @@
+import json
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from contextlib import closing, nullcontext
@@ -14,7 +15,7 @@ from typing import Literal
 import httpx
 
 from researchos.config import Settings
-from researchos.contracts import Contract, Report, Request, Strategy
+from researchos.contracts import Contract, Event, Report, Request, Strategy
 from researchos.evaluation.artifacts import VERSION, Metric, fraction, write_metrics
 from researchos.evaluation.dataset import FrozenDataset, Label, PublicTask, read_rows
 from researchos.evaluation.judge import HumanReview, judge_packet, stratify
@@ -28,10 +29,10 @@ from researchos.evaluation.scoring import (
 )
 from researchos.evidence.ledger import digest
 from researchos.persistence.run import RunStore
-from researchos.service import Run, execute
+from researchos.service import execute, reserve_run_directory
 from researchos.storage import write_json, write_jsonl, write_text
 
-PRIMARY: tuple[Strategy, ...] = ("B0", "B1", "F", "A1", "A2")
+PRIMARY: tuple[Strategy, ...] = ("B0", "B1", "F", "A1")
 
 
 class Result(Contract):
@@ -42,6 +43,15 @@ class Result(Contract):
     label_status: str
     success: bool
     matched: tuple[str, ...] = ()
+    normalized_matched: tuple[str, ...] = ()
+    normalized_success: bool = False
+    retrieved: tuple[str, ...] = ()
+    initial_retrieved: tuple[str, ...] = ()
+    proposed: int = 0
+    executed: int = 0
+    added_evidence: int = 0
+    shared_from: str | None = None
+    stop_reason: str | None = None
     required: int
     citation_valid: int = 0
     citation_total: int = 0
@@ -55,7 +65,7 @@ class Result(Contract):
     facts: int = 0
     abstention_expected: bool
     abstained: bool = False
-    recovery_triggered: bool = False
+    recovery_triggered: bool = False  # Older live reports included this column.
     elapsed_seconds: float
     timeout: bool = False
     usage: dict[str, object]
@@ -75,9 +85,9 @@ class Attempt:
     error: str | None
 
 
-def public_request(
-    task: PublicTask, strategy: Strategy, mode: Literal["offline", "live"]
-) -> Request:
+def public_request(task: PublicTask, strategy: Strategy, mode: Literal["live"]) -> Request:
+    if mode != "live":
+        raise ValueError("论文质量评测仅允许真实模型模式")
     return Request(
         question=task.question,
         mode=mode,
@@ -91,6 +101,32 @@ def public_request(
     )
 
 
+def share_first_round(source: Path, target: Path) -> float:
+    """Fork the recorded F prefix before any supplemental retrieval or report generation."""
+    with closing(RunStore(source / "run.sqlite3")) as original:
+        raw = original.get("first_round")
+    if not raw:
+        raise ValueError("缺少有效的首次审查，无法进行配对")
+    prefix = json.loads(raw)
+    usage = prefix.pop("usage")
+    elapsed = float(prefix.pop("active_seconds"))
+    if usage["external_tool_calls"] or prefix["run_id"] != source.name:
+        raise ValueError("首轮来源不匹配")
+    with closing(RunStore(target / "run.sqlite3")) as branch:
+        branch.put(
+            "shared_counts",
+            {
+                "model": usage["model_calls"],
+                "local": usage["local_tool_calls"],
+                "tokens": usage["token_budget_accounted"],
+            },
+        )
+        branch.put("active_seconds", elapsed)
+        branch.put("ledger", prefix.pop("ledger"))
+        branch.put("shared_round", prefix)
+    return elapsed
+
+
 def execute_public(
     output: Path,
     dataset: FrozenDataset,
@@ -98,44 +134,49 @@ def execute_public(
     strategies: Sequence[Strategy],
     *,
     repeats: int,
-    mode: Literal["offline", "live"],
-    settings: Settings | None = None,
-    client: httpx.Client | None = None,
+    mode: Literal["live"],
+    settings: Settings,
+    client: httpx.Client,
 ) -> list[Attempt]:
+    if mode != "live":
+        raise ValueError("论文质量评测仅允许真实模型模式")
+    settings.check_mode("live")
     attempts = []
+    order = sorted(strategies, key=lambda s: s != "F")
     for task in tasks:
-        for strategy in strategies:
-            for index in range(1, repeats + 1):
+        for index in range(1, repeats + 1):
+            full: Path | None = None
+            for strategy in order:
                 started = monotonic()
                 parent = output / "tasks" / task.id / strategy / str(index)
-                run: Run | None = None
+                directory = reserve_run_directory(parent)
                 error = None
+                shared_time = 0.0
+                if strategy == "F":
+                    full = directory
                 try:
+                    if strategy == "A1" and full is not None:
+                        shared_time = share_first_round(full, directory)
                     run = execute(
                         public_request(task, strategy, mode),
                         parent,
                         corpus=dataset.corpus_for(task),
                         settings=settings,
                         client=client,
+                        reserved_directory=directory,
                     )
                     if run.report is None:
                         error = "意外暂停"
                 except Exception as exc:
                     error = type(exc).__name__
-                folder = (
-                    run.directory
-                    if run
-                    else next(iter(parent.iterdir()), None)
-                    if parent.is_dir()
-                    else None
-                )
+                    write_json(directory / "error.json", {"type": error})
                 attempts.append(
                     Attempt(
                         task,
                         strategy,
                         index,
-                        folder,
-                        round(monotonic() - started, 6),
+                        directory,
+                        round(monotonic() - started + shared_time, 6),
                         error,
                     )
                 )
@@ -170,6 +211,8 @@ def score(
     result = Judgment(required=len(label.aspects), failures=("状态错误",))
     report_path = attempt.directory / "report.json" if attempt.directory else None
     event_path = attempt.directory / "events.jsonl" if attempt.directory else None
+    proposed = executed = added = 0
+    shared_from = None
     usage_path = attempt.directory / "usage.json" if attempt.directory else None
     usage = recover_usage(attempt.directory, usage_path)
     blinded = None
@@ -181,6 +224,31 @@ def score(
             report = Report.model_validate_json(report_path.read_bytes())
             audit = CitationAudit.load(attempt.directory, dataset.corpora[task.corpus_id].documents)
             result = grade(task, label, report, audit, usage)
+            if event_path is not None:
+                events = read_rows(event_path, Event)
+                extra: set[str] = set()
+                for event in events:
+                    if event.event_type == "shared_first_round":
+                        shared_from = str(event.details["source_run"])
+                    if event.event_type == "plan_created" and event.details.get("gap_id"):
+                        proposed += 1
+                    if event.event_type == "supplement_result":
+                        ids = event.details.get("new_evidence_ids")
+                        if isinstance(ids, list):
+                            extra.update(str(key) for key in ids)
+                        if event.details.get("attempts"):
+                            executed += 1
+                added = len(extra)
+                initial = {
+                    doc
+                    for key in audit.ledger.evidence
+                    if key not in extra and (doc := audit.origin(key))
+                }
+                result.initial_retrieved = tuple(
+                    a.id
+                    for a in label.aspects
+                    if all(initial.intersection(g) for g in a.source_groups)
+                )
         except (ValueError, OSError):
             result = Judgment(required=len(label.aspects), failures=("状态错误",))
         else:
@@ -209,6 +277,15 @@ def score(
         label_status=label.status,
         success=result.success,
         matched=result.matched,
+        normalized_matched=result.normalized_matched,
+        normalized_success=result.normalized_success,
+        retrieved=result.retrieved,
+        initial_retrieved=result.initial_retrieved,
+        proposed=proposed,
+        executed=executed,
+        added_evidence=added,
+        shared_from=shared_from,
+        stop_reason=report.stop_reason if report else None,
         required=result.required,
         citation_valid=result.citation_valid,
         citation_total=result.citation_total,
@@ -263,6 +340,30 @@ def aggregate(strategy: Strategy, entries: Sequence[Result]) -> list[Metric]:
     for name, numerator, denominator, layer in (
         ("Task Success Rate", sum(row.success for row in entries), count, "rule"),
         (
+            "Normalized Success Rate",
+            sum(row.normalized_success for row in entries),
+            count,
+            "normalized",
+        ),
+        (
+            "All Required Evidence Retrieved",
+            sum(row.required > 0 and len(row.retrieved) == row.required for row in entries),
+            count,
+            "retrieval",
+        ),
+        (
+            "Supplement Execution",
+            field_sum(entries, "executed"),
+            field_sum(entries, "proposed"),
+            "retrieval",
+        ),
+        (
+            "Supplement Evidence Gain",
+            sum(len(row.retrieved) > len(row.initial_retrieved) for row in entries),
+            sum(bool(row.executed) for row in entries),
+            "retrieval",
+        ),
+        (
             "Citation Validity",
             field_sum(entries, "citation_valid"),
             field_sum(entries, "citation_total"),
@@ -297,12 +398,6 @@ def aggregate(strategy: Strategy, entries: Sequence[Result]) -> list[Metric]:
             field_sum(entries, "supported_facts"),
             field_sum(entries, "facts"),
             "rule",
-        ),
-        (
-            "Recovery Rate",
-            sum(row.success and row.recovery_triggered for row in entries),
-            sum(row.recovery_triggered for row in entries),
-            "mechanism",
         ),
         (
             "Abstention Accuracy",
@@ -342,12 +437,6 @@ def aggregate(strategy: Strategy, entries: Sequence[Result]) -> list[Metric]:
             ),
             Metric(
                 strategy,
-                "External Recovery Triggers",
-                sum(row.recovery_triggered for row in entries),
-                layer="operations",
-            ),
-            Metric(
-                strategy,
                 "Semantic Judge Calls",
                 field_sum(entries, "semantic_calls"),
                 layer="semantic",
@@ -358,6 +447,8 @@ def aggregate(strategy: Strategy, entries: Sequence[Result]) -> list[Metric]:
         ("Local Retrievals", "local_tool_calls"),
         ("External Attempts", "external_tool_calls"),
         ("Model Requests", "model_calls"),
+        ("Shared Model Requests", "shared_model_calls"),
+        ("Shared Retrievals", "shared_local_tool_calls"),
         ("Input Tokens", "input_tokens"),
         ("Output Tokens", "output_tokens"),
         ("Known Cost", "cost"),
@@ -437,7 +528,7 @@ def failure_reason(reason: str) -> str:
     return {
         "超预算或缺少用量": "检查调度前的预算预留和用量导出。",
         "引用无法定位": "复核快照哈希与引用字符区间。",
-        "冲突遗漏": "保留同条件的相异结果，并对双方分别引用。",
+        "模型写作失败": "检查报告生成时的模型响应、输出长度和剩余额度。",
         "检索缺失": "使用限定任务集、环境或预算的定向查询。",
         "综合不足": "将有充分证据的定量比较明确写入摘要。",
         "必答点缺失或引用不支撑": "核对所问条件，并将相应事实绑定到可定位的原文。",
@@ -457,6 +548,12 @@ def compare_human(
 
 
 def review_existing(previous: Path, human_file: Path) -> dict[str, object]:
+    manifest = json.loads((previous / "manifest.json").read_bytes())
+    if (
+        manifest.get("mode") != "live"
+        or manifest.get("dataset", {}).get("provenance") != "published_papers"
+    ):
+        raise ValueError("复核仅支持真实论文的模型评测归档")
     entries = read_rows(previous / "per_task.jsonl", Result)
     packets = read_rows(previous / "review_packets.jsonl", ReviewPacket)
     checked, disagreements = compare_human(entries, packets, read_rows(human_file, HumanReview))
@@ -501,25 +598,30 @@ def export_quality(
         "",
         f"模式 {mode} · 数据 {dataset.manifest.version} · {cases} 道题 · {len(entries)} 次尝试",
         "",
-        (
-            "语料为已发布论文的冻结段落。"
-            if dataset.manifest.provenance == "published_papers"
-            else "语料均为合成材料。"
-        )
-        + "结果为规则自动估计，标注审阅状态和语义复核覆盖分别记录。",
+        "使用真实模型和已发布论文的固定段落。严格通过与归一化匹配分别记录，均为规则自动估计。",
         f"人工复核 {checked}/{len(packets)} 份报告，与规则判断分歧 "
         f"{disagreements if checked else 'N/A'}。",
         "",
-        "| 方案 | 成功 / 尝试 | 必答点宏覆盖 | 引用有效性 |",
-        "| --- | --- | --- | --- |",
+        "配对时 A1 复用 F 的真实首轮计划、原文与审查。共享部分占用逻辑预算，仅首次计入用量。"
+        "耗时包含共享前缀。补检增益指至少新增一个所需证据组的任务数。",
+        "",
+        "| 方案 | 严格通过 | 归一化通过 | 找齐证据 | 必答点宏覆盖 | 引用可定位 | "
+        "补检执行/计划 | 补检增益 | 新增模型请求 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for strategy in strategies:
         by_name = {metric.name: metric for metric in metrics if metric.strategy == strategy}
         success = by_name["Task Success Rate"]
+        supplemental = by_name["Supplement Execution"]
         lines.append(
             f"| {strategy} | {success.numerator}/{success.denominator} | "
+            f"{by_name['Normalized Success Rate'].numerator}/{success.denominator} | "
+            f"{by_name['All Required Evidence Retrieved'].numerator}/{success.denominator} | "
             f"{display(by_name['Supported Aspect Coverage'].value, True)} | "
-            f"{display(by_name['Citation Validity'].value, True)} |"
+            f"{display(by_name['Citation Validity'].value, True)} | "
+            f"{supplemental.numerator}/{supplemental.denominator} | "
+            f"{by_name['Supplement Evidence Gain'].numerator} | "
+            f"{display(by_name['Model Requests'].value)} |"
         )
     lines.extend(
         ("", "## 分题型成功次数", "", "| 题型 | 方案 | 成功 / 尝试 |", "| --- | --- | --- |")
@@ -578,17 +680,16 @@ def export_quality(
             f"uv run researchos eval --suite {suite} --mode {mode} --case-id {row.task_id}"
             f" --strategy {row.strategy} --seed {seed}"
         )
-        if dataset.manifest.provenance == "published_papers":
-            command += f" --dataset {quote(str(dataset.root))}"
-        if mode == "live":
-            command += " --allow-paid"
+        if row.strategy == "A1" and "F" in strategies:
+            command += " --strategy F"
+        command += f" --dataset {quote(str(dataset.root))} --dry-run"
         failure_lines.extend(
             (
                 "",
                 f"## {row.task_id} · {row.strategy}",
                 "",
                 f"- 原因 {'、'.join(row.failures)}",
-                f"- 复现 {tick}{command}{tick}",
+                f"- 复现预算预览 {tick}{command}{tick}",
                 f"- 改进 {failure_reason(row.failures[0])}",
             )
         )
@@ -610,6 +711,14 @@ def export_quality(
             "retrieval": f"frozen_{dataset.manifest.provenance}",
             "tasks": cases,
             "attempts": len(entries),
+            "shared_prefixes": sum(row.shared_from is not None for row in entries),
+            "candidate_requests": (
+                sum(int(str(row.usage["model_calls"])) for row in entries)
+                if all(type(row.usage.get("model_calls")) is int for row in entries)
+                else None
+            ),
+            "judge_requests": sum(row.semantic_calls for row in entries),
+            "passage_limit": 5,
             "model": model,
             "task_budgets": task_budgets,
             "label_statuses": sorted({row.label_status for row in entries}),
@@ -632,17 +741,20 @@ def evaluate(
     strategies: Sequence[Strategy],
     *,
     suite: str,
-    mode: Literal["offline", "live"],
+    mode: Literal["live"],
     seed: int,
     repeats: int,
-    settings: Settings | None = None,
+    settings: Settings,
     judge: bool = False,
     human_file: Path | None = None,
     client: httpx.Client | None = None,
 ) -> tuple[int, int]:
+    if mode != "live":
+        raise ValueError("论文质量评测仅允许真实模型模式")
+    settings = settings.model_copy(update={"enable_long_term_memory": False})
     transport = (
         nullcontext(client)
-        if mode == "offline" or client is not None
+        if client is not None
         else httpx.Client(follow_redirects=False, trust_env=False)
     )
     human = read_rows(human_file, HumanReview) if human_file else ()
@@ -688,7 +800,7 @@ def evaluate(
         repeats=repeats,
         strategies=strategies,
         human=human,
-        model=settings.llm_model if settings else None,
+        model=settings.llm_model,
         task_budgets={
             task.id: task.model_dump(
                 include={"max_tools", "max_models", "max_tokens", "max_rounds", "max_seconds"}

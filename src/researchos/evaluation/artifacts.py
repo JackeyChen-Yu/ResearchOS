@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-VERSION = "phase4-v1"
+VERSION = "phase7-v1"
 
 
 @dataclass(frozen=True)

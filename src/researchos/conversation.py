@@ -225,7 +225,8 @@ def build_context(
     for ref in ranked[:12]:
         item = _Excerpt(
             number=ref.number,
-            title=_clip(ref.source.title, 160),
+            title=_clip(ref.source.title, 160)
+            + (f" · PDF 第 {ref.evidence.locator.page} 页" if ref.evidence.locator.page else ""),
             scope=ref.evidence.scope,
             excerpt=_excerpt(ref.evidence.exact_span, query or prior),
         )

@@ -28,7 +28,7 @@ from researchos.graph.researcher import Job, Outcome, PaperPolicy, Researcher
 from researchos.providers.chat import ModelError, operation_scope
 from researchos.providers.offline import ResearchAdapter
 from researchos.providers.papers import PAPER_TOOLS, LiveAdapter, SemanticReview
-from researchos.providers.strategies import fixed_query, offline_step
+from researchos.providers.strategies import fixed_query
 from researchos.storage import Trace
 from researchos.tools.local import LocalCorpus
 from researchos.tools.papers import PaperTools
@@ -48,6 +48,8 @@ class State(TypedDict, total=False):
     evidence_ids: tuple[str, ...]
     queries: tuple[SearchArgs, ...]
     reviews: tuple[Review, ...]
+    shared_review: Review
+    shared_review_error: StopReason | None
     jobs: tuple[Job, ...]
     outcomes: Annotated[dict[str, Outcome], merge_outcomes]
     local_calls: int
@@ -58,7 +60,9 @@ class State(TypedDict, total=False):
     stop_reason: StopReason
     draft: ReportDraft
     invalid: dict[str, str]
+    comparison_issue: str | None
     repairs: int
+    can_repair: bool
     report: Report
 
 
@@ -94,7 +98,26 @@ class Workflow:
         return len(state.get("queries", ()))
 
     def evidence(self, state: State) -> tuple[Evidence, ...]:
-        return self.ledger.independent(state.get("evidence_ids", ()))
+        entries = self.ledger.independent(state.get("evidence_ids", ()))
+        if not state["request"].library_ids:
+            return entries
+        # Keep the highest-ranked hits of each task, including the newest gap.
+        ids = {item.evidence_id: item for item in entries}
+        limit = 12 if len(state["request"].library_ids) == 3 else 8
+        queues = [
+            result.evidence_ids
+            for plan in reversed(state["plans"])
+            for task in plan.tasks
+            if (result := state["results"].get(task.id))
+        ]
+        chosen: dict[str, Evidence] = {}
+        for rank in range(max(map(len, queues), default=0)):
+            for queue in queues:
+                if rank < len(queue) and (item := ids.get(queue[rank])):
+                    chosen[item.evidence_id] = item
+                    if len(chosen) == limit:
+                        return tuple(chosen.values())
+        return tuple(chosen.values())
 
     def planner(self, state: State) -> State:
         plans = state.get("plans", ())
@@ -135,7 +158,7 @@ class Workflow:
                 objective=gap.description,
                 acceptance=gap.acceptance,
                 allowed_tools=(state["request"].paper_sources or PAPER_TOOLS)
-                if state["request"].mode != "offline"
+                if state["request"].mode != "offline" and not state["request"].library_ids
                 else ("search_local",),
                 query=gap.suggested_query,
             )
@@ -158,6 +181,30 @@ class Workflow:
         pending = {task.id: task for task in current if task.id not in results}
         jobs: list[Job] = []
         remaining = max(0, request.max_tools - self.tool_count(state))
+        model_slots = len(current)
+        if self.live_adapter and self.worker.policy:
+            chat = self.live_adapter.chat
+            model_slots = max(0, chat.remaining_calls() - chat.reserve_for_later("researcher"))
+            # Reserve one search + re-review for an actionable gap. Apply the
+            # same first-round policy in F and A1, even when A1 runs alone.
+            if (
+                len(state["plans"]) == 1
+                and request.max_rounds > 1
+                and request.max_model_calls >= 7
+                and request.max_tools > 1
+                # A planning retry may already have spent the extra capacity.
+                # Always allow the first search before protecting a second one.
+                and (model_slots >= 3 or queries)
+            ):
+                model_slots = max(0, model_slots - 2)
+                remaining = max(0, remaining - 1)
+        if (
+            request.library_ids
+            and len(state["plans"]) == 1
+            and request.max_rounds > 1
+            and request.max_tools > 1
+        ):
+            remaining = max(0, remaining - 1)
         concurrency = 1 if request.strategy in ("A2", "B1") else request.max_concurrency
         while pending and len(jobs) < concurrency and (not jobs or len(jobs) < remaining):
             ready = [task for task in pending.values() if set(task.depends_on) <= results.keys()]
@@ -172,6 +219,8 @@ class Workflow:
                 reason = "time_budget"
             elif remaining == 0:
                 reason = "tool_budget"
+            elif len(jobs) >= model_slots:
+                reason = "model_budget"
             elif any(results[key].status != "completed" for key in task.depends_on):
                 reason = "dependency_incomplete"
             elif task.query.signature in seen_queries:
@@ -219,7 +268,12 @@ class Workflow:
         local = state.get("local_calls", 0)
         external = state.get("external_calls", 0)
         for task_id, outcome in state["outcomes"].items():
-            ids = [self.ledger.register(task_id, hit.document) for hit in outcome.hits]
+            ids = [
+                self.ledger.register_pdf(task_id, hit)
+                if hit.document.pdf
+                else self.ledger.register(task_id, hit.document)
+                for hit in outcome.hits
+            ]
             for paper in outcome.papers:
                 if (key := self.ledger.register_paper(task_id, paper)) is not None:
                     ids.append(key)
@@ -250,6 +304,21 @@ class Workflow:
             )
         if self.trace.store:
             self.trace.store.put("ledger", self.ledger.snapshot())
+        if state["plans"][-1].gap_id:
+            fresh = evidence_ids.difference(state.get("evidence_ids", ()))
+            self.trace.emit(
+                "merge",
+                "supplement_result",
+                f"补检新增 {len(fresh)} 条证据",
+                details={
+                    "gap_id": state["plans"][-1].gap_id,
+                    "new_evidence_ids": sorted(fresh),
+                    "attempts": sum(
+                        o.local_calls + o.external_calls for o in state["outcomes"].values()
+                    ),
+                },
+                once=f"supplement-result:{len(state['plans'])}",
+            )
         return {
             "results": dict(sorted(results.items())),
             "evidence_ids": tuple(sorted(evidence_ids)),
@@ -262,8 +331,12 @@ class Workflow:
     def critic(self, state: State) -> State:
         evidence = self.evidence(state)
         request = state["request"]
+        review_error: StopReason | None = None
         try:
-            if request.strategy == "B0" and self.live_adapter is not None:
+            if "shared_review" in state:
+                review = state["shared_review"]
+                review_error = state.get("shared_review_error")
+            elif request.strategy == "B0" and self.live_adapter is not None:
                 review = Review(
                     task_id="fixed-search",
                     verdict="supported" if evidence else "insufficient",
@@ -275,6 +348,11 @@ class Workflow:
                 with operation_scope(f"critic:{len(state['plans'])}"):
                     review = self.adapter.review(request.question, evidence)
         except ModelError as exc:
+            review_error = (
+                cast(StopReason, exc.code)
+                if exc.code in ("model_budget", "token_budget", "cancelled", "time_budget")
+                else "review_failed"
+            )
             review = Review(
                 task_id="comparison",
                 verdict="insufficient",
@@ -284,8 +362,32 @@ class Workflow:
         self.trace.emit(
             "critic", "evidence_reviewed", review.summary, details=review.model_dump(mode="json")
         )
+        if (
+            self.live_adapter
+            and self.live_adapter.frozen
+            and request.strategy == "F"
+            and len(state["plans"]) == 1
+            and self.trace.store
+        ):
+            self.trace.store.put(
+                "first_round",
+                {
+                    "run_id": self.trace.run_id,
+                    "plan": state["plans"][0].model_dump(mode="json"),
+                    "results": {k: v.model_dump(mode="json") for k, v in state["results"].items()},
+                    "queries": [q.model_dump(mode="json") for q in state["queries"]],
+                    "evidence_ids": state.get("evidence_ids", ()),
+                    "review": review.model_dump(mode="json"),
+                    "review_error": review_error,
+                    "ledger": self.ledger.snapshot(),
+                    "usage": self.trace.store.usage(),
+                    "active_seconds": self.trace.store.active_seconds(),
+                },
+            )
         if self.cancelled():
             stop: StopReason | None = "cancelled"
+        elif review_error:
+            stop = review_error
         elif review.verdict == "supported":
             stop = "evidence_sufficient"
         elif not evidence and review.stop_recommendation:
@@ -305,6 +407,11 @@ class Workflow:
             stop = "no_new_strategy"
         elif len(state["plans"]) >= request.max_rounds:
             stop = "round_limit"
+        elif self.live_adapter and self.live_adapter.chat.remaining_calls() < (
+            3 if request.library_ids else 4
+        ):
+            # Never start a new plan without selection, review, writing and verification.
+            stop = "model_budget"
         else:
             stop = None
         update: State = {"reviews": (*state.get("reviews", ()), review)}
@@ -316,7 +423,11 @@ class Workflow:
         )
         if stop:
             update["stop_reason"] = (
-                stop if evidence or stop == "cancelled" else "insufficient_evidence"
+                stop
+                if evidence
+                or stop
+                in ("cancelled", "model_budget", "token_budget", "review_failed", "time_budget")
+                else "insufficient_evidence"
             )
         return update
 
@@ -351,6 +462,7 @@ class Workflow:
         return {"approved": True} if decision == "approve" else {"stop_reason": "approval_denied"}
 
     def agent(self, state: State) -> State:
+        assert self.live_adapter is not None
         request = state["request"]
         plans = state.get("plans", ())
         queries = state.get("queries", ())
@@ -361,20 +473,17 @@ class Workflow:
             not feedback
             and not self.cancelled()
             and self.time_left(state) > 0
+            and len(plans) < request.max_rounds
+            and self.live_adapter.chat.remaining_calls() >= 3
             and len(queries) < request.max_tools
             and self.tool_count(state) < request.max_tools
         )
         error = None
         sufficient = False
         try:
-            if self.live_adapter:
-                with operation_scope(f"agent:{len(plans)}:{repairs}"):
-                    decision = self.live_adapter.agent_step(
-                        request.question, evidence, queries, can_search, feedback
-                    )
-            else:
-                decision = offline_step(
-                    self.adapter, request.question, evidence, queries, can_search, feedback
+            with operation_scope(f"agent:{len(plans)}:{repairs}"):
+                decision = self.live_adapter.agent_step(
+                    request.question, evidence, queries, can_search, feedback
                 )
             query = decision.query
             if (
@@ -421,8 +530,16 @@ class Workflow:
             "writer_error": error,
             "repairs": repairs,
             "stop_reason": (
-                "evidence_sufficient"
+                cast(StopReason, error)
+                if error in ("token_budget", "model_budget", "time_budget", "cancelled")
+                else "writer_failed"
+                if error
+                else "evidence_sufficient"
                 if evidence and sufficient
+                else "round_limit"
+                if len(plans) >= request.max_rounds
+                else "tool_budget"
+                if self.tool_count(state) >= request.max_tools
                 else "no_new_strategy"
                 if evidence
                 else "insufficient_evidence"
@@ -433,6 +550,8 @@ class Workflow:
         feedback = tuple(
             f"{claim_id}: {error}" for claim_id, error in state.get("invalid", {}).items()
         )
+        if issue := state.get("comparison_issue"):
+            feedback += (issue,)
         writer_error = None
         try:
             with operation_scope(f"writer:{len(state['plans'])}:{state.get('repairs', 0)}"):
@@ -474,15 +593,50 @@ class Workflow:
         )
         return {"draft": draft, "repairs": repairs, "writer_error": writer_error}
 
+    def comparison_gap(self, draft: ReportDraft, invalid: dict[str, str]) -> str | None:
+        corpus = self.worker.corpus
+        if not corpus or not corpus.pdf_index or len(corpus.pdf_index.titles) < 2:
+            return None
+        covered: set[str] = set()
+        compared = False
+        for claim in claims(draft):
+            if claim.claim_id in invalid or claim.kind not in ("fact", "inference"):
+                continue
+            papers = {
+                paper_id
+                for key in claim.evidence_ids
+                if self.ledger.verifies(key)
+                and (
+                    paper_id := self.ledger.sources[self.ledger.evidence[key].source_id].library_id
+                )
+            }
+            covered.update(papers)
+            compared |= len(papers) >= 2
+        missing = [
+            f"《{title}》" for k, title in corpus.pdf_index.titles.items() if k not in covered
+        ]
+        if missing:
+            return "以下论文缺少通过核验的引用，对比尚不完整：" + "、".join(missing)
+        if not compared:
+            return "缺少同时引用不同论文的对比结论。现有证据只能支持分别陈述。"
+        return None
+
     def verify(self, state: State) -> State:
         draft = state["draft"]
         invalid = invalid_claims(draft, self.ledger)
         semantic = state.get("semantic_reviews", ())
+        budget_error = state.get("writer_error")
         if self.live_adapter is not None:
             for claim in claims(draft):
                 if not state.get("writer_error") and re.search(r"(?i)https?://|www\.", claim.text):
                     invalid[claim.claim_id] = "主张文本含外部 URL"
-            if state.get("writer_error") == "invalid_output" and not state["repairs"]:
+            truncated_agent = (
+                state.get("writer_error") == "incomplete_output"
+                and state["request"].strategy == "B1"
+            )
+            if (state.get("writer_error") == "invalid_output" or truncated_agent) and not state[
+                "repairs"
+            ]:
                 invalid["writer-output"] = "草稿未通过输出契约"
             result = SemanticReview(items=())
             if not state.get("writer_error"):
@@ -490,6 +644,7 @@ class Workflow:
                     with operation_scope(f"verify:{len(state['plans'])}:{state['repairs']}"):
                         result = self.live_adapter.verify(draft, self.evidence(state), set(invalid))
                 except ModelError as exc:
+                    budget_error = exc.code
                     self.trace.emit("verify", "semantic_review_unavailable", exc.code)
                 verdicts = {item.claim_id: item.verdict for item in result.items}
                 duplicated = len(verdicts) != len(result.items)
@@ -506,13 +661,30 @@ class Workflow:
                     f"复核 {len(result.items)} 条主张",
                     details=result.model_dump(mode="json"),
                 )
+        # A report-level requirement must never collide with a model-supplied claim ID.
+        gap = None if state.get("writer_error") else self.comparison_gap(draft, invalid)
         self.trace.emit(
             "verify",
             "citations_checked",
-            f"发现 {len(invalid)} 项引用或主张问题",
-            details={"invalid": invalid},
+            f"发现 {len(invalid) + int(bool(gap))} 项引用或主张问题",
+            details={"invalid": invalid, **({"comparison_issue": gap} if gap else {})},
         )
-        return {"invalid": invalid, "semantic_reviews": semantic}
+        can_repair = not self.live_adapter or self.live_adapter.chat.remaining_calls() >= 2
+        result_state: State = {
+            "invalid": invalid,
+            "comparison_issue": gap,
+            "semantic_reviews": semantic,
+            "can_repair": can_repair,
+        }
+        if budget_error in ("token_budget", "model_budget", "time_budget", "cancelled"):
+            result_state["stop_reason"] = cast(StopReason, budget_error)
+            result_state["can_repair"] = False
+        elif (invalid or gap) and not state["repairs"] and not can_repair:
+            self.trace.emit(
+                "verify", "repair_skipped", "剩余模型额度不足以重写并核验，保留已核验内容"
+            )
+            result_state["stop_reason"] = "model_budget"
+        return result_state
 
     def publish(self, state: State) -> State:
         draft = state["draft"]
@@ -521,6 +693,20 @@ class Workflow:
         if invalid:
             draft = discard_invalid(draft, invalid)
         stop = state["stop_reason"]
+        if state.get("writer_error") and stop == "evidence_sufficient":
+            stop = "writer_failed"
+        library = self.worker.corpus.pdf_index if self.worker.corpus else None
+        if not state.get("writer_error") and (gap := self.comparison_gap(draft, {})):
+            draft = draft.model_copy(
+                update={
+                    "limitations": (
+                        *draft.limitations,
+                        Claim(claim_id="pdf-comparison-gap", kind="limitation", text=gap),
+                    )
+                }
+            )
+            if stop == "evidence_sufficient":
+                stop = "incomplete_comparison"
         status: Literal["completed", "partial", "insufficient_evidence"] = "partial"
         if stop == "insufficient_evidence" or not self.evidence(state):
             status = "insufficient_evidence"
@@ -529,11 +715,15 @@ class Workflow:
                 item.kind in ("fact", "inference") for item in claims(draft)
             ):
                 status = "completed"
+        title = {"offline": "离线研究报告", "papers": "论文材料清单", "live": "研究报告"}[
+            state["request"].mode
+        ]
+        if library:
+            title = "跨论文对比报告" if len(library.titles) > 1 else "论文全文研究报告"
         report = Report(
             **draft.model_dump(),
-            title={"offline": "离线研究报告", "papers": "论文材料清单", "live": "研究报告"}[
-                state["request"].mode
-            ],
+            title=title,
+            library_titles=tuple(library.titles.values()) if library else (),
             question=state["request"].question,
             stop_reason=stop,
             status=status,
@@ -569,8 +759,14 @@ def compile_workflow(
     graph.add_node("publish", workflow.publish)
     graph.add_conditional_edges(
         START,
-        lambda state: "agent" if state["request"].strategy == "B1" else "planner",
-        ["agent", "planner"],
+        lambda state: (
+            "critic"
+            if "shared_review" in state
+            else "agent"
+            if state["request"].strategy == "B1"
+            else "planner"
+        ),
+        ["agent", "planner", "critic"],
     )
     graph.add_conditional_edges(
         "agent",
@@ -604,6 +800,10 @@ def dispatch(state: State) -> list[Send] | Literal["critic", "agent"]:
 
 
 def after_verify(state: State) -> Literal["writer", "agent", "publish"]:
-    if state["invalid"] and not state["repairs"]:
+    if (
+        (state["invalid"] or state.get("comparison_issue"))
+        and not state["repairs"]
+        and state.get("can_repair", True)
+    ):
         return "agent" if state["request"].strategy == "B1" else "writer"
     return "publish"

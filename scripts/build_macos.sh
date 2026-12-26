@@ -36,7 +36,6 @@ PYTHONPATH="$work/deps" "$python" -m PyInstaller --onedir --windowed --noconfirm
   --distpath "$work/engine-dist" --workpath "$work/engine" --specpath "$work" \
   --paths "$root/src" \
   --add-data "$root/fixtures/synthetic/corpus.json:researchos/data/synthetic" \
-  --add-data "$root/benchmarks/v1:researchos/data/benchmark-v1" \
   "$root/src/researchos/desktop.py"
 
 engine="$helpers/researchos-engine.app"

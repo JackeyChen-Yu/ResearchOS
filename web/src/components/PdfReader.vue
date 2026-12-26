@@ -7,7 +7,7 @@ import { api } from '../api'
 import { passage, plainPageText, searchKey } from '../pdfText'
 import PdfPage from './PdfPage.vue'
 
-const props = defineProps<{ paperId: string; initialPage: number }>()
+const props = defineProps<{ paperId: string; initialPage: number; expectedDigest?: string }>()
 const emit = defineEmits<{ page: [number]; note: [string] }>()
 const path = '/api/library/' + encodeURIComponent(props.paperId)
 const stage = ref<HTMLDivElement>()
@@ -97,12 +97,16 @@ async function openPdf() {
     if (closed) return
     engine.GlobalWorkerOptions.workerSrc = workerUrl
     loading = engine.getDocument({
-      url: path + '/pdf', withCredentials: true, enableXfa: false, disableWorkerRendering: true,
+      url: path + '/pdf' + (props.expectedDigest ? '?sha256=' + encodeURIComponent(props.expectedDigest) : ''),
+      withCredentials: true, enableXfa: false, disableWorkerRendering: true,
       cMapUrl: '/assets/pdfjs/cmaps/', cMapPacked: true, iccUrl: '/assets/pdfjs/iccs/',
       standardFontDataUrl: '/assets/pdfjs/standard_fonts/', wasmUrl: '/assets/pdfjs/wasm/',
       canvasMaxAreaInBytes: 64 * 1024 * 1024,
     })
     const document = await loading.promise
+    if (props.expectedDigest && (props.initialPage < 1 || props.initialPage > document.numPages)) {
+      throw new Error('Invalid PDF citation page')
+    }
     const first = await document.getPage(1)
     if (closed) return
     const dimensions = first.getViewport({ scale: 1 })
@@ -130,7 +134,8 @@ async function openPdf() {
     scrollToPage(Math.min(total.value, Math.max(1, props.initialPage || 1)))
   } catch (reason) {
     if (closed) return
-    error.value = reason instanceof Error && reason.name === 'PasswordException'
+    error.value = props.expectedDigest ? '原 PDF 已移除、更换或无法打开。仍可展开查看原文片段。'
+      : reason instanceof Error && reason.name === 'PasswordException'
       ? '文件已加密，请导入解密后的 PDF。' : '无法打开 PDF，请检查文件是否完整。'
     await loading?.destroy()
   }
@@ -391,7 +396,7 @@ onBeforeUnmount(() => {
         <span v-if="skipped"> · {{ skipped }} 页读取失败</span>
       </p>
     </form>
-    <div class="extract">
+    <div v-if="!expectedDigest" class="extract">
       <div class="tools">
         <button class="text-button" :disabled="!excerpt" @mousedown.prevent @click="note(excerpt, '原文摘录')"><NotebookPen />摘录{{ scope }}</button>
         <button class="text-button" :disabled="!excerpt || pending" @mousedown.prevent @click="showExplain"><BookOpen />解读{{ scope }}</button>
@@ -415,7 +420,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <dialog ref="dialog" class="explain" aria-labelledby="reader-explain-title" @close="request?.abort()">
+    <dialog v-if="!expectedDigest" ref="dialog" class="explain" aria-labelledby="reader-explain-title" @close="request?.abort()">
       <div class="controls-head">
         <h2 id="reader-explain-title">解读第 {{ fragmentPage }} 页</h2>
         <button class="icon-button" aria-label="关闭解读" @click="dialog?.close()"><X /></button>

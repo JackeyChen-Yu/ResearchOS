@@ -14,16 +14,18 @@ from langsmith import tracing_context
 from pydantic import TypeAdapter
 
 from researchos.config import Settings
-from researchos.contracts import PaperTool, Plan, Report, Request
+from researchos.contracts import PaperTool, Plan, Report, Request, Review, SearchArgs, TaskResult
 from researchos.evidence.ledger import Ledger, digest
 from researchos.evidence.report import markdown
 from researchos.graph.researcher import PaperPolicy
 from researchos.graph.workflow import State, Workflow, compile_workflow
 from researchos.persistence.checkpoint import checkpointer, heartbeat
+from researchos.persistence.library import Library, PaperMissing
 from researchos.persistence.memory import Memory, Scope, keywords
 from researchos.persistence.redact import Redactor
 from researchos.persistence.run import RunStore, exclusive_run
 from researchos.providers.chat import ChatClient, ModelError
+from researchos.providers.library import LibraryAdapter
 from researchos.providers.offline import ResearchAdapter, RuleAdapter
 from researchos.providers.papers import PAPER_TOOLS, PROMPT_VERSION, LiveAdapter, PapersAdapter
 from researchos.publication_dates import relative_publication_dates
@@ -99,6 +101,17 @@ def execute(
     reserved_directory: Path | None = None,
     initial_plan: Plan | None = None,
 ) -> Run:
+    if request.library_ids:
+        if (
+            corpus is None
+            or not corpus.pdf_index
+            or tuple(corpus.pdf_index.versions) != request.library_ids
+        ):
+            raise ValueError("全文研究必须使用本次所选 PDF 的完整索引")
+        if initial_plan:
+            raise ValueError("全文研究需要独立规划")
+    elif corpus and corpus.pdf_index:
+        raise ValueError("未明确选择论文，无法使用 PDF 索引")
     if initial_plan is not None and (
         corpus is None or initial_plan.version != 1 or initial_plan.gap_id is not None
     ):
@@ -117,7 +130,7 @@ def execute(
                 else request.paper_sort,
             }
         )
-    memory = memory_for(settings) if request.strategy != "A3" else None
+    memory = memory_for(settings) if request.strategy != "A3" and not request.library_ids else None
     if request.remember and memory is None:
         raise ValueError("保存经验需要启用 ENABLE_LONG_TERM_MEMORY")
     redactor = redactor_for(settings)
@@ -160,7 +173,10 @@ def execute(
             store.put("initial_plan", redactor.value(initial_plan.model_dump(mode="json")))
         if request.mode == "live" and settings:
             store.put("model_identity", model_identity(settings))
-        if corpus is not None:
+        if corpus and corpus.pdf_index:
+            store.put("pdf_versions", corpus.pdf_index.versions)
+            store.put("pdf_titles", corpus.pdf_index.titles)
+        elif corpus is not None:
             store.put("corpus", FIXTURES.dump_python(list(corpus.documents), mode="json"))
         write_json(directory / "request.json", request.model_dump(mode="json"))
         return drive(
@@ -223,6 +239,26 @@ def resume_run(
             raise ValueError("恢复需沿用原模型和服务地址")
         local = store.get("corpus")
         corpus = LocalCorpus(FIXTURES.validate_json(local)) if local else None
+        if request.library_ids:
+            versions = json.loads(store.get("pdf_versions") or "{}")
+            titles = json.loads(store.get("pdf_titles") or "{}")
+            try:
+                library = Library(settings.researchos_data_dir)
+                corpus = library.corpus(request.library_ids)
+            except PaperMissing:
+                raise ValueError("所选 PDF 已移除，无法继续研究") from None
+            if not corpus.pdf_index or corpus.pdf_index.versions != versions:
+                raise ValueError("所选 PDF 已更换，请使用当前文件新建研究")
+            redactor = redactor_for(settings)
+            corpus = LocalCorpus(
+                [
+                    doc.model_copy(
+                        update={"title": titles[doc.pdf.paper_id], "text": redactor.text(doc.text)}
+                    )
+                    for doc in corpus.documents
+                    if doc.pdf
+                ]
+            )
         preferred = cast(PaperTool, json.loads(store.get("preferred_source") or '"search_arxiv"'))
         context: AbstractContextManager[httpx.Client | None]
         if request.mode == "offline":
@@ -240,7 +276,7 @@ def resume_run(
                 settings=settings,
                 client=transport,
                 preferred=preferred,
-                memory=memory_for(settings),
+                memory=None if request.library_ids else memory_for(settings),
                 redactor=redactor_for(settings),
                 resuming=True,
                 decision=decision,
@@ -285,13 +321,14 @@ def drive(
         selected = adapter if adapter is not None else RuleAdapter()
     else:
         assert settings is not None and client is not None
-        tools = PaperTools(
-            client,
-            settings.openalex_api_key.get_secret_value().strip(),
-            trace=trace,
-            max_calls=request.max_tools,
-        )
-        tool_names = PAPER_TOOLS
+        if corpus is None:
+            tools = PaperTools(
+                client,
+                settings.openalex_api_key.get_secret_value().strip(),
+                trace=trace,
+                max_calls=request.max_tools,
+            )
+            tool_names = PAPER_TOOLS
         if request.mode == "live":
             chat = ChatClient(
                 client,
@@ -302,18 +339,22 @@ def drive(
                 trace,
                 trace.deadline,
                 request.max_estimated_tokens,
+                read_timeout=70 if request.library_ids else 25,
             )
-            selected = LiveAdapter(
-                chat,
-                ledger.sources,
-                tuple(json.loads(store.get("memory_hints") or "[]")),
-                frozen=corpus is not None,
-                frozen_papers=corpus is not None
-                and any(doc.source_type == "paper" for doc in corpus.documents),
-                request=request,
-            )
-            if corpus is None or request.strategy not in ("B0", "B1"):
-                policy = selected
+            if request.library_ids:
+                if not corpus or not corpus.pdf_index:
+                    raise ValueError("全文索引不可用，无法启动研究")
+                selected = LibraryAdapter(chat, ledger.sources, request, corpus.pdf_index.titles)
+            else:
+                selected = LiveAdapter(
+                    chat,
+                    ledger.sources,
+                    tuple(json.loads(store.get("memory_hints") or "[]")),
+                    frozen=corpus is not None,
+                    request=request,
+                )
+                if corpus is None or request.strategy not in ("B0", "B1"):
+                    policy = selected
         else:
             selected = policy = PapersAdapter(preferred)
 
@@ -327,7 +368,15 @@ def drive(
         "thread_id": thread,
         "mode": request.mode,
         "strategy": request.strategy,
-        "retrieval": "frozen_fixture" if corpus is not None else "online_papers",
+        "retrieval": (
+            "library_pdf"
+            if request.library_ids
+            else "frozen_published_papers"
+            if corpus and corpus.is_paper
+            else "frozen_fixture"
+            if corpus is not None
+            else "online_papers"
+        ),
     }
     with tracing_context(enabled=False), checkpointer(directory / "checkpoints.sqlite3") as saver:
         saved_plan = store.get("initial_plan")
@@ -361,6 +410,30 @@ def drive(
             raise ValueError("当前运行没有待处理审批")
         elif not previous or not previous.created_at:
             payload = {"request": request}
+            shared = store.get("shared_round")
+            if shared:
+                if request.strategy != "A1" or not corpus or not corpus.is_paper:
+                    raise ValueError("共享首轮仅适用于真实论文的 A1 对照")
+                prefix = json.loads(shared)
+                payload.update(
+                    {
+                        "plans": (Plan.model_validate(prefix["plan"]),),
+                        "queries": tuple(SearchArgs.model_validate(q) for q in prefix["queries"]),
+                        "results": {
+                            k: TaskResult.model_validate(v) for k, v in prefix["results"].items()
+                        },
+                        "evidence_ids": tuple(prefix["evidence_ids"]),
+                        "shared_review": Review.model_validate(prefix["review"]),
+                        "shared_review_error": prefix.get("review_error"),
+                    }
+                )
+                trace.emit(
+                    "input",
+                    "shared_first_round",
+                    "复用完整组的首轮计划、证据与审查",
+                    details={"source_run": prefix["run_id"], **store.shared_counts()},
+                    once="shared-prefix",
+                )
         if resuming:
             redone, unknown = store.recover_pending()
             trace.emit(
@@ -371,6 +444,23 @@ def drive(
             )
         else:
             trace.emit("input", "run_started", f"开始 {request.mode} 研究")
+            if corpus and corpus.pdf_index:
+                count = len(corpus.pdf_index.versions)
+                pages = len(corpus.documents)
+                total = sum(
+                    {d.pdf.paper_id: d.pdf.total for d in corpus.documents if d.pdf}.values()
+                )
+                trace.emit(
+                    "input",
+                    "pdf_index_ready",
+                    f"已载入 {count} 篇 PDF，{total} 页中有 {pages} 页可提取正文",
+                    details={
+                        "pages": pages,
+                        "total_pages": total,
+                        "papers": count,
+                        "passages": len(corpus.pdf_index.passages),
+                    },
+                )
         write_json(directory / "manifest.json", {**meta, "status": "running"})
         try:
             with heartbeat(store, trace.started):
@@ -457,6 +547,7 @@ def export(
     usage.update(
         {
             "rounds": len(state["plans"]),
+            "supplement_plans": sum(p.gap_id is not None for p in state["plans"]),
             "active_seconds": trace.store.active_seconds(),
             "approval_wait_seconds": approval["wait_seconds"] if approval else 0,
         }

@@ -10,7 +10,7 @@ from researchos.conversation import CONTEXT_BYTES, Turn, build_context, offline_
 
 @pytest.fixture
 def report() -> Report:
-    path = Path(__file__).resolve().parents[1] / "examples/phase1/baseline/report.json"
+    path = Path(__file__).parent / "fixtures/conversation_report.json"
     return Report.model_validate_json(path.read_bytes())
 
 

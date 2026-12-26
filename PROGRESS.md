@@ -1,5 +1,7 @@
 # 开发进度
 
+后续工作见[开发交接与 Phase 9–12 计划](HANDOFF.md)。下文 `runs/` 下的原始产物仅保存在开发机，仓库提供 [Phase 7 真实评测明细](examples/phase7/acceptance.csv)和 [Phase 8 引文核对记录](examples/phase8/citations.csv)。
+
 ## Phase 0 · 工程准备
 
 **离线通过。** 已完整阅读任务书。初始目录只有任务书，没有 Git 元数据或适用的 AGENTS.md。
@@ -29,7 +31,6 @@
 | `uv run ruff format --check .` | 退出 0 |
 | `uv run mypy src/researchos` | 退出 0，15 个源文件通过 |
 | `uv run pytest -q -m 'not live'` | 退出 0，25 通过、0 失败、0 跳过 |
-| `uv run python examples/phase1/reproduce.py --output examples/phase1` | 退出 0，保存三次运行的实际产物 |
 | `uv run researchos run --mode offline --question '甲和乙哪个更好？请检查实验条件是否一致。'` | 退出 0，运行 ID `5de178fb-324b-45d8-80cb-8fff7e91c23e` |
 | `uv run researchos inspect --run-id 5de178fb-324b-45d8-80cb-8fff7e91c23e` | 退出 0，读取真实的报告和轨迹位置 |
 | `uv build --wheel --out-dir dist` | 退出 0，检查 wheel 包含三份合成语料且未打包 `.env` 或 uv 缓存 |
@@ -37,25 +38,7 @@
 首轮全目录 Ruff 误扫工作区内的临时依赖缓存，首轮 mypy 报 12 项构造器类型问题。
 随后排除缓存、启用 Pydantic 的 mypy 插件、重新安装依赖并修复 URL 类型。上表是修复后结果。
 
-### 第 08 节验收
-
-三个变体首轮均检索到 D1、D2。Critic 识别环境、预算和任务集不一致，为第二轮追加
-`方法乙 环境X 预算4 任务集T 任务数20`。每次实际执行两轮和三次本地检索，模型及外部请求均为 0。
-
-| 语料 | 实际结果 | 产物 |
-| --- | --- | --- |
-| 原始 | 甲 14/20，乙 13/20，甲高 5 个百分点 | [报告](examples/phase1/baseline/report.md) · [轨迹](examples/phase1/baseline/events.jsonl) |
-| 删除 D3 | 补查为空，无法直接比较，停止于 `no_new_strategy` | [报告](examples/phase1/missing-d3/report.md) · [轨迹](examples/phase1/missing-d3/events.jsonl) |
-| 反转 D3 | 甲 14/20，乙 15/20，乙高 5 个百分点 | [报告](examples/phase1/reversed-d3/report.md) · [轨迹](examples/phase1/reversed-d3/events.jsonl) |
-
-逐条复核三套归档中的 3、2、3 条引用均可在快照中按字符区间定位。
-每个案例目录还含来源、计划版本、审查、任务结果、用量和 manifest。该数据集只用于机制验收。
-
-### 后续阶段
-
-Phase 1 结束时，Send 并行、论文接口、DeepSeek 和独立语义复核留给 Phase 2。
-恢复、正式 smoke 评测和前端按后续阶段实施。参见 [架构](docs/architecture.md)、[技术决策](docs/decisions.md) 与
-[面试复盘](docs/interview.md)。
+三个反事实变体的机制验证保留在 [工作流测试](tests/test_workflow.py) 中。
 
 ## Phase 2 · 多智能体与联网
 
@@ -77,8 +60,7 @@ Phase 1 结束时，Send 并行、论文接口、DeepSeek 和独立语义复核�
 | `uv run researchos run --mode live --question "比较 ReAct 和 Reflexion 如何使用反馈" --max-tools 6 --max-models 12 --max-rounds 2 --dry-run` | 退出 0。读取当前已配置的 Key，显示请求去向和上限，全程无外发 |
 | `uv run researchos run --mode papers --paper-source arxiv --question "Reflexion language agents" --dry-run` | 退出 0。只预览 arXiv 去向，模型请求上限为 0 |
 | `uv run researchos run --mode offline --question "甲和乙哪个更好？请检查实验条件是否一致。"` | 退出 0，运行 ID `e63a3d31-a4eb-4e0d-b550-aa4178ae8ab5` |
-| `uv run researchos inspect --run-id e63a3d31-a4eb-4e0d-b550-aa4178ae8ab5` | 退出 0，[实际事件](runs/e63a3d31-a4eb-4e0d-b550-aa4178ae8ab5/events.jsonl)显示先派发两项初始任务，再派发一项补检 |
-| `uv run python examples/phase1/reproduce.py --output runs/phase2-counterfactuals` | 退出 0，三种变体结论与 Phase 1 一致。每次都是两轮、三次本地检索、零外部请求和零模型请求 |
+| `uv run researchos inspect --run-id e63a3d31-a4eb-4e0d-b550-aa4178ae8ab5` | 退出 0，实际事件（`runs/e63a3d31-a4eb-4e0d-b550-aa4178ae8ab5/events.jsonl`）显示先派发两项初始任务，再派发一项补检 |
 
 ### S01–S05
 
@@ -92,7 +74,7 @@ Phase 1 结束时，Send 并行、论文接口、DeepSeek 和独立语义复核�
 
 模拟响应只用于测试接口、路由与结构校验。真实模型、OpenAlex 与 arXiv 的当日连通性、费用和报告质量没有实测结果。
 Phase 3 从 `uv run pytest -q -m 'not live'` 开始，继续 SQLite 检查点、持久化调用账本、限额重试、回退和进程恢复。
-参见 [Phase 2 架构](docs/architecture.md) 与 [面试复盘](docs/interview.md)。
+参见 [Phase 2 架构](docs/architecture.md)。
 
 ## Phase 3 · 可靠性
 
@@ -131,57 +113,23 @@ Phase 3 加入真实 SQLite Checkpointer、持久化操作账本、并发预算�
 | S12 | 拒绝审批并重放不追加事件、不重复审批或检索，保留首轮证据 |
 | 记忆专项 | 7 组两轮预算用例覆盖继承、明确覆盖、未启用、用户隔离、项目隔离、过期和删除；另外验证经验按相关度与时间选取并显式授权保存 |
 
-实际产物见 [审批报告](runs/phase3-approval/ab004512-a5ec-4a1f-bc2b-614ac398bc0f/report.md)、
-[审批轨迹](runs/phase3-approval/ab004512-a5ec-4a1f-bc2b-614ac398bc0f/events.jsonl)、
-[本地恢复轨迹](runs/phase3-recovery.LC1R9r/test_s09_sigkill_after_tool_co0/runs/8ad120bf-8cb8-4644-a997-6c61ed651d5b/events.jsonl)
-和 [未知外部操作用量](runs/phase3-recovery.LC1R9r/test_s09_uncertain_external_re0/runs/cb42fc74-a885-4305-872c-34c08836eaef/usage.json)。
+实际产物见 审批报告（`runs/phase3-approval/ab004512-a5ec-4a1f-bc2b-614ac398bc0f/report.md`）、
+审批轨迹（`runs/phase3-approval/ab004512-a5ec-4a1f-bc2b-614ac398bc0f/events.jsonl`）、
+本地恢复轨迹（`runs/phase3-recovery.LC1R9r/test_s09_sigkill_after_tool_co0/runs/8ad120bf-8cb8-4644-a997-6c61ed651d5b/events.jsonl`）
+和 未知外部操作用量（`runs/phase3-recovery.LC1R9r/test_s09_uncertain_external_re0/runs/cb42fc74-a885-4305-872c-34c08836eaef/usage.json`）。
 外部请求用 MockTransport 注入，未使用真实 API 进行连通性或计费验证。
-面试要点见 [Phase 3 复盘](docs/interview.md)。
 
 Phase 4 从 `uv run pytest -q -m 'not live'` 开始。正式评测入口、基线、消融和冻结数据集按计划在 Phase 4 实施。
 
 ## Phase 4 · 正式评测
 
-**离线验收通过。** 开工前 Phase 3 基线 60 项通过。本阶段已实现评测 CLI、B0/B1/F/A1/A2、
-记忆专项 A3、可复建的冻结语料、规则评分、盲审包、可选模型复核和单独的连通性探测。
-开发集 10 道，冻结候选集 40 道，四类各 10 道。语料为合成场景，人工标注状态均为 draft。
-
-### 实际执行
-
-| 命令 | 结果 |
-| --- | --- |
-| `uv lock --check`、`uv sync --frozen --all-groups` | 均退出 0 |
-| `uv run ruff check .`、`uv run ruff format --check .`、`uv run mypy src/researchos` | 均退出 0，36 个源文件通过类型检查 |
-| `uv run pytest -q -m 'not live'` | 退出 0，70 通过、0 失败、0 跳过 |
-| `uv run researchos eval --suite smoke --mode offline` | 退出 0，12/12 组机制通过，3/3 可恢复故障用例通过；[报告](runs/evaluations/smoke-20261218T191840Z-25afa543/summary.md) |
-| `uv run researchos eval --suite memory --mode offline` | 退出 0，7 组两轮任务，F/A3 合计 14/14 策略合规；[报告](runs/evaluations/memory-20261218T191843Z-9c8894c0/summary.md) |
-| `uv run researchos eval --suite dev --mode offline` | 退出 0，实际成功 46/50，0 个系统错误；[报告](runs/evaluations/dev-20261218T192156Z-aba45f5f/summary.md) |
-| `uv run researchos eval --suite frozen --mode offline` | 退出 0，实际成功 186/200，0 个系统错误；[报告](runs/evaluations/frozen-20261218T192158Z-494afa4b/summary.md) |
-| `uv run python benchmarks/build_v1.py --output <新目录>` 与 `diff -q -r benchmarks/v1 <新目录>` | 均退出 0，生成文件逐字节一致 |
-| `uv build --wheel --out-dir <临时目录>` | 退出 0，确认 wheel 包含 4 个冻结文件，未包含 .env 或运行产物 |
-| `uv run researchos eval --suite dev --mode live --case-id dev-01 --strategy B1 --judge --dry-run` | 退出 0，显示最多 18 次候选模型请求、3 次评审请求、0 次外部检索；未发送请求 |
-| `uv run researchos eval --suite connectivity --mode papers --dry-run` | 退出 0，显示向两个论文提供方各最多一次请求；未发送请求 |
-
-首次对照发现评分器把缺少同条件复测时的正确保守回答归为“综合不足”。
-已改为根据证据账本区分检索缺失和综合不足，并重跑开发集与冻结候选集。受影响的是失败分类，成功计数一致。
-
-### 实测结论
-
-冻结候选集 B0 36/40，B1 40/40，F 40/40，A1 30/40，A2 40/40。
-F 相对 A1 高 25 个百分点，局限于需要补检的比较题；F 和 B1 同分。
-逐题检查 F/A2 的所有 40 份计划完全一致。14 次失败均归因于检索缺失，
-失败报告记录三个不同的实际题目、对应日志和复现命令。
-冻结候选集抽取了四种题型中的 8 道，归档 40 份盲审包。
-
-人工复核与独立模型评审实际均为 0，真实模型和外部论文接口请求为 0。
-结果属于草案合成语料上的自动规则估计。线上端到端、人工审核及费用仍待授权或执行。
-详见 [评测方法](docs/evaluation.md) 与 [面试复盘](docs/interview.md)。
-Phase 5 从已通过的机制和评测入口接入 FastAPI/SSE 与工作台，本次未开发前端。
+建立评测 CLI、公开题目和评分标签分离、基线与消融、按题配对统计、用量和人工复核入口。
+现行评测仅使用真实模型和论文材料，参见 [Phase 7 评测方法](docs/evaluation.md)。
 
 ## Phase 5 · 产品展示
 
 **本机验收通过。真实 DeepSeek 鉴权和响应通过，联网研究端到端未通过。**
-工作台具备研究、报告、评测三个视图。FastAPI 与 CLI 共用研究服务，SSE 推送已落盘事件并支持 Last-Event-ID。
+工作台支持研究和报告浏览。FastAPI 与 CLI 共用研究服务，SSE 推送已落盘事件并支持 Last-Event-ID。
 报告可查看逐条证据、字符定位和核验状态，可下载 Markdown / JSON。审批、取消和恢复已接入。
 服务在回环地址运行，模型研究及论文检索从界面发起时需明确同意外发。
 关键文件为 `src/researchos/api/`、`web/src/`、`web/e2e/workbench.spec.ts`。
@@ -193,17 +141,15 @@ Phase 5 从已通过的机制和评测入口接入 FastAPI/SSE 与工作台，�
 | `uv sync --all-groups` 后 `uv lock --check` 和 `uv sync --frozen --all-groups` | 全部退出 0，安装并锁定 FastAPI、Uvicorn |
 | `uv run ruff check .`、`uv run ruff format --check .`、`uv run mypy src/researchos` | 全部退出 0，40 个源文件通过类型检查 |
 | `uv run pytest -q -m 'not live'` | 退出 0，76 通过、0 失败、0 跳过 |
-| `uv run researchos eval --suite smoke --mode offline` | 退出 0，12/12；[报告](runs/evaluations/smoke-20261219T064717Z-9d197c3d/summary.md) |
 | 校验 Node.js 22.22.0 官方 darwin-arm64 安装包，`npm --prefix web ci --offline` | 均退出 0。Node 安装在项目本地目录，npm 使用锁文件 |
 | `npm --prefix web run typecheck`、`npm --prefix web test`、`npm --prefix web run build` | 均退出 0，前端单元测试 4 通过 |
 | `npm --prefix web run test:e2e -- --output runs/phase5-browser-final` | 使用本机 Microsoft Edge，退出 0，3 通过。覆盖任务派发、引用、下载、审批拒绝、取消恢复和 390px 移动端布局 |
 | `researchos serve --host 127.0.0.1 --port 8000` | 已启动，回环 GET 实际读取到首页和 API 配置 |
 
-浏览器验收截图见 [桌面工作台](runs/phase5-browser-final/workbench-desktop-run-stre-2438b-tion-and-downloads-a-report/desktop-workbench.png)、
-[证据抽屉](runs/phase5-browser-final/workbench-desktop-run-stre-2438b-tion-and-downloads-a-report/desktop-evidence.png) 和
-[移动端评测](runs/phase5-browser-final/workbench-mobile-can-navig-ba443-without-horizontal-overflow/mobile-evaluation.png)。
+浏览器验收截图见 桌面工作台（`runs/phase5-browser-final/workbench-desktop-run-stre-2438b-tion-and-downloads-a-report/desktop-workbench.png`）、
+证据抽屉（`runs/phase5-browser-final/workbench-desktop-run-stre-2438b-tion-and-downloads-a-report/desktop-evidence.png`）。
 第一次普通沙箱 curl 无法访问回环地址，随后在本机回环权限下读取首页和配置成功。
-浏览器验收全程只访问本机离线运行与本地评测归档。
+浏览器验收全程只访问本机离线运行。
 
 ### 经授权的真实联网运行
 
@@ -218,12 +164,12 @@ Phase 5 从已通过的机制和评测入口接入 FastAPI/SSE 与工作台，�
 - 在同一模型回复含多条建议时，现实现会检查全部工具名均获许可，只选第一项执行参数校验。
   已通过 HTTP mock 回归验证。此次授权的模型额度已耗尽，因此未另发真实请求验证修复。
 - 实际累计 12 次 DeepSeek 请求，9,781 输入 Token、5,599 输出 Token，论文请求 0 次，费用未知。
-  [报告](runs/phase5-live/c71d04de-f8c9-4f5f-9aad-861b7da1ea4a/report.md) ·
-  [实际用量](runs/phase5-live/c71d04de-f8c9-4f5f-9aad-861b7da1ea4a/usage.json) ·
-  [事件](runs/phase5-live/c71d04de-f8c9-4f5f-9aad-861b7da1ea4a/events.jsonl)。
+  报告（`runs/phase5-live/c71d04de-f8c9-4f5f-9aad-861b7da1ea4a/report.md`） ·
+  实际用量（`runs/phase5-live/c71d04de-f8c9-4f5f-9aad-861b7da1ea4a/usage.json`） ·
+  事件（`runs/phase5-live/c71d04de-f8c9-4f5f-9aad-861b7da1ea4a/events.jsonl`）。
 
 Phase 6 进入交付复现、部署边界说明和验收清理。当前剩余线上项为论文接口连通性和修复后的真实端到端复验。
-参见 [架构](docs/architecture.md)、[三分钟演示](docs/demo.md) 与 [面试复盘](docs/interview.md)。
+参见 [架构](docs/architecture.md)、[三分钟演示](docs/demo.md)。
 
 ### 2026-12-19 真实联网复测
 
@@ -241,10 +187,10 @@ Writer 的上限改为 3,600 输出 Token，Verifier 为 2,400，预留使用各
 模型写作失败时，程序生成的原文摘录继续经过证据结构校验，原文中出现 URL 不再误删摘录。
 Ruff、格式检查、mypy 与全量 `pytest -q -m 'not live'` 均退出 0，78 项测试通过。
 
-[连通性结果](runs/online-verification/connectivity-20261219T065019Z-360c4d9b/summary.md) ·
-[原始截断报告](runs/online-verification/live/56432f0a-c8ce-4adf-8242-7660952b94c6/report.md) ·
-[复测报告](runs/online-verification/writer-recheck/56432f0a-c8ce-4adf-8242-7660952b94c6/report.md) ·
-[累计用量](runs/online-verification/writer-recheck/56432f0a-c8ce-4adf-8242-7660952b94c6/usage.json)。
+连通性结果（`runs/online-verification/connectivity-20261219T065019Z-360c4d9b/summary.md`） ·
+原始截断报告（`runs/online-verification/live/56432f0a-c8ce-4adf-8242-7660952b94c6/report.md`） ·
+复测报告（`runs/online-verification/writer-recheck/56432f0a-c8ce-4adf-8242-7660952b94c6/report.md`） ·
+累计用量（`runs/online-verification/writer-recheck/56432f0a-c8ce-4adf-8242-7660952b94c6/usage.json`）。
 本次是一次应用链路验收，Phase 4 系列的真实模型对照评测仍未执行。
 
 ## Phase 6 · 交付
@@ -253,35 +199,21 @@ Ruff、格式检查、mypy 与全量 `pytest -q -m 'not live'` 均退出 0，78 
 
 增加 [无密钥 CI](.github/workflows/ci.yml)、[源码归档脚本](scripts/package_release.py)、[交付手册](docs/delivery.md) 和
 [可携带验收产物](examples/phase6/README.md)。更新 README 常见问题、三分钟演示、评测和面试复盘。
-源码 ZIP 与 CLI wheel 交付在 `dist/phase6/`。ZIP 附带合成报告和引用卡，
-云端服务的用量记录只含统计。完整本机归档保存在 `runs/`。
+源码 ZIP 与 CLI wheel 交付在 `dist/phase6/`。云端服务的用量记录只含统计。完整本机归档保存在 `runs/`。
 
 | 实际命令 | 退出码与结果 |
 | --- | --- |
 | `uv sync --frozen --all-groups --python "$CONDA_PREFIX/bin/python"` | 首次从 base 启动退出 2，解释器为 3.14。激活 `research` 后从新解压目录退出 0，使用 Python 3.12.15 并新装 61 个包 |
 | `uv run researchos --help`，README 的 `run`、`inspect`、`resume --decision approve` | 均退出 0。默认研究完成，待审批的独立运行恢复并完成 |
 | `uv run ruff check .`、`uv run ruff format --check .`、`uv run mypy src/researchos`、`uv run pytest -q -m 'not live'` | 均退出 0。78 项通过，0 项失败 |
-| `uv run python examples/phase1/reproduce.py --output …` | 退出 0。默认语料得出甲高 5 个百分点，删除 D3 后保守收尾，反转 D3 后方向翻转 |
-| `uv run researchos eval --mode offline --suite <suite>` | smoke 12/12，已触发可恢复故障 3/3；dev 46/50，frozen 186/200；memory 14/14。四组均退出 0，质量对照的系统错误均为 0 |
 | `npm --prefix web ci --offline`、`run typecheck`、`test`、`run build`、`run test:e2e` | 均退出 0。4 项前端单测与 3 项 Edge 浏览器测试通过。锁定的 `lucide-vue-next` 有上游弃用提示 |
-| `uv build --wheel`、`uv export --frozen --no-dev --no-emit-project`、`uv pip sync`、`uv pip install --no-deps` | 均退出 0。独立安装的 wheel 从源码树外完成离线研究和 dev-01 单题评测，内含两套离线数据 |
-
-完整评测归档位于 `runs/phase6-validation/evaluations/` 的
-`smoke-20261219T070136Z-5ccd0dc5`、
-`dev-20261219T070139Z-3caef0a1`、
-`frozen-20261219T070140Z-13d11145` 和
-`memory-20261219T070146Z-1ac94e99`。
-命令日志和反事实报告位于 `runs/phase6-validation/`。
-
-待核验项是托管 Linux CI、人工标签审阅、受控真实模型对照及真实模型费用。
-工作区没有 Git 仓库。真实对照开始前，先运行
-`uv run researchos eval --mode live --suite frozen --dry-run` 核对请求上限，再取得本轮所需授权。
+| `uv build --wheel`、`uv export --frozen --no-dev --no-emit-project`、`uv pip sync`、`uv pip install --no-deps` | 均退出 0。独立安装的 wheel 从源码树外完成 CLI 研究 |
 
 ## 0.2.0 · macOS 桌面版
 
 - 使用 AppKit 和 WebKit 提供原生窗口、菜单及导出对话框。Vue 工作台改用 macOS 系统字体、可收起边栏、分段控制与明暗外观。参见 [AppKit 启动器](macos/ResearchOS.swift) 和 [桌面版说明](docs/macos.md)。
-- [桌面后端](src/researchos/desktop.py) 复用原有研究与证据图，使用动态回环端口和每次启动生成的会话凭证。应用使用独立的 Application Support 目录，退出时关闭启动管道。附带的评测来自 Phase 6 已执行的合成语料归档。
-- 本机 macOS 27.0.1 arm64 实测。Ruff、格式检查、mypy、79 项 Python 测试与离线 Smoke 12/12 均通过。Vue 类型检查、4 项前端单测、4 项 Edge 端到端测试及 Vite 构建均通过。
+- [桌面后端](src/researchos/desktop.py) 复用原有研究与证据图，使用动态回环端口和每次启动生成的会话凭证。应用使用独立的 Application Support 目录，退出时关闭启动管道。
+- 本机 macOS 27.0.1 arm64 实测。Ruff、格式检查、mypy、79 项 Python 测试 均通过。Vue 类型检查、4 项前端单测、4 项 Edge 端到端测试及 Vite 构建均通过。
 - 编译调试时修正了图标的位图参数。最终构建使用 `bash scripts/build_macos.sh dist/macos-release`，通过 app 签名结构和 DMG 校验。候选 DMG 挂载后复制到临时位置，包内服务实际完成研究、可定位引用与报告下载，AppKit 窗口实际显示工作台。原始日志在 `runs/macos-validation/`。
 - 最终 DMG 再次独立挂载，包内服务通过启动、访问控制、离线研究、引用核验、导出和退出验收。原生窗口提交的离线运行达到 `evidence_sufficient`，发布 3 条引用。
 - [GitHub v0.2.0](https://github.com/JackeyChen-Yu/ResearchOS/releases/tag/v0.2.0) 已公开，DMG 和校验文件的远端大小与 SHA-256 摘要均核对一致。[托管离线 CI](https://github.com/JackeyChen-Yu/ResearchOS/actions/runs/50463350690) 已通过。部署目标为 macOS 14、Apple Silicon。当前证书列表无 Developer ID，交付为临时签名的预览版，未执行 Apple 公证或真实 API 运行。
@@ -290,7 +222,7 @@ Ruff、格式检查、mypy 与全量 `pytest -q -m 'not live'` 均退出 0，78 
 
 - 按 [桌面版产品大纲](docs/product-outline.md) 重做主流程。客户端可保存及导入模型连接、测试服务并读取模型列表。密钥由 macOS 钥匙串保存。研究报告和论文检索均运行模型研究图，历史记录与报告归入各自任务。
 - 桌面默认 4 轮、12 次检索和 24 次模型请求。高级选项支持 1–6 轮。研究任务保存来源、时间范围及排序，OpenAlex 提供的引用次数与获取日期随证据保存。进度区可折叠长计划和证据缺口。
-- Ruff、格式检查、mypy、81 项 Python 测试和 12 项机制检查通过。Vue 类型检查、4 项单测与 4 项浏览器端到端测试通过。模拟接口测试覆盖论文检索触发模型规划、选源、审查、写作和引用复核。本阶段的模型请求验证使用模拟接口。
+- Ruff、格式检查、mypy、81 项 Python 测试通过。Vue 类型检查、4 项单测与 4 项浏览器端到端测试通过。模拟接口测试覆盖论文检索触发模型规划、选源、审查、写作和引用复核。本阶段的模型请求验证使用模拟接口。
 - 本地构建为 `dist/macos-030/ResearchOS-0.3.0-macOS-arm64.dmg`。挂载、SHA-256、应用签名校验、包内服务测试及独立模拟凭证的实际钥匙串读写均通过。日志位于 `runs/macos-030-validation/`。
 
 ## 0.3.1 · 研究历史和精确日期检索
@@ -303,14 +235,14 @@ Ruff、格式检查、mypy 与全量 `pytest -q -m 'not live'` 均退出 0，78 
 ## 0.3.2 · 设置页模型检测
 
 - 「读取模型」和「验证模型输出」分别处理配置校验、HTTP 错误、服务端响应体和模型输出。结构化验证沿用研究请求的响应结构，区分空白、截断、非 JSON 和内容校验失败。每次点击只发送一次验证请求。
-- 102 项 Python 测试、4 项前端单测、5 项浏览器端到端测试以及 12 项机制检查通过。模型验证回归使用模拟响应，不消耗用户的 DeepSeek 额度。
+- 102 项 Python 测试、4 项前端单测、5 项浏览器端到端测试通过。模型验证回归使用模拟响应，不消耗用户的 DeepSeek 额度。
 - 本地安装包位于 `dist/macos-032/ResearchOS-0.3.2-macOS-arm64.dmg`，打包与验证日志位于 `runs/macos-032-validation/`。
 
 ## 0.3.3 开发构建 · macOS 本地连接配置
 
 - 移除原生启动器和后端的钥匙串集成。客户端将连接设置写入应用数据目录的 `.connection.json`，通过权限为 `0600` 的临时文件原子替换。设置 API 仅返回密钥是否已配置，旧 `.env` 仍可在设置页导入。
-- Ruff、格式检查、mypy、104 项 Python 测试、4 项前端单测、5 项浏览器端到端测试以及 12 项离线机制检查通过。回归测试覆盖重新加载、切换服务商清除旧密钥、保存失败保留旧配置和拒绝符号链接。测试没有请求真实模型。
-- 本地安装包位于 `dist/macos-033/ResearchOS-0.3.3-macOS-arm64.dmg`。从 DMG 挂载复制后，应用签名、DMG 校验和、设置保存、文件权限、引用核验、导出和删除单条历史记录均通过验证。构建和评测记录位于 `runs/macos-033-validation/`。
+- Ruff、格式检查、mypy、104 项 Python 测试、4 项前端单测及 5 项浏览器端到端测试通过。回归测试覆盖重新加载、切换服务商清除旧密钥、保存失败保留旧配置和拒绝符号链接。测试没有请求真实模型。
+- 本地安装包位于 `dist/macos-033/ResearchOS-0.3.3-macOS-arm64.dmg`。从 DMG 挂载复制后，应用签名、DMG 校验和、设置保存、文件权限、引用核验、导出和删除单条历史记录均通过验证。构建验证记录位于 `runs/macos-033-validation/`。
 
 ## 0.3.2 发布构建 · macOS 本地连接配置
 
@@ -325,7 +257,7 @@ Ruff、格式检查、mypy 与全量 `pytest -q -m 'not live'` 均退出 0，78 
 ## 真实论文消融评测
 
 - 下载并核对 QASPER 官方测试集校验和，冻结 20 道英文论文问答，其中 12 道为单段取证、8 道为多段综合。真实论文段落、原始链接、独立评分标签及上游题目 ID 随题集归档。
-- 修复真实论文 URL 的 LangGraph 检查点序列化，新增引用回溯回归测试。158 项 Python 测试、Ruff 和 mypy 通过，合成集可按原散列重建。
+- 修复真实论文 URL 的 LangGraph 检查点序列化，新增引用回溯回归测试。158 项 Python 测试、Ruff 和 mypy 通过。
 - DeepSeek 正式重跑完成 60 份报告，系统错误为 0。F 和 A1 各通过 7/20，B1 通过 8/20，配对区间均包含零。正式运行使用 422 次模型请求，首轮异常使用 137 次，两轮合计 559 次。报告与题集位于 `runs/real-evaluation/`。
 - 补齐 B0、A2、A3 的真实论文对照。B0 为 3/20。A2 与同首轮计划的并行 F 均通过 5/20，并行组端到端 P50 为 7.11 秒，串行组为 8.13 秒。记忆专项第二轮 F 和 A3 均为 3/6，F 在 4 组读到了首轮提示，A3 为 0 组。
 - 78 次新增 DeepSeek 任务均生成报告，模型请求 437 次，其中暖身 43 次，低于新增授权上限 662 次。初始计划复用的回归测试通过，共 159 项 Python 测试。题集和对照报告保存在 `runs/real-evaluation/extensions-datasets.zip` 与 `runs/real-evaluation/extensions/report.md`。
@@ -345,4 +277,56 @@ Ruff、格式检查、mypy 与全量 `pytest -q -m 'not live'` 均退出 0，78 
 
 - PDF 改为上下连续阅读，按需渲染视口附近的页面。支持 macOS 触控板捏合、搜索定位、带页码摘录和滚动进度恢复。
 - 资料来源统一在设置中保存，旧配置默认继续启用 arXiv。解读、追问和恢复运行由操作按钮触发，移除重复的联网确认勾选与研究页提示。
-- 160 项 Python 测试、7 项前端单测、10 项浏览器端到端测试和 12 项机制检查通过。从最终 DMG 验证了签名、包内版本、设置和研究闭环。浏览器测试覆盖滚动、搜索定位、模拟捏合和原生事件桥接的网页接收端。
+- 160 项 Python 测试、7 项前端单测、10 项浏览器端到端测试通过。从最终 DMG 验证了签名、包内版本、设置和研究闭环。浏览器测试覆盖滚动、搜索定位、模拟捏合和原生事件桥接的网页接收端。
+
+## Phase 7 · 真实模型评测与补检修复
+
+- 删除合成评测题库、专用机制和记忆评测、评测归档页及 API、CI 评测步骤、打包资源和本机生成的 21 组旧评测。保留研究历史、真实实验记录、常规单元测试及进程恢复测试。`eval` 的问答对照只接受已发布论文题集和 `live` 模式。
+- [调度器](src/researchos/graph/workflow.py) 按剩余调用数分配首轮并发名额，预留审查、补检、写作和核验。补检计划、实际执行、新增证据和所需证据增益分开统计。B1 检查决策轮次，并与 F 共用段落检索分词、匹配和结果上限。
+- 同一题同一次重复的 F 与 A1 共用真实首轮快照，逻辑预算包含已共享的调用和时间，用量只累加实际新增请求。评分同时报告严格匹配和受引用约束的英文词形归一化。
+- 第一次真实验收（`runs/phase7-live/frozen-20261226T060928Z-8ab3ef40/summary.md`） 使用 QASPER 第 6、8 题，F、A1、B1 共 6 次尝试。第 6 题 F 在 9 次调用上限内实际补检一次，新增一段材料，仍缺所需证据。第 8 题初审返回多余右花括号，A1 无可复用快照，另有 B1 输出截断。保留首次异常记录。
+- 修复单个多余右花括号的严格校验、审查失败的快照复用和 B1 的输出上限。第 8 题复测（`runs/phase7-live/frozen-20261226T061408Z-d826913f/summary.md`） 的 3 次任务系统错误为 0。三组均找齐证据，严格规则仅 B1 通过，归一化规则三组通过。
+- 两批真实 DeepSeek 对话请求共 27 + 16 = 43 次，输入 111,031、输出 16,500 Token，未请求外部论文接口。费用以服务商账单为准。首次归档有一项无用量，已按逐任务记录与账本核对。未执行人工盲审或独立评审模型。仅用于问题复现和功能验收，未重跑完整题集。[复现命令与指标说明](docs/evaluation.md)
+- [第 6 题事件摘录](examples/phase7/supplement.csv) 保留首审、工具返回、补检新增、复审与报告状态的原事件编号。对首次运行的两条真实审查响应，原始 JSON 校验失败，仅移除末尾一个多余的 `}` 后均通过完整 `Review` 校验。此验证未重发模型请求。写作失败保留的原文摘录不参与答案命中。
+- 重新构建 QASPER 后，20 题的公开问题、论文段落及评分标签 SHA-256 与历史真实评测一致。两题三方案预算预览上限为 54 次。B0、A2、A3 的扩展脚本也已验证预算预览，未发起新批次。
+
+### 验证命令与结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `uv lock --check`、`ruff check .`、`ruff format --check .`、`mypy src/researchos` | 依赖锁和静态检查通过 |
+| `python -m pytest -q -m "not live"` | 171 项通过。覆盖低预算和重试、配对用量、轮次、异常响应、来源校验、停用旧评测入口和进程恢复 |
+| `npm --prefix web run typecheck`、`npm --prefix web test`、`npm --prefix web run build` | 类型检查通过，7 项单测通过，构建成功。PDF.js 延迟加载分块超过 500 kB，Vite 提示体积警告 |
+| `npm --prefix web run test:e2e` | 本机 Edge 10 项通过。覆盖设置、研究、引用、论文库、PDF 连续阅读、追问和历史管理 |
+| `uv build --wheel --out-dir runs/phase7-validation/wheel` | 构建成功，维持原版本号，未打包或发布新 DMG |
+| `python scripts/package_release.py --output runs/phase7-validation/researchos-phase7-source.zip` | 源码归档和 wheel 已检查，未发现已配置密钥、运行库、旧评测模块、题库或历史测试归档 |
+| 真实调用和清理复核 | 两批 8 份报告的请求次数与 SQLite、事件日志一致。80/80 对引用可定位。另 1 次尝试在复制首轮状态时失败，未生成报告。`runs/` 下的旧评测套件清单剩余 0 份 |
+
+当前限制是第 6 题未收齐证据，两道问题已用于调试。后续质量验证应另选未参与调试的论文，按题配对、预先锁定预算与评分方法，复核严格评分和归一化评分发生分歧的样本。
+
+## Phase 8 · 论文库全文研究与跨论文对比
+
+**已实现并完成验收。** 论文库 → 全文研究支持 1–3 篇带文字层的 PDF。关键词查找只用本机索引。开始研究后，真实模型参与规划、审查、写作和独立核验。模型接收研究问题、论文标题、命中的原文及其页码和研究过程中产生的结构化信息。范围内无命中时不会改查外部服务。[演示与面试要点](docs/demo.md#用两篇-pdf-演示证据核验)
+
+- [分页检索](src/researchos/tools/pdf_index.py) 保留物理页序，空白页不入索引。文件摘要与解析版本控制 SQLite 缓存。每个片段最多 900 个字符，页内分段，中文双字与英文词分别参与 BM25。每篇有命中的论文先取最佳片段，然后按分数填满候选。
+- [LangGraph 工作流](src/researchos/graph/workflow.py) 继续使用 StateGraph 与 Send。检索工具限定为 `search_local`，补检预留复审、写作和核验。客户端每次默认最多 3 轮、8 次本机检索、8 次模型请求，受服务配置约束。多篇研究需覆盖全部所选论文，且至少有一条通过核验的主张同时引用多篇。缺口可触发一次重写，仍不满足时标为部分完成或证据不足。
+- [证据账本](src/researchos/evidence/ledger.py) 将论文、页面快照和引文分别编号。页面快照记录原文与页码，定位使用页内字符区间和可选章节提示。同一 PDF 的多处摘录只算一个来源。前端研究提交、预览和恢复按文件 SHA-256 核对版本。历史快照可在原件删除后查阅，移除全文缓存不会删除研究历史。
+
+### 真实验收
+
+- 独立数据目录仅放入 [ReAct](https://arxiv.org/abs/2210.03629) 和 [Reflexion](https://arxiv.org/abs/2303.11366) 两篇公开论文，分别 33 和 19 页，52 页均成功提取文本。问题为「对比 ReAct 和 Reflexion 怎样使用环境反馈，以及反馈能否在不同尝试之间保留。请引用两篇论文的方法段落说明差异。」
+- 首次运行（`runs/phase8-validation/runs/f91f5284-dd88-49ef-9b16-7104f674fead/usage.json`） 3 次请求，审查与写作在约 25 秒时未收到可确认的结果，保留 `unknown_operation` 和原文摘录。请求已计数，两次缺失的 Token 和费用没有填零。
+- 为 PDF 研究将单次读取等待上限调到 70 秒，仍受运行总时限约束，缩减重复上下文。预留剩余 5 次请求后，第二次运行（`runs/phase8-validation/rerun/ac333c4b-52e2-4017-85be-6e8e23c6dbe3/report.md`） 实际使用 4 次，模型 `deepseek-flash` 返回 9,304 输入和 1,897 输出 Token，4 次本地检索，1 轮完成，用时约 126 秒。两次合计发起 7 次模型请求，研究流程未调用外部论文接口。费用以服务商账单为准。[逐请求数据](examples/phase8/requests.csv)
+- 第二次运行的 [7 条独立引文](examples/phase8/citations.csv) 全部通过账本校验，在 Edge 中逐一从报告跳至对应 PDF 页。另核对了 ReAct 第 3、33 页和 Reflexion 第 4 页的原页渲染。一次正文提取将商品重量 `0.42 Ounce` 误判为标题，已缩紧编号规则并添加测试。后续改动未重写历史报告，页码以 PDF 物理页为准。
+- 此验收只验证单题研究流程、文件版本和引用定位。模型对主张的语义核验不等同于人工准确率。扫描件需要先做 OCR，双栏、图表和公式仍可能出现提取顺序错误。
+
+### 工程验证
+
+| 检查 | 结果 |
+| --- | --- |
+| `uv lock --check`、`ruff check .`、`ruff format --check .`、`mypy src/researchos` | 依赖锁与静态检查通过 |
+| `python -m pytest -q -m "not live"` | 189 项通过，新增 18 项测试，覆盖版本阻断、缓存清理、错误文件、原文篡改、私有数据范围、跨论文缺口及审批恢复 |
+| `npm --prefix web run typecheck`、`npm --prefix web test`、`npm --prefix web run build` | 类型检查与构建通过，8 项单测通过。PDF.js 按需加载，Vite 提示该分块超过 500 kB |
+| `npm --prefix web run test:e2e` | Edge 11 项通过。增加 PDF 替换后快照查看用例，发现只读预览仍挂载隐藏解读框，修复后整套复测通过 |
+| 独立核对原件 | 重新从原 PDF 提取文本并按页码与字符区间截取，7/7 与已保存原文完全一致。修正分段后 52 页生成 254 个候选片段。修正后仅重新运行本地检索、自动化回归和已存报告的原页跳转 |
+| `uv build --wheel` 与干净环境安装 | 本机缓存不足以进行无锁解析，改用 `uv sync --frozen --no-dev --no-install-project` 安装锁定依赖后安装 wheel。`uv pip check` 通过，已安装的包成功解析并检索两份原件。此次未更改发行版本或发布 DMG |

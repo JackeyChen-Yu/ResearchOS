@@ -1,41 +1,22 @@
-# ResearchOS 0.1.0 交付与验收
+# ResearchOS 交付与验收
 
-| 入口 | 内容 |
-| --- | --- |
-| [README](../README.md) | 从源码锁定安装，运行命令行、评测与工作台 |
-| [架构](architecture.md) | 主图、Researcher 子图、权限、预算与实际执行轨迹 |
-| [三分钟演示](demo.md) | 审批补检、来源定位、故障恢复和对照结果 |
-| [评测](evaluation.md) | 合成草案题集、自动评分、失败案例与真实链路诊断 |
-| [面试复盘](interview.md) | 编排、证据、恢复和对照实验的设计取舍 |
-| [验收产物](../examples/phase6/README.md) | 离线评测原始指标、选取的失败轨迹和联网调用计数 |
-| [开发进度](../PROGRESS.md) | 各阶段命令、结果和本机归档路径 |
+[源码运行与日常检查](../README.md) · [架构](architecture.md) · [三分钟演示](demo.md) · [macOS 构建](macos.md) · [真实模型评测](evaluation.md) · [开发进度](../PROGRESS.md)
 
 ## 源码与 Python 包
 
-源码交付包名为 `researchos-0.1.0-source.zip`，解压后从内层目录执行 README。
-仓库根目录运行以下命令可重建归档并构建 wheel。
+在仓库根目录构建。源码归档脚本只创建新文件，已有同名文件时请选择新的输出路径。
 
 ```bash
 conda activate research
-python scripts/package_release.py --output dist/researchos-0.1.0-source.zip
+uv sync --frozen --all-groups
+uv run python scripts/package_release.py --output dist/researchos-source.zip
 uv build --wheel --out-dir dist
 ```
 
-源码 ZIP 用白名单收录程序、文档、测试、依赖锁与交付样例。`.env`、运行数据库、依赖目录和真实摘要保留在本机。
-wheel 包含 CLI、API 后端、离线语料和冻结评测数据。Smoke 和工作台构建使用源码。
-如果只运行 CLI，从已解压的源码导出运行依赖锁，然后安装 wheel。在另一目录调用环境内的 `researchos`。
-
-```bash
-uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file requirements-runtime.txt
-uv venv ~/researchos-cli --python 3.12
-uv pip sync --python ~/researchos-cli/bin/python requirements-runtime.txt
-uv pip install --python ~/researchos-cli/bin/python --no-deps /path/to/researchos-0.1.0-py3-none-any.whl
-~/researchos-cli/bin/researchos run --mode offline --question "甲和乙哪个更好？请检查实验条件是否一致。"
-```
+源码 ZIP 按白名单收录程序、文档、测试及夹具、依赖锁、题集构建脚本与去除原文的实测统计。wheel 包含 CLI 和服务端。密钥、运行数据库、用户 PDF、模型原始响应与 QASPER 论文段落都不随包交付。具体打包内容见 [归档脚本](../scripts/package_release.py) 和 [Python 包配置](../pyproject.toml)。
 
 ## 验收范围
 
-- 本机 macOS arm64 用 Python 3.12、锁定依赖和 Node 22.22.0 实测。浏览器使用本机 Edge，桌面和手机视口均覆盖。本机复现只复用下载缓存，虚拟环境和 `node_modules` 重新生成。
-- Linux 上的锁定安装、离线机制测试和 Chromium 浏览器测试由工作流定义。当前工作区没有 Git 仓库，托管 CI 尚无运行记录。[工作流](../.github/workflows/ci.yml) · [uv 的 Actions 指南](https://docs.astral.sh/uv/guides/integration/github/) · [Playwright 的 CI 指南](https://playwright.dev/docs/ci)
-- 冻结候选集仍为草案，人工盲审和受控真实模型质量对照待执行。已取得的 DeepSeek 结果属于一次链路诊断，报告受论文调用上限约束，费用待核对。
-- 工作台的交付边界为本机单用户。远程多用户部署、鉴权及资源隔离尚未验收。
+- [CI](../.github/workflows/ci.yml) 执行 Python 静态检查、回归测试和浏览器工作台验证，不使用私人模型密钥，不产生评测分数。
+- 真实问答对照由开发者显式指定题集并授权模型请求。检查 [逐次结果](../examples/phase7/acceptance.csv) 时同时查看系统错误、检索覆盖率、引用和请求消耗。历史[论文接口诊断](../examples/phase6/README.md)单独记录。
+- 服务用于本机单用户。远程多用户部署、鉴权及资源隔离尚未验收。

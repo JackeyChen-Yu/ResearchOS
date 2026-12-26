@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -17,14 +17,6 @@ const env = {
   RESEARCHOS_DATA_DIR: join(testRoot, 'data'),
 }
 const runs = join(testRoot, 'runs')
-const archived = spawnSync(binary, [
-  'eval', '--suite', 'dev', '--mode', 'offline', '--strategy', 'F', '--case-id', 'dev-01',
-  '--out-dir', join(runs, 'evaluations'),
-], { cwd: repo, env, stdio: 'inherit' })
-if (archived.status !== 0) {
-  rmSync(testRoot, { force: true, recursive: true })
-  process.exit(1)
-}
 const server = spawn(binary, [
   'serve', '--port', process.env.RESEARCHOS_E2E_PORT || '8795',
   '--runs-dir', runs, '--web-dir', join(repo, 'web', 'dist'),

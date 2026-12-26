@@ -12,6 +12,7 @@ dependencies = [
     "langsmith>=0.4,<1",
     "pydantic>=2.12,<3",
     "pydantic-settings>=2.12,<3",
+    "pypdf>=6.1,<8",
     "uvicorn>=0.34,<1",
 ]
 
@@ -35,7 +36,6 @@ packages = ["src/researchos"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "fixtures/synthetic/corpus.json" = "researchos/data/synthetic/corpus.json"
-"benchmarks/v1" = "researchos/data/benchmark-v1"
 
 [tool.pytest.ini_options]
 addopts = "--disable-socket"

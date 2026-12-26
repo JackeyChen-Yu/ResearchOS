@@ -93,6 +93,10 @@ def markdown(
         lines.extend((f"**检索日期范围** {first:%Y-%m-%d} 至 {last:%Y-%m-%d}", ""))
     if report.research_date:
         lines.extend((f"**研究基准日** {report.research_date:%Y-%m-%d}", ""))
+    if report.library_titles:
+        lines.extend(
+            ("**所选 PDF** " + " · ".join(escape_markdown(t) for t in report.library_titles), "")
+        )
     lines.extend(
         (
             "## 材料摘要" if report.mode == "papers" else "## 结论摘要",
@@ -115,8 +119,18 @@ def markdown(
                     f'<a id="ref-{ref.number}"></a>',
                     f"### [{ref.number}] {escape_markdown(source.title)}",
                     "",
-                    f"- 来源标识 <{source.canonical_url}>"
-                    + ("（fictitious，虚构地址）" if source.source_type == "fictitious" else ""),
+                    (
+                        f"- PDF 第 {item.locator.page} 页"
+                        + (
+                            f" · {escape_markdown(item.locator.section)}"
+                            if item.locator.section
+                            else ""
+                        )
+                        + f" · 文件 SHA-256 `{source.content_hash}`"
+                        if source.library_id
+                        else f"- 来源标识 <{source.canonical_url}>"
+                        + ("（fictitious，虚构地址）" if source.source_type == "fictitious" else "")
+                    ),
                     f"- 证据 `{item.evidence_id}` · 原文 [快照](snapshots.jsonl) "
                     f"`{item.snapshot_id}` · 字符 [{item.locator.start}, {item.locator.end})",
                     f"- 获取时间 {source.retrieved_at.isoformat()} · 范围 {item.scope}",

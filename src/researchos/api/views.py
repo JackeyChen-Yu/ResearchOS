@@ -1,4 +1,3 @@
-import csv
 import json
 import re
 import sqlite3
@@ -146,6 +145,7 @@ def run_view(directory: Path, active: bool) -> dict[str, object]:
         "gap": gap,
         "usage": usage,
         "source_count": source_count,
+        "library_count": len(request.library_ids) if request and request.library_ids else 0,
         "publication_years": request.publication_years if request else None,
         "publication_dates": request.publication_dates if request else None,
         "research_date": request.research_date if request else None,
@@ -211,25 +211,3 @@ def evidence_view(directory: Path, identifier: str) -> dict[str, object]:
         "source": ledger.sources[evidence.source_id].model_dump(mode="json"),
         "verified": ledger.verifies(identifier),
     }
-
-
-def evaluation_paths(root: Path) -> Iterator[Path]:
-    if root.is_dir():
-        for folder in sorted(root.iterdir(), reverse=True):
-            if not folder.is_symlink() and (folder / "manifest.json").is_file():
-                yield folder
-
-
-def evaluation_view(root: Path, identifier: str) -> dict[str, object]:
-    if not re.fullmatch(r"[A-Za-z0-9-]{1,100}", identifier):
-        raise FileNotFoundError("未找到该评测")
-    directory = root / identifier
-    manifest = read_manifest(directory)
-    if not manifest or directory.is_symlink():
-        raise FileNotFoundError("未找到该评测")
-    metrics_path = directory / "metrics.csv"
-    with metrics_path.open(encoding="utf-8", newline="") as handle:
-        metrics = list(csv.DictReader(handle))
-    records_path = directory / "per_task.jsonl"
-    records = [json.loads(line) for line in records_path.read_text(encoding="utf-8").splitlines()]
-    return {"id": identifier, "manifest": manifest, "metrics": metrics, "records": records}

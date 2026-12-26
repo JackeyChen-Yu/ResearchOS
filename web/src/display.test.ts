@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TraceEvent } from './api'
-import { fmtNumber, isActive, mergeEvents, safeSourceUrl } from './display'
+import { eventLabels, isActive, label, mergeEvents, safeSourceUrl, significant } from './display'
 
 const event = (event_id: number): TraceEvent => ({
   event_id, node: 'researcher', event_type: 'worker_merged',
@@ -17,12 +17,20 @@ describe('display helpers', () => {
     expect(isActive('queued')).toBe(true)
   })
   it('allows HTTPS sources and refuses fixture and script links', () => {
+    expect(safeSourceUrl(null)).toBeUndefined()
     expect(safeSourceUrl('https://arxiv.org/abs/2210.03629')).toBe('https://arxiv.org/abs/2210.03629')
     expect(safeSourceUrl('https://fixtures.researchos.invalid/synthetic/D1')).toBeUndefined()
     expect(safeSourceUrl('javascript:alert(1)')).toBeUndefined()
   })
-  it('preserves unknown cost and converts ratios', () => {
-    expect(fmtNumber('N/A')).toBe('N/A')
-    expect(fmtNumber('0.25', true)).toBe('25%')
+  it('explains PDF indexing and comparison coverage', () => {
+    expect(significant.has('pdf_index_ready')).toBe(true)
+    expect(label('incomplete_comparison')).toContain('跨论文对照')
+  })
+  it('explains budget and review stops separately and displays supplement events', () => {
+    expect(label('model_budget')).toContain('模型额度')
+    expect(label('review_failed')).toContain('审查')
+    expect(label('writer_failed')).toContain('写作')
+    expect(significant.has('supplement_result')).toBe(true)
+    expect(eventLabels.model_output_normalized).toContain('审查格式')
   })
 })

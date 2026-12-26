@@ -14,6 +14,7 @@ FILES = (
     ".github/workflows/ci.yml",
     ".gitignore",
     ".nvmrc",
+    "HANDOFF.md",
     "PROGRESS.md",
     "README.md",
     "ResearchOS_Codex_Plan.md",
@@ -32,12 +33,14 @@ FILES = (
 SOURCE_TREES = {
     "benchmarks": {".json", ".jsonl", ".md", ".py"},
     "docs": {".md"},
-    "examples/phase1": {".json", ".jsonl", ".md", ".py"},
     "examples/phase6": {".csv", ".json", ".jsonl", ".md"},
+    "examples/phase7": {".csv"},
+    "examples/phase8": {".csv"},
     "fixtures": {".json", ".md"},
     "macos": {".plist", ".py", ".swift", ".txt"},
     "src/researchos": {".py"},
     "tests": {".py"},
+    "tests/fixtures": {".json"},
     "web/e2e": {".mjs", ".ts"},
     "web/src": {".css", ".ts", ".vue"},
 }

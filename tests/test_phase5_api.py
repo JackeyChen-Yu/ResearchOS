@@ -1,4 +1,3 @@
-import json
 import time
 from pathlib import Path
 
@@ -8,7 +7,6 @@ from fastapi.testclient import TestClient
 from researchos.api.app import create_app, serve
 from researchos.config import Settings
 from researchos.persistence.memory import Memory, Scope
-from researchos.storage import write_json
 
 # AnyIO's event loop uses a local Unix socket pair. No network HTTP transport is used.
 pytestmark = pytest.mark.allow_hosts(["127.0.0.1"], allow_unix_socket=True)
@@ -127,19 +125,6 @@ def test_reports_resume_after_approval_exposes_only_local_memory(client, tmp_pat
     done = wait_state(client, url, {"completed"})
     assert done["plans"][1]["gap_id"]
     assert client.post(f"{url}/resume", json={"decision": "approve"}).status_code == 409
-
-
-def test_evaluation_api_reads_archived_data(client, tmp_path):
-    archive = tmp_path / "runs" / "evaluations" / "test-archive"
-    archive.mkdir(parents=True)
-    write_json(archive / "manifest.json", {"suite": "smoke", "mode": "offline", "cases": 1})
-    (archive / "metrics.csv").write_text("strategy,name,value\nF,Mechanism Pass Rate,1\n")
-    (archive / "per_task.jsonl").write_text(json.dumps({"id": "S01", "status": "passed"}) + "\n")
-    assert client.get("/api/evaluations").json()[0]["id"] == "test-archive"
-    result = client.get("/api/evaluations/test-archive").json()
-    assert result["metrics"][0]["value"] == "1"
-    assert result["records"] == [{"id": "S01", "status": "passed"}]
-    assert client.get("/api/evaluations/unregistered").status_code == 404
 
 
 def test_live_native_responses_allow_display_title_and_select_only_one_tool(tmp_path):

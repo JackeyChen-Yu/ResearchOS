@@ -65,7 +65,9 @@ class Jobs:
 
             future.add_done_callback(finished)
 
-    def start(self, request: Request, settings: Settings) -> Path:
+    def start(
+        self, request: Request, settings: Settings, *, corpus: LocalCorpus | None = None
+    ) -> Path:
         redactor = redactor_for(settings)
         request = Request.model_validate(redactor.value(request.model_dump(mode="json")))
         directory = reserve_run_directory(self.root)
@@ -99,6 +101,7 @@ class Jobs:
                         self.root,
                         settings=settings,
                         client=client,
+                        corpus=corpus,
                         reserved_directory=directory,
                     )
 

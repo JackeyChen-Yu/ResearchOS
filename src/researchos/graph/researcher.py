@@ -7,12 +7,12 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import TypeAdapter
 
-from researchos.contracts import Evidence, Paper, PaperAction, Task, ToolCall
+from researchos.contracts import Evidence, Paper, PaperAction, PaperSearchArgs, Task, ToolCall
 from researchos.evidence.ledger import digest
 from researchos.providers.chat import ModelError, operation_scope
 from researchos.providers.strategies import lexical_query
 from researchos.storage import Trace
-from researchos.tools.local import Hit, LocalCorpus
+from researchos.tools.local import PAPER_LIMIT, Hit, LocalCorpus
 from researchos.tools.papers import PaperResult, PaperTools
 
 
@@ -96,6 +96,8 @@ class Researcher:
         action = state.get("action")
         tool = action.tool if action else "search_local"
         args = action.args if action else job.task.query
+        if self.corpus and self.corpus.is_paper and args.limit > PAPER_LIMIT:
+            args = args.model_copy(update={"limit": PAPER_LIMIT})
         if tool not in job.task.allowed_tools:
             return {"error": "tool_not_allowed"}
         remaining = max(0.001, self.trace.deadline - monotonic())
@@ -123,9 +125,9 @@ class Researcher:
             details=call.model_dump(mode="json"),
         )
         if self.corpus is not None:
-            action = state.get("action")
+            args = call.validated_args
             query = (
-                lexical_query(action.args.query, action.args.limit) if action else job.task.query
+                lexical_query(args.query, args.limit) if isinstance(args, PaperSearchArgs) else args
             )
             key = f"local:v1:{call.call_id}:{call.cache_key}"
             store = self.trace.store

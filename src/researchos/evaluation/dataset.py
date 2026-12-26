@@ -14,7 +14,7 @@ from researchos.tools.local import Fixture, LocalCorpus
 type Split = Literal["dev", "frozen"]
 type Category = Literal["comparison", "fact_check", "synthesis", "conflict_or_insufficient"]
 type ClaimKind = Literal["fact", "inference", "proposal", "limitation"]
-type Provenance = Literal["fictitious", "published_papers"]
+type Provenance = Literal["published_papers"]
 FILES = ("public.jsonl", "corpora.jsonl", "grader_only.jsonl")
 
 
@@ -56,7 +56,7 @@ class Label(Contract):
 
 class DatasetManifest(Contract):
     version: str
-    provenance: Provenance = "fictitious"
+    provenance: Provenance = "published_papers"
     sha256: dict[str, str]
     split_counts: dict[str, int]
 
@@ -90,9 +90,10 @@ class FrozenDataset:
             raise ValueError("开发集和冻结集的主题分组重叠")
         if any(task.corpus_id not in corpora for task in tasks):
             raise ValueError("公开任务引用了未知语料")
-        source_type = "paper" if manifest.provenance == "published_papers" else "fictitious"
+        if not tasks or any(not corpus.documents for corpus in corpora.values()):
+            raise ValueError("必须提供真实论文题目与段落")
         if any(
-            doc.source_type != source_type
+            doc.source_type != "paper" or doc.pdf is not None
             for corpus in corpora.values()
             for doc in corpus.documents
         ):
@@ -130,12 +131,6 @@ def file_hash(path: Path) -> str:
     return sha256(path.read_bytes()).hexdigest()
 
 
-def default_dataset() -> Path:
-    package = Path(__file__).resolve().parents[1]
-    bundled = package / "data" / "benchmark-v1"
-    return bundled if bundled.is_dir() else package.parents[1] / "benchmarks" / "v1"
-
-
 def freeze(
     output: Path,
     tasks: tuple[PublicTask, ...],
@@ -143,8 +138,10 @@ def freeze(
     labels: tuple[Label, ...],
     *,
     version: str,
-    provenance: Provenance = "fictitious",
+    provenance: Provenance = "published_papers",
 ) -> FrozenDataset:
+    if any(doc.pdf for corpus in corpora for doc in corpus.documents):
+        raise ValueError("论文库中的本机 PDF 不能写入公开评测语料")
     if output.exists() and any(output.iterdir()):
         raise ValueError("输出目录已存在数据，请为新版本选择新目录")
     output.mkdir(parents=True, exist_ok=True)

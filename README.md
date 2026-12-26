@@ -31,6 +31,14 @@ ResearchOS 是面向论文研究的 macOS 桌面应用。连接自己的模型 A
 3. **精读**。进入「阅读 PDF」后可上下连续滚动、双指缩放、搜索全文和摘录带页码的文字。重新打开会恢复阅读进度。扫描件可浏览，当前没有 OCR。点击「开始解读」后，应用会把当前预览的原文、页码和问题交给已配置的模型，原文上限为 12,000 字。
 4. **整理和导出**。按标题、作者、标识、标签或笔记搜索，按状态和标签筛选。保存修改后，「导出清单」生成全库 RIS，「导出笔记」生成全库 Markdown。单篇 PDF 可以另存。移除 PDF 会保留条目与笔记，删除论文会一并移除本地副本和笔记。删除研究报告不会清空论文库。
 
+## 全文研究与跨论文对比
+
+源码版支持在「论文库 → 全文研究」选 1–3 篇 PDF。可以先输入论文中的关键词，点击「查找」在本机检索。点击命中片段可直接查看对应页面。扫描件需要先做 OCR。
+
+也可以输入研究问题，例如「两篇论文分别怎样利用环境反馈？反馈能在多次尝试之间保留吗？」。点「开始研究」后，应用把问题、标题、检索命中的正文片段与页码交给已配置的模型，限定在所选论文内研究。不会上传 PDF 文件、笔记或未选论文。默认最多 8 次模型请求，可能产生费用。
+
+在报告中点击引用编号查看原文快照，点击页码打开原 PDF。若文件已更换或删除，引用快照仍保留在研究历史中。多篇研究缺少某篇的有效依据或无法形成共同对照时，报告会说明缺口。[真实运行与页码核对记录](PROGRESS.md#phase-8--论文库全文研究与跨论文对比)
+
 ## 时间范围和论文来源
 
 可以试试「近三个月有关记忆的 agent 论文，分别说明创新点和证据局限」。ResearchOS 按启动任务当天计算起止日期，把区间交给检索和补检，并在任务与报告中显示实际范围。也可在高级选项中直接选择起止日期。
@@ -53,15 +61,20 @@ ResearchOS 是面向论文研究的 macOS 桌面应用。连接自己的模型 A
     bash scripts/build_macos.sh dist/macos
     uv run python scripts/verify_macos.py dist/macos/ResearchOS.app
 
-离线测试使用随源码提交的合成语料和模拟接口，覆盖研究、调用预算、操作恢复和证据核验。GitHub Actions 可以在没有模型密钥的情况下运行这些测试。
+回归测试覆盖任务编排、调用预算、进程恢复和证据核验。GitHub Actions 无需模型密钥。
 
     uv run ruff check .
     uv run ruff format --check .
     uv run mypy src/researchos
     uv run pytest -q -m "not live"
-    uv run researchos eval --mode offline --suite smoke
     npm --prefix web run typecheck
     npm --prefix web test
     (cd web && npx playwright install chromium && npm run test:e2e)
 
-[系统架构](docs/architecture.md) · [评测与复现](docs/evaluation.md) · [历史版本](https://github.com/JackeyChen-Yu/ResearchOS/releases)
+## 真实模型评测
+
+[QASPER 题集](benchmarks/README.md) 将真实论文段落、公开问题和评分标签分开。评测对照完整流程、关闭补检和单智能体等策略，分别报告证据召回、引用定位、严格通过率、英文归一化通过率及实际调用量。F 和 A1 同批时共享首轮计划、证据和审查结果，后续独立生成和核验报告。
+
+使用 `--dry-run` 预览预算，只有加上 `--allow-paid` 才会请求模型。[两道历史失败题的真实验收记录](examples/phase7/acceptance.csv) 包含首次错误与复测，样本规模只用于验证修复。
+
+[开发交接与后续阶段](HANDOFF.md) · [系统架构](docs/architecture.md) · [评测与复现](docs/evaluation.md) · [历史版本](https://github.com/JackeyChen-Yu/ResearchOS/releases)

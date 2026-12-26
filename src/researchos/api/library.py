@@ -6,7 +6,7 @@ import sqlite3
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from time import monotonic
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -16,7 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from researchos.api.preferences import Preferences
 from researchos.config import ConfigError
-from researchos.contracts import Contract, Report
+from researchos.contracts import Contract, LibraryID, LibraryIDs, Report, SearchArgs
 from researchos.library_export import library_markdown, library_ris
 from researchos.persistence.library import (
     Library,
@@ -28,6 +28,7 @@ from researchos.persistence.library import (
 from researchos.providers.chat import ModelError, request_completion
 from researchos.service import redactor_for
 from researchos.tools.fulltext import MAX_PDF_BYTES, FullTextError, download_pdf, validate_pdf
+from researchos.tools.local import LocalCorpus
 from researchos.tools.papers import arxiv_parts, normalize_doi
 
 
@@ -49,6 +50,35 @@ class Explain(Permission):
     page: int = Field(ge=1, le=1_000_000, strict=True)
     text: str = Field(min_length=1, max_length=12_000)
     question: str = Field(min_length=1, max_length=2000)
+
+
+type PDFVersions = Annotated[
+    dict[LibraryID, Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]],
+    Field(min_length=1, max_length=3),
+]
+
+
+class FullTextSearch(Contract):
+    paper_ids: LibraryIDs
+    pdf_versions: PDFVersions | None = None
+    query: str = Field(min_length=1, max_length=500)
+    limit: int = Field(default=8, ge=1, le=10)
+
+
+def selected_pdfs(
+    store: Library, paper_ids: tuple[str, ...], versions: PDFVersions | None = None
+) -> LocalCorpus:
+    try:
+        corpus = store.corpus(paper_ids)
+        if versions is not None and (not corpus.pdf_index or corpus.pdf_index.versions != versions):
+            raise LibraryConflict("PDF 已更换，请重新进入论文库并确认所选文件")
+        return corpus
+    except FullTextError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except PaperMissing as exc:
+        raise HTTPException(404, str(exc)) from None
+    except LibraryConflict as exc:
+        raise HTTPException(409, str(exc)) from None
 
 
 async def library_errors(response: Response) -> AsyncIterator[None]:
@@ -95,6 +125,8 @@ def from_report(directory: Path, source_id: str) -> LibraryPaper:
     source = next((s for s in sources if s.source_id == source_id), None)
     if not source or source.source_type != "paper":
         raise HTTPException(404, "未找到这篇论文来源")
+    if source.library_id:
+        raise HTTPException(409, "此引用来自论文库中的 PDF")
     abstract = next(
         (
             r.evidence.exact_span
@@ -184,6 +216,32 @@ def library_routes(
     def papers() -> list[LibraryPaper]:
         return store.papers()
 
+    @router.post("/search")
+    def search(data: FullTextSearch) -> dict[str, object]:
+        corpus = selected_pdfs(store, data.paper_ids, data.pdf_versions)
+        hits = corpus.search(SearchArgs(terms=(data.query,), match="any", limit=data.limit))
+        return {
+            "pages": len(corpus.documents),
+            "total_pages": sum(
+                {d.pdf.paper_id: d.pdf.total for d in corpus.documents if d.pdf}.values()
+            ),
+            "hits": [
+                {
+                    "paper_id": hit.document.pdf.paper_id,
+                    "sha256": hit.document.pdf.sha256,
+                    "title": hit.document.title,
+                    "page": hit.document.pdf.page,
+                    "section": hit.section,
+                    "start": hit.start,
+                    "end": hit.end,
+                    "excerpt": hit.document.text[hit.start : hit.end],
+                    "matched_terms": hit.matched_terms,
+                }
+                for hit in hits
+                if hit.document.pdf
+            ],
+        }
+
     @router.get("/export")
     def export(format: Literal["ris", "md"] = "ris") -> Response:
         items = store.papers()
@@ -232,8 +290,12 @@ def library_routes(
         return store.remove_pdf(paper_id)
 
     @router.get("/{paper_id}/pdf")
-    def pdf(paper_id: str, download: bool = False) -> Response:
-        title, content = store.pdf(paper_id)
+    def pdf(
+        paper_id: str,
+        download: bool = False,
+        sha256: str | None = Query(None, pattern="^[a-f0-9]{64}$"),
+    ) -> Response:
+        title, content = store.pdf(paper_id, sha256)
         name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", title)[:72] if download else "paper"
         return Response(
             content,

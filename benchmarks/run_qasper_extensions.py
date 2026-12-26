@@ -117,7 +117,7 @@ def export(
     lines = [
         line
         for line in failures.read_text(encoding="utf-8").splitlines()
-        if not line.startswith("- 复现 ")
+        if not line.startswith("- 复现预算预览 ")
     ]
     lines.insert(2, "复验使用 `benchmarks/run_qasper_extensions.py` 和归档的三套实验输入。")
     write_text(failures, "\n".join(lines) + "\n")

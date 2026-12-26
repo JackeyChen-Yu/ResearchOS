@@ -5,7 +5,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from pydantic import HttpUrl, TypeAdapter
 
 from researchos.contracts import Evidence, Locator, Paper, Snapshot, Source
-from researchos.tools.local import Fixture
+from researchos.tools.local import Fixture, Hit
 from researchos.tools.papers import arxiv_parts, normalize_doi
 
 
@@ -43,6 +43,8 @@ class Ledger:
         self.work_by_source.update(mapping.validate_python(state["work_by_source"]))
 
     def register(self, task_id: str, document: Fixture) -> str:
+        if document.pdf:
+            return self.register_pdf(task_id, Hit(document=document, matched_terms=(), score=0))
         url = str(
             document.canonical_url or f"https://fixtures.researchos.invalid/synthetic/{document.id}"
         )
@@ -85,6 +87,57 @@ class Ledger:
                 locator=Locator(start=0, end=len(document.text)),
                 scope="full_text" if is_paper else "fixture",
                 task_id=task_id,
+            ),
+        )
+        return evidence_id
+
+    def register_pdf(self, task_id: str, hit: Hit) -> str:
+        doc = hit.document
+        pdf = doc.pdf
+        if pdf is None:
+            raise ValueError("缺少 PDF 定位信息")
+        start, end = hit.start, hit.end if hit.end is not None else len(doc.text)
+        if not 0 <= start < end <= len(doc.text):
+            raise ValueError("PDF 片段超出页内范围")
+        source_id = pdf_source_id(pdf.paper_id, pdf.sha256)
+        self.sources.setdefault(
+            source_id,
+            Source(
+                source_id=source_id,
+                work_id=source_id,
+                library_id=pdf.paper_id,
+                canonical_url=doc.canonical_url,
+                title=doc.title,
+                source_type="paper",
+                retrieved_at=datetime.now(UTC),
+                content_hash=pdf.sha256,
+            ),
+        )
+        self.work_by_source[source_id] = source_id
+        page_hash = digest(doc.text)
+        version = f"pdf-page-{pdf.page}"
+        snapshot_id = paper_snapshot_id(source_id, page_hash, None, version)
+        self.snapshots.setdefault(
+            snapshot_id,
+            Snapshot(
+                snapshot_id=snapshot_id,
+                source_id=source_id,
+                content_hash=page_hash,
+                text=doc.text,
+                version=version,
+            ),
+        )
+        evidence_id = f"ev-{digest(f'{snapshot_id}:{start}:{end}')[:16]}"
+        self.evidence.setdefault(
+            evidence_id,
+            Evidence(
+                evidence_id=evidence_id,
+                source_id=source_id,
+                snapshot_id=snapshot_id,
+                locator=Locator(page=pdf.page, start=start, end=end, section=hit.section),
+                exact_span=doc.text[start:end],
+                task_id=task_id,
+                scope="full_text",
             ),
         )
         return evidence_id
@@ -179,6 +232,9 @@ class Ledger:
                 continue
             item = self.evidence[key]
             group = self.work_by_source.get(item.source_id, item.source_id)
+            # A PDF is one independent work but may support several separate claims.
+            if item.locator.page is not None:
+                group = item.evidence_id
             previous = best.get(group)
             if previous is None or len(item.exact_span) > len(previous.exact_span):
                 best[group] = item
@@ -207,6 +263,19 @@ class Ledger:
         if not snapshot or not source:
             return False
         start, end = evidence.locator.start, evidence.locator.end
+        if source.library_id or evidence.locator.page is not None:
+            if (
+                not source.library_id
+                or source.source_type != "paper"
+                or evidence.evidence_id != evidence_id
+                or evidence.snapshot_id != snapshot.snapshot_id
+                or evidence.source_id != source.source_id
+                or evidence.scope != "full_text"
+                or source.source_id != pdf_source_id(source.library_id, source.content_hash)
+                or snapshot.version != f"pdf-page-{evidence.locator.page}"
+                or evidence_id != f"ev-{digest(f'{snapshot.snapshot_id}:{start}:{end}')[:16]}"
+            ):
+                return False
         if source.source_type == "paper":
             if snapshot.snapshot_id != paper_snapshot_id(
                 snapshot.source_id, snapshot.content_hash, snapshot.provider, snapshot.version
@@ -220,6 +289,10 @@ class Ledger:
             and 0 <= start < end <= len(snapshot.text)
             and snapshot.text[start:end] == evidence.exact_span
         )
+
+
+def pdf_source_id(paper_id: str, file_hash: str) -> str:
+    return f"src-{digest(f'pdf:{paper_id}:{file_hash}')[:16]}"
 
 
 def canonical_url(value: str) -> str:

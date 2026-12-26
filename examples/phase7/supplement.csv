@@ -1,0 +1,18 @@
+event_id,node,event_type,public_summary,model_calls,local_tool_calls,input_tokens,output_tokens
+2,planner,model_finished,ok,1,,759,282
+3,planner,plan_created,生成初始计划,,,,
+6,researcher,model_finished,ok,1,,1074,103
+9,researcher,tool_finished,本地检索命中 5 项,,1,,
+14,researcher,model_finished,ok,1,,2461,118
+17,researcher,tool_finished,本地检索命中 5 项,,1,,
+20,critic,model_finished,ok,1,,2456,476
+22,critic,route_selected,supplement,,,,
+23,planner,plan_created,生成补充计划,,,,
+26,researcher,model_finished,ok,1,,1141,118
+29,researcher,tool_finished,本地检索命中 5 项,,1,,
+32,merge,supplement_result,补检新增 1 条证据,,,,
+33,critic,model_finished,ok,1,,2637,482
+35,critic,route_selected,no_new_strategy,,,,
+36,writer,model_finished,ok,1,,2924,746
+38,verify,model_finished,ok,1,,2416,439
+41,publish,report_validated,报告状态 partial,,,,

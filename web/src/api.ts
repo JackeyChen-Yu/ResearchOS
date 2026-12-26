@@ -53,6 +53,7 @@ export interface Run extends JobListItem {
   cancel_requested: boolean
   remaining: { tools: number; models: number; rounds: number } | null
   source_count?: number
+  library_count?: number
   publication_years?: [number, number] | null
   publication_dates?: [string, string] | null
   research_date?: string | null
@@ -74,7 +75,7 @@ export interface Evidence {
   exact_span: string
   snapshot_id: string
   scope: string
-  locator: { start: number; end: number }
+  locator: { start: number; end: number; page?: number | null; section?: string | null }
 }
 export interface Source {
   source_id: string
@@ -82,7 +83,9 @@ export interface Source {
   doi?: string | null
   arxiv_id?: string | null
   title: string
-  canonical_url: string
+  canonical_url: string | null
+  library_id?: string | null
+  content_hash: string
   source_type: string
   retrieved_at: string
   published_at?: string | null
@@ -93,6 +96,7 @@ export interface Card { evidence: Evidence; source: Source; verified: boolean }
 export interface Claim { claim_id: string; kind: string; text: string; evidence_ids: string[] }
 export interface Report {
   title: string
+  library_titles?: string[]
   question: string
   mode: Mode
   status: JobState
@@ -104,6 +108,19 @@ export interface Report {
   limitations: Claim[]
   references: { number: number; evidence: Evidence; source: Source }[]
   leads?: Source[]
+}
+export interface PdfLocation {
+  paper_id: string
+  sha256: string
+  page: number
+  title: string
+  excerpt: string
+  section?: string | null
+}
+export interface FullTextResult {
+  pages: number
+  total_pages: number
+  hits: (PdfLocation & { start: number; end: number; matched_terms: string[] })[]
 }
 export interface LibraryPaper {
   id: string
@@ -119,6 +136,7 @@ export interface LibraryPaper {
   status: 'unread' | 'reading' | 'read'
   page: number
   has_pdf: boolean
+  pdf_sha256: string | null
   pdf_bytes: number
   added_at: string
   updated_at: string
@@ -134,36 +152,6 @@ export interface Conversation {
     model: string | null
   }[]
 }
-export interface Archive {
-  id: string
-  suite: string
-  mode: string
-  bundled?: boolean
-  version?: string
-  finished_at?: string
-}
-export interface Evaluation {
-  id: string
-  manifest: {
-    mode: string
-    suite: string
-    version: string
-    dataset?: { version: string; provenance: string }
-    label_statuses?: string[]
-    tasks?: number
-    attempts?: number
-    cases?: number
-    human_reviews?: number
-    passed?: number
-    successful?: number
-    system_errors?: number
-  }
-  metrics: { strategy: string; name: string; layer: string; value: string;
-             numerator: string; denominator: string; samples: string }[]
-  records: { task_id?: string; id?: string; case?: string; strategy?: string;
-             success?: boolean; status?: string; passed?: boolean; failures?: string[] }[]
-}
-
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message) }
 }

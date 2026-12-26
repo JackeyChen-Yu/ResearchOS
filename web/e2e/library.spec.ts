@@ -147,3 +147,80 @@ test('add by identifier, recover from an unavailable PDF and attach a local copy
   await button('确认删除').click()
   await expect(button('本地替代文件')).toHaveCount(0)
 })
+
+test('full text lookup, PDF page preview and a scoped research request', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const ids: string[] = []
+  for (const title of ['Atlas', 'Delta', 'Sigma', 'Echo']) {
+    await page.setContent('<p>' + title + '</p><p style="break-before: page">feedback ' + title + '</p>')
+    const response = await page.request.post('/api/library/import?title=' + title, {
+      data: await page.pdf(), headers: { 'Content-Type': 'application/pdf' },
+    })
+    expect(response.ok()).toBe(true)
+    ids.push((await response.json()).id)
+  }
+  await page.route('**/api/preferences', route => route.fulfill({ json: {
+    provider: 'compatible', model: 'test', has_key: true, editable: true,
+    arxiv_enabled: false, openalex_enabled: false,
+  } }))
+  let starts = 0
+  await page.route('**/api/runs', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const data = route.request().postDataJSON()
+    expect(data.library_ids.sort()).toEqual(ids.slice(0, 2).sort())
+    expect(Object.keys(data.pdf_versions).sort()).toEqual(ids.slice(0, 2).sort())
+    expect(data.pdf_versions[ids[0]]).toMatch(/^[a-f0-9]{64}$/)
+    expect(data).toMatchObject({ mode: 'live', allow_external: true, question: 'compare feedback', max_model_calls: 8 })
+    expect(data.paper_sources).toBeUndefined()
+    starts++
+    // Exercise the launch error state without starting a paid run.
+    await route.fulfill({ status: 409, json: { detail: '测试中止提交' } })
+  })
+  await openLibrary(page)
+  await button('Atlas').click()
+  await button('全文研究').click()
+  await expect(button('Atlas')).toHaveAttribute('aria-pressed', 'true')
+  await button('Delta').click()
+  await button('Sigma').click()
+  await expect(button('Echo')).toBeDisabled()
+  await button('取消选择 Sigma').click()
+  await expect(page.getByRole('heading', { name: '跨论文对比' })).toBeVisible()
+  const search = page.getByLabel('全文关键词')
+  await search.fill('feedback')
+  await button('查找').click()
+  await expect(page.getByText('4 页中有 4 页可检索', { exact: false })).toBeVisible()
+  expect(starts).toBe(0)
+  await page.getByRole('button', { name: /Atlas · 第 2 页/ }).click()
+  const preview = page.getByRole('dialog', { name: '查看 PDF 原页' })
+  await expect(preview.getByLabel('阅读页码')).toHaveText('第 2 / 2 页')
+  await expect(preview.locator('[data-page="2"] .textLayer')).toContainText('feedback Atlas')
+  await expect(preview.getByText('解读本页')).toHaveCount(0)
+  await button('关闭原页').click()
+  await expect(preview).toHaveCount(0)
+  // A stale hit must never jump to a different document at the same library ID.
+  const delta = '/api/library/' + ids[1] + '/pdf'
+  expect((await page.request.delete(delta)).ok()).toBe(true)
+  const replacement = await page.request.post(delta, {
+    data: await page.pdf({ pageRanges: '1' }), headers: { 'Content-Type': 'application/pdf' },
+  })
+  expect(replacement.ok()).toBe(true)
+  await page.getByRole('button', { name: /Delta · 第 2 页/ }).click()
+  await expect(preview.getByRole('alert')).toContainText('已移除、更换或无法打开')
+  await preview.getByText('原文片段 · 第 2 页').click()
+  await expect(preview.locator('details p')).toContainText('feedback Delta')
+  await button('关闭原页').click()
+  await page.getByLabel('研究问题', { exact: true }).fill('compare feedback')
+  await button('开始研究').click()
+  await expect(page.getByRole('alert')).toHaveText('测试中止提交')
+  expect(starts).toBe(1)
+  await button('Delta').click()
+  await expect(page.getByText('Atlas · 第 2 页')).toHaveCount(0)
+  await search.fill('nomatchingtext')
+  await button('查找').click()
+  await expect(page.getByText(/没有匹配的片段/)).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await button('返回论文详情').click()
+  await expect(page.getByLabel('论文标题', { exact: true })).toHaveValue('Atlas')
+  for (const id of ids) await page.request.delete('/api/library/' + id)
+})

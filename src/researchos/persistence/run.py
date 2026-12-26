@@ -84,7 +84,13 @@ class RunStore:
             (count,) = self.db.execute(
                 "SELECT COUNT(*) FROM operations WHERE category=?", (category,)
             ).fetchone()
-        return int(count)
+        # Paired trials share a measured prefix. Debit the same logical budget
+        # without inventing new operations or charging the provider twice.
+        return int(count) + self.shared_counts().get(category, 0)
+
+    def shared_counts(self) -> dict[str, int]:
+        raw = self.get("shared_counts")
+        return {k: int(v) for k, v in json.loads(raw).items()} if raw else {}
 
     def get_operation(self, key: str) -> Operation | None:
         with self.lock:
@@ -116,7 +122,7 @@ class RunStore:
                     "SELECT COALESCE(SUM(reserved_tokens), 0) "
                     "FROM operations WHERE category='model'"
                 ).fetchone()
-                if int(held) + tokens > token_limit:
+                if int(held) + self.shared_counts().get("tokens", 0) + tokens > token_limit:
                     return Operation("token_budget")
             self.db.execute(
                 "INSERT INTO operations(key,category,status,reserved_tokens) "
@@ -171,7 +177,8 @@ class RunStore:
         return retryable, unknown
 
     def usage(self) -> dict[str, int | float | None]:
-        model = self.count("model")
+        shared = self.shared_counts()
+        model = self.count("model") - shared.get("model", 0)
         with self.lock:
             (known, tokens_in, tokens_out, held) = self.db.execute(
                 """SELECT COUNT(input_tokens), COALESCE(SUM(input_tokens),0),
@@ -182,13 +189,15 @@ class RunStore:
                 "SELECT COUNT(*) FROM operations WHERE status='unknown'"
             ).fetchone()
         return {
-            "local_tool_calls": self.count("local"),
+            "local_tool_calls": self.count("local") - shared.get("local", 0),
+            "shared_model_calls": shared.get("model", 0),
+            "shared_local_tool_calls": shared.get("local", 0),
             "external_tool_calls": self.count("tool"),
             "model_calls": model,
             "input_tokens": tokens_in if known == model else None,
             "output_tokens": tokens_out if known == model else None,
             "model_calls_without_usage": model - known,
-            "token_budget_accounted": held,
+            "token_budget_accounted": held + shared.get("tokens", 0),
             "unknown_operations": unknown,
             "cost": None,
         }

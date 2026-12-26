@@ -1,4 +1,4 @@
-name: Offline checks
+name: Regression tests
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  offline:
+  regression:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -36,13 +36,12 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install Python dependencies
         run: uv sync --frozen --all-groups --python 3.12
-      - name: Check backend and offline mechanisms
+      - name: Check backend and run regression tests
         run: |
           uv run ruff check .
           uv run ruff format --check .
           uv run mypy src/researchos
           uv run pytest -q -m 'not live'
-          uv run researchos eval --mode offline --suite smoke
       - name: Check and build workbench
         working-directory: web
         run: |

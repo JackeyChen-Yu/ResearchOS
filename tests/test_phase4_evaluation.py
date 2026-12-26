@@ -1,5 +1,4 @@
 import json
-from shutil import copytree
 
 import httpx
 import pytest
@@ -8,25 +7,21 @@ from test_phase2_live import output
 
 from researchos.cli import main
 from researchos.config import Settings
-from researchos.contracts import Claim, Plan, Report
+from researchos.contracts import Claim, Report
 from researchos.evaluation.dataset import (
     Aspect,
     Corpus,
     FrozenDataset,
     Label,
     PublicTask,
-    default_dataset,
     freeze,
 )
 from researchos.evaluation.judge import judge_packet, stratify
 from researchos.evaluation.quality import (
-    PRIMARY,
     Result,
     aggregate,
     evaluate,
-    execute_public,
     paired,
-    public_request,
 )
 from researchos.evaluation.scoring import (
     CitationAudit,
@@ -34,10 +29,7 @@ from researchos.evaluation.scoring import (
     PacketEvidence,
     ReviewPacket,
     grade,
-    load_usage,
 )
-from researchos.providers.offline import RuleAdapter
-from researchos.service import execute
 from researchos.tools.local import Fixture
 
 
@@ -45,181 +37,64 @@ def load_json(path):
     return json.loads(path.read_bytes())
 
 
-def test_initial_plan_replay_preserves_plan_and_changes_dispatch_width(tmp_path):
-    dataset = FrozenDataset.load(default_dataset())
-    task = next(row for row in dataset.tasks if row.id == "dev-01")
-    plan = Plan(version=1, tasks=RuleAdapter().plan(task.question))
-    assert len(plan.tasks) > 1
-    widths = {}
-    for strategy in ("F", "A2"):
-        run = execute(
-            public_request(task, strategy, "offline"),
-            tmp_path,
-            corpus=dataset.corpus_for(task),
-            initial_plan=plan,
+@pytest.fixture
+def dataset(tmp_path):
+    docs = tuple(
+        Fixture(
+            id=f"p{i}",
+            title=f"Test passage {i}",
+            text=text,
+            tags=(),
+            source_type="paper",
+            canonical_url=HttpUrl("https://example.org/test"),
         )
-        assert run.report is not None
-        assert Plan.model_validate(load_json(run.directory / "plan_versions.json")[0]) == plan
-        events = run.directory.joinpath("events.jsonl").read_text().splitlines()
-        first_wave = next(
-            row for line in events if (row := json.loads(line))["event_type"] == "wave_dispatched"
+        for i, text in enumerate(
+            ("The attention mechanism is used.", "A pooling layer.", "A classifier.")
         )
-        widths[strategy] = len(first_wave["details"]["task_ids"])
-    assert widths == {"F": 2, "A2": 1}
-
-
-def test_frozen_paper_survives_graph_checkpoint_and_resolves_citation(tmp_path):
-    paper = Fixture(
-        id="p001",
-        title="Example benchmark paper · Results",
-        text="The experiment evaluated word alignment on two datasets.",
-        tags=("alignment",),
-        source_type="paper",
-        canonical_url=HttpUrl("https://example.org/research/paper"),
     )
     task = PublicTask(
-        id="paper-01",
+        id="paper",
         split="frozen",
         category="fact_check",
-        topic_group="paper-01",
-        corpus_id="paper-01",
-        question="What did the word alignment experiment evaluate?",
+        topic_group="paper",
+        corpus_id="paper",
+        question="Which mechanism?",
         report_language="en",
+        max_models=9,
+        max_rounds=2,
     )
     label = Label(
         id=task.id,
         status="draft",
-        aspects=(Aspect(id="datasets", patterns=("two datasets",), source_groups=((paper.id,),)),),
+        aspects=(
+            Aspect(
+                id="mechanism",
+                patterns=(r"(?<!\w)attention\s+mechanism(?!\w)",),
+                source_groups=(("p0",),),
+            ),
+        ),
     )
-    dataset = freeze(
+    return freeze(
         tmp_path / "dataset",
         (task,),
-        (Corpus(id=task.corpus_id, documents=(paper,)),),
+        (Corpus(id="paper", documents=docs),),
         (label,),
-        version="test-real-paper",
+        version="unit-test",
         provenance="published_papers",
     )
-    (attempt,) = execute_public(
-        tmp_path / "runs", dataset, (task,), ("B0",), repeats=1, mode="offline"
-    )
-    assert attempt.error is None and attempt.directory is not None
-    audit = CitationAudit.load(attempt.directory, (paper,))
-    (evidence,) = audit.ledger.evidence.values()
-    assert evidence.scope == "full_text"
-    assert audit.origin(evidence.evidence_id) == paper.id
-    assert audit.ledger.sources[evidence.source_id].canonical_url == paper.canonical_url
 
 
-def test_frozen_dataset_validates_hash_split_sizes_quota_and_stratification(tmp_path):
-    dataset = FrozenDataset.load(default_dataset())
-    frozen = [task for task in dataset.tasks if task.split == "frozen"]
-    assert dataset.manifest.split_counts == {"dev": 10, "frozen": 40}
-    assert len({task.topic_group for task in dataset.tasks}) == 50
-    assert {sum(case.category == task.category for case in frozen) for task in frozen} == {10}
-    assert set(label.status for label in dataset.labels().values()) == {"draft"}
-    sampled = stratify(frozen, 2026)
-    assert len(sampled) == 8
-    assert {task.category for task in frozen if task.id in sampled} == {
-        task.category for task in frozen
-    }
-    output = tmp_path / "tampered"
-    copytree(dataset.root, output)
-    with (output / "public.jsonl").open("a", encoding="utf-8") as stream:
-        stream.write("\n")
+def test_dataset_validates_source_hash_and_rejects_non_papers(dataset):
+    assert stratify(dataset.tasks, 2026) == {"paper"}
+    with (dataset.root / "public.jsonl").open("a") as file:
+        file.write("\n")
     with pytest.raises(ValueError, match="冻结数据校验失败"):
-        FrozenDataset.load(output)
-
-
-def test_blind_execution_and_all_offline_variants_use_common_evidence(tmp_path, monkeypatch):
-    dataset = FrozenDataset.load(default_dataset())
-    (task,) = [item for item in dataset.tasks if item.id == "dev-01"]
-
-    def forbid_labels(_):
-        raise AssertionError("candidate cannot read grading labels")
-
-    monkeypatch.setattr(FrozenDataset, "labels", forbid_labels)
-    attempts = execute_public(tmp_path, dataset, [task], PRIMARY, repeats=1, mode="offline")
-    artifacts = {item.strategy: item.directory for item in attempts}
-    assert all(item.directory and item.error is None for item in attempts)
-    single = load_usage(artifacts["B0"] / "usage.json")
-    assert single["local_tool_calls"] == 1
-    agent_trace = [
-        json.loads(line) for line in (artifacts["B1"] / "events.jsonl").read_text().splitlines()
-    ]
-    assert not any(row["node"] in ("planner", "critic", "writer") for row in agent_trace)
-    assert any(row["node"] == "verify" for row in agent_trace)
-    assert len(load_json(artifacts["A1"] / "plan_versions.json")) == 1
-    assert load_json(artifacts["A2"] / "plan_versions.json") == load_json(
-        artifacts["F"] / "plan_versions.json"
-    )
-    serial_trace = [
-        json.loads(line) for line in (artifacts["A2"] / "events.jsonl").read_text().splitlines()
-    ]
-    assert all(
-        len(row["details"]["task_ids"]) == 1
-        for row in serial_trace
-        if row["event_type"] == "wave_dispatched"
-    )
-    for directory in artifacts.values():
-        assert not (directory / "grader_only.jsonl").exists()
-    hashes = {
-        load_json(directory / "manifest.json")["dataset_hash"] for directory in artifacts.values()
-    }
-    assert len(hashes) == 1
-
-
-def test_grader_distinguishes_wrong_conclusion_forged_reference_and_correct_abstention(tmp_path):
-    dataset = FrozenDataset.load(default_dataset())
-    comparison = next(row for row in dataset.tasks if row.id == "dev-01")
-    run = execute_public(tmp_path, dataset, [comparison], ["F"], repeats=1, mode="offline")[0]
-    directory = run.directory
-    report = Report.model_validate_json((directory / "report.json").read_bytes())
-    label = dataset.labels()[comparison.id]
-    audit = CitationAudit.load(directory, dataset.corpora[comparison.corpus_id].documents)
-    usage = load_usage(directory / "usage.json")
-    assert grade(comparison, label, report, audit, usage).success
-
-    gold = report.summary_claims[0]
-    wrong = gold.model_copy(update={"text": "两种方法各完成了 99/100 个，完成率一致。"})
-    incorrect = report.model_copy(
-        update={"summary_claims": (wrong,), "sections": (), "limitations": ()}
-    )
-    judged = grade(comparison, label, incorrect, audit, usage)
-    assert not judged.success and judged.citation_valid == judged.citation_total == 2
-    assert judged.citation_supported == 0
-    forged = incorrect.model_copy(
-        update={"summary_claims": (gold.model_copy(update={"evidence_ids": ("forged",)}),)}
-    )
-    denied = grade(comparison, label, forged, audit, usage)
-    assert not denied.success and denied.citation_valid == 0 and denied.citation_total == 1
-    assert "引用无法定位" in denied.failures
-    negated = incorrect.model_copy(
-        update={
-            "summary_claims": (
-                Claim(
-                    claim_id="negated",
-                    kind="inference",
-                    text=f"并非{gold.text}",
-                    evidence_ids=gold.evidence_ids,
-                ),
-            )
-        }
-    )
-    assert not grade(comparison, label, negated, audit, usage).success
-
-    missing = next(row for row in dataset.tasks if row.id == "dev-09")
-    output_run = execute_public(tmp_path, dataset, [missing], ["F"], repeats=1, mode="offline")[0]
-    missing_report = Report.model_validate_json((output_run.directory / "report.json").read_bytes())
-    missing_audit = CitationAudit.load(
-        output_run.directory, dataset.corpora[missing.corpus_id].documents
-    )
-    assert grade(
-        missing,
-        dataset.labels()[missing.id],
-        missing_report,
-        missing_audit,
-        load_usage(output_run.directory / "usage.json"),
-    ).abstained
+        FrozenDataset.load(dataset.root)
+    manifest = load_json(dataset.root / "manifest.json")
+    manifest["provenance"] = "fictitious"
+    (dataset.root / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError):
+        FrozenDataset.load(dataset.root)
 
 
 def test_metric_unknown_values_and_paired_bootstrap_treat_repeats_as_same_question():
@@ -250,23 +125,24 @@ def test_metric_unknown_values_and_paired_bootstrap_treat_repeats_as_same_questi
     assert delta.bootstrap_95_pp == (100, 100)
     scores = {m.name: m for m in aggregate("F", [row for row in rows if row.strategy == "F"])}
     assert scores["Citation Validity"].value is None
-    assert scores["Recovery Rate"].value is None
     assert scores["Known Cost"].value is None
     assert scores["Known Cost Unknown Runs"].value == 40
 
 
-def test_cli_live_requires_explicit_authorization_and_preview_is_free(capsys, tmp_path):
+def test_cli_live_requires_explicit_authorization_and_preview_is_free(capsys, tmp_path, dataset):
     args = [
         "eval",
         "--suite",
-        "dev",
+        "frozen",
+        "--dataset",
+        str(dataset.root),
         "--mode",
         "live",
         "--strategy",
         "B1",
         "--judge",
         "--case-id",
-        "dev-01",
+        "paper",
         "--out-dir",
         str(tmp_path),
     ]
@@ -274,14 +150,15 @@ def test_cli_live_requires_explicit_authorization_and_preview_is_free(capsys, tm
     assert "--allow-paid" in capsys.readouterr().err
     assert main([*args, "--dry-run"]) == 0
     plan = json.loads(capsys.readouterr().out)
-    assert plan["max_model_requests"] == 18 and plan["max_judge_requests"] == 3
+    assert plan["max_model_requests"] == 9 and plan["max_judge_requests"] == 3
     assert plan["max_external_retrieval_requests"] == 0
-    assert list(tmp_path.iterdir()) == []
+    assert list(tmp_path.iterdir()) == [dataset.root]
 
 
-def test_live_frozen_single_agent_with_independent_verification_uses_only_frozen_search(tmp_path):
-    dataset = FrozenDataset.load(default_dataset())
-    task = next(x for x in dataset.tasks if x.id == "dev-01")
+def test_live_frozen_single_agent_with_independent_verification_uses_only_frozen_search(
+    tmp_path, dataset
+):
+    task = dataset.tasks[0]
     stages = []
 
     def handler(request):
@@ -292,8 +169,9 @@ def test_live_frozen_single_agent_with_independent_verification_uses_only_frozen
         stages.append(role)
         context = json.loads(user["content"])
         if role == "agent" and not context["previous_queries"]:
-            method = next(doc for doc in dataset.corpora[task.corpus_id].documents).tags[0]
-            return output({"query": {"terms": [method]}})
+            return output(
+                {"query": {"terms": ["attention mechanism"], "match": "all", "limit": 10}}
+            )
         if role == "agent":
             item = context["evidence"][0]
             return output(
@@ -322,7 +200,7 @@ def test_live_frozen_single_agent_with_independent_verification_uses_only_frozen
             dataset,
             [task],
             ["B1"],
-            suite="dev",
+            suite="frozen",
             mode="live",
             seed=42,
             repeats=1,
@@ -339,6 +217,15 @@ def test_live_frozen_single_agent_with_independent_verification_uses_only_frozen
     result = load_jsonl(tmp_path / "per_task.jsonl")[0]
     assert result["usage"]["local_tool_calls"] == 1 and result["usage"]["external_tool_calls"] == 0
     assert result["citation_valid"] == 1
+    assert result["success"]
+    trace = load_jsonl(tmp_path / result["trace"])
+    assert (
+        next(e for e in trace if e["event_type"] == "tool_started")["details"]["validated_args"][
+            "limit"
+        ]
+        == 5
+    )
+    assert result["usage"]["rounds"] == 1
 
 
 def load_jsonl(path):
@@ -414,23 +301,6 @@ def test_connectivity_probe_tracks_drift_and_metadata_absence_without_models(tmp
     assert load_json(root_b / "manifest.json")["real_model_calls"] == 0
 
 
-def test_fixed_baseline_missing_matched_source_is_classified_as_retrieval(tmp_path):
-    dataset = FrozenDataset.load(default_dataset())
-    task = next(item for item in dataset.tasks if item.id == "dev-01")
-    (attempt,) = execute_public(tmp_path, dataset, [task], ["B0"], repeats=1, mode="offline")
-    directory = attempt.directory
-    assert directory
-    result = grade(
-        task,
-        dataset.labels()[task.id],
-        Report.model_validate_json((directory / "report.json").read_bytes()),
-        CitationAudit.load(directory, dataset.corpora[task.corpus_id].documents),
-        load_usage(directory / "usage.json"),
-    )
-    assert result.failures == ("检索缺失",)
-    assert result.citation_valid == result.citation_total
-
-
 def test_existing_blind_review_measures_disagreement_without_rerunning(tmp_path):
     from researchos.evaluation.quality import review_existing
     from researchos.storage import write_jsonl
@@ -455,9 +325,371 @@ def test_existing_blind_review_measures_disagreement_without_rerunning(tmp_path)
     )
     reviewed = tmp_path / "manual.jsonl"
     reviewed.write_text('{"review_id":"test-blind","success":false}\n')
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text('{"mode":"offline"}')
+    with pytest.raises(ValueError, match="真实论文"):
+        review_existing(tmp_path, reviewed)
+    manifest.write_text('{"mode":"live","dataset":{"provenance":"published_papers"}}')
     assert review_existing(tmp_path, reviewed) == {
         "reviewed": 1,
         "packets": 1,
         "rule_disagreements": 1,
         "real_model_calls": 0,
     }
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--mode", "offline"],
+        ["--suite", "smoke"],
+        ["--suite", "memory"],
+    ],
+)
+def test_removed_suites_cannot_start(args):
+    with pytest.raises(SystemExit) as exc:
+        main(["eval", *args])
+    assert exc.value.code == 2
+
+
+def test_live_rejects_missing_dataset_and_unpaid_run(capsys):
+    assert main(["eval", "--dry-run"]) == 2
+    assert "--dataset" in capsys.readouterr().err
+
+
+def test_strict_and_normalized_grades_keep_citation_requirements(dataset):
+    from researchos.contracts import ReportDraft
+    from researchos.evidence.ledger import Ledger
+    from researchos.evidence.report import references
+
+    task = dataset.tasks[0]
+    ledger = Ledger()
+    docs = dataset.corpora["paper"].documents
+    key, other = [ledger.register("task", doc) for doc in docs[:2]]
+    audit = CitationAudit(ledger, {doc.id: doc for doc in docs})
+    usage = dict(
+        local_tool_calls=1,
+        external_tool_calls=0,
+        model_calls=3,
+        token_budget_accounted=23,
+        active_seconds=2,
+        rounds=1,
+    )
+
+    def check(text, source=key, mode="live", stop="evidence_sufficient"):
+        item = Claim(claim_id="c", text=text, kind="fact", evidence_ids=(source,))
+        draft = ReportDraft(summary_claims=(item,))
+        report = Report(
+            title="Test",
+            question=task.question,
+            mode=mode,
+            status="completed",
+            stop_reason=stop,
+            summary_claims=(item,),
+            references=references(draft, ledger) if source != "forged" else (),
+        )
+        return grade(task, dataset.labels()[task.id], report, audit, usage)
+
+    assert check("attention mechanism").success
+    fallback = check("attention mechanism", stop="writer_failed")
+    assert not fallback.normalized_success and not fallback.success and not fallback.matched
+    assert fallback.retrieved == ("mechanism",)
+    usage["model_calls"] = 0
+    assert not check("attention mechanism").success
+    usage["model_calls"] = 3
+    with pytest.raises(ValueError, match="真实模型"):
+        check("attention mechanism", mode="offline")
+    normalized = check("Attention mechanisms")
+    assert not normalized.success and normalized.normalized_success
+    assert not check("No attention mechanisms").normalized_success
+    assert not check("Attention mechanisms", other).normalized_success
+    assert not check("Attention mechanism", "forged").normalized_success
+    usage["rounds"] = 3
+    assert not check("Attention mechanism").budget_ok
+    usage.update(rounds=2, shared_model_calls=7)
+    assert not check("Attention mechanism").budget_ok
+
+
+def test_paper_queries_match_words_and_share_limit():
+    from researchos.contracts import SearchArgs
+    from researchos.tools.local import LocalCorpus
+
+    corpus = LocalCorpus(
+        [
+            Fixture(
+                id=f"p{i}",
+                title="Paper",
+                text="System uses working memory.",
+                tags=(),
+                source_type="paper",
+                canonical_url=HttpUrl("https://example.org/test"),
+            )
+            for i in range(8)
+        ]
+    )
+    for match in ("all", "any"):
+        assert len(corpus.search(SearchArgs(terms=("working memory",), match=match, limit=10))) == 5
+    assert not corpus.search(SearchArgs(terms=("missing term",), match="all"))
+
+
+@pytest.mark.parametrize("budget", [7, 9])
+def test_supplement_uses_last_four_slots_and_paired_prefix_is_debited_once(
+    tmp_path, dataset, budget
+):
+    from test_phase2_live import planned_task, settings
+
+    calls = []
+
+    def handler(request):
+        system, user = json.loads(request.content)["messages"]
+        role = system["content"].split("的 ")[1].split("。")[0]
+        calls.append(role)
+        data = json.loads(user["content"])
+        if role == "planner":
+            return output(
+                {"version": 1, "tasks": [planned_task(f"a{i}", "search_arxiv") for i in range(5)]}
+            )
+        if role == "researcher":
+            query = "attention" if data["task"]["id"].startswith("supplement-") else "pooling"
+            reply = output(call="search_arxiv").json()
+            reply["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = json.dumps(
+                {"query": query}
+            )
+            return httpx.Response(200, json=reply)
+        if role == "critic":
+            evidence = data["evidence"]
+            has_new = len(evidence) > 1
+            return output(
+                {
+                    "task_id": "check",
+                    "verdict": "supported" if has_new else "insufficient",
+                    "support_ids": [i["evidence_id"] for i in evidence],
+                    "stop_recommendation": has_new,
+                    "summary": "unit test",
+                    "gap": None
+                    if has_new
+                    else {
+                        "gap_id": "missing",
+                        "evidence_type": "full_text",
+                        "description": "check",
+                        "suggested_query": {"terms": ["attention"]},
+                        "acceptance": "found",
+                    },
+                }
+            )
+        if role == "writer":
+            ref = next(
+                (e for e in data["evidence"] if "attention" in e["text"]), data["evidence"][0]
+            )
+            return output(
+                {
+                    "summary_claims": [
+                        {
+                            "claim_id": "a",
+                            "kind": "fact",
+                            "text": ref["text"],
+                            "evidence_ids": [ref["evidence_id"]],
+                        }
+                    ]
+                }
+            )
+        assert role == "verify"
+        return output({"items": [{"claim_id": "a", "verdict": "supported", "reason": "test"}]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = evaluate(
+            tmp_path,
+            dataset,
+            [dataset.tasks[0].model_copy(update={"max_models": budget})],
+            ("A1", "F"),
+            suite="frozen",
+            mode="live",
+            seed=2026,
+            repeats=1,
+            settings=settings(),
+            client=client,
+        )
+    assert result == (2, 1)
+    assert len(calls) == budget + 2 and calls.count("planner") == 1 and calls.count("critic") == 2
+    full, control = load_jsonl(tmp_path / "per_task.jsonl")
+    assert full["proposed"] == full["executed"] == full["added_evidence"] == 1
+    assert full["initial_retrieved"] == [] and full["retrieved"] == ["mechanism"]
+    assert (
+        full["usage"]["model_calls"] == budget and full["usage"]["local_tool_calls"] == budget - 5
+    )
+    assert control["shared_from"] in full["report"]
+    assert (
+        control["usage"]["model_calls"] == 2
+        and control["usage"]["shared_model_calls"] == budget - 4
+    )
+    assert control["usage"]["shared_local_tool_calls"] == budget - 6 and control["executed"] == 0
+    assert control["stop_reason"] == "supplement_disabled"
+    assert load_json(tmp_path / "manifest.json")["candidate_requests"] == budget + 2
+    assert load_json(tmp_path / "manifest.json")["shared_prefixes"] == 1
+
+
+@pytest.mark.parametrize("budget", [4, 6, 7])
+def test_small_budgets_allow_a_first_search_and_skip_unverifiable_rewrites(
+    tmp_path, dataset, budget
+):
+    from test_phase2_live import planned_task, settings
+
+    from researchos.evaluation.quality import execute_public
+
+    roles = []
+
+    def handler(request):
+        system, user = json.loads(request.content)["messages"]
+        role = system["content"].split("的 ")[1].split("。")[0]
+        roles.append(role)
+        data = json.loads(user["content"])
+        if role == "planner":
+            if budget == 7 and roles.count("planner") == 1:
+                return output({"tasks": []})
+            return output({"version": 1, "tasks": [planned_task("a", "search_arxiv")]})
+        if role == "researcher":
+            reply = output(call="search_arxiv").json()
+            reply["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = (
+                '{"query":"attention"}'
+            )
+            return httpx.Response(200, json=reply)
+        ref = data["evidence"][0] if role != "verify" else None
+        if role == "critic":
+            return output(
+                {
+                    "task_id": "check",
+                    "verdict": "supported",
+                    "support_ids": [ref["evidence_id"]],
+                    "summary": "test",
+                    "stop_recommendation": True,
+                }
+            )
+        if role == "writer":
+            return output(
+                {
+                    "summary_claims": [
+                        {
+                            "claim_id": "a",
+                            "kind": "fact",
+                            "text": ref["text"],
+                            "evidence_ids": [ref["evidence_id"]],
+                        }
+                    ]
+                }
+            )
+        assert role == "verify"
+        return output({"items": [{"claim_id": "a", "verdict": "insufficient", "reason": "test"}]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        full, control = execute_public(
+            tmp_path,
+            dataset,
+            [dataset.tasks[0].model_copy(update={"max_models": budget})],
+            ("F", "A1"),
+            repeats=1,
+            mode="live",
+            settings=settings(),
+            client=client,
+        )
+    assert roles.count("researcher") == 1 and roles.count("critic") == int(budget > 4)
+    assert roles.count("writer") == roles.count("verify") == 2
+    for attempt in (full, control):
+        assert attempt.error is None
+        assert load_json(attempt.directory / "report.json")["stop_reason"] == "model_budget"
+        usage = load_json(attempt.directory / "usage.json")
+        assert usage["model_calls"] + usage["shared_model_calls"] <= budget
+        trace = load_jsonl(attempt.directory / "events.jsonl")
+        assert any(event["event_type"] == "repair_skipped" for event in trace)
+        assert not any(event["event_type"] == "supplement_result" for event in trace)
+
+
+@pytest.mark.parametrize("suffix", ["}", "}}", " extra", "{}", " []"])
+def test_live_review_accepts_only_one_surplus_brace(tmp_path, suffix):
+    from researchos.contracts import Review
+    from researchos.providers.chat import ChatClient, ModelError
+    from researchos.storage import Trace
+
+    payload = output(
+        {
+            "task_id": "check",
+            "verdict": "insufficient",
+            "stop_recommendation": True,
+            "summary": "A quoted } stays intact.",
+        }
+    ).json()
+    payload["choices"][0]["message"]["content"] += suffix
+
+    def handler(_):
+        return httpx.Response(200, json=payload)
+
+    path = tmp_path / "events.jsonl"
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        chat = ChatClient(
+            http, "https://example.org", "test", "mock-key", 9, Trace("test", path), float("inf")
+        )
+        if suffix == "}":
+            result = chat.structured("critic", "check", {}, Review, repair=False)
+            assert result.summary == "A quoted } stays intact."
+            assert load_jsonl(path)[-1]["event_type"] == "model_output_normalized"
+        else:
+            with pytest.raises(ModelError, match="invalid_output"):
+                chat.structured("critic", "check", {}, Review, repair=False)
+        assert chat.calls == 1
+
+
+def test_b1_honors_round_cap_and_can_repair_truncated_final(tmp_path, dataset):
+    from test_phase2_live import settings
+
+    from researchos.evaluation.quality import execute_public
+
+    calls = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        system, user = payload["messages"]
+        data = json.loads(user["content"])
+        role = system["content"].split("的 ")[1].split("。")[0]
+        if role == "verify":
+            return output({"items": [{"claim_id": "a", "verdict": "supported", "reason": "test"}]})
+        calls.append(data["search_allowed"])
+        if data["search_allowed"]:
+            return output(
+                {"query": {"terms": [["attention", "pooling"][len(calls) - 1]], "match": "any"}}
+            )
+        assert payload["max_tokens"] == 3600
+        if len(calls) == 3:
+            reply = output().json()
+            reply["choices"][0]["finish_reason"] = "length"
+            return httpx.Response(200, json=reply)
+        assert data["feedback"]
+        item = next(e for e in data["evidence"] if "attention" in e["text"])
+        return output(
+            {
+                "evidence_sufficient": True,
+                "draft": {
+                    "summary_claims": [
+                        {
+                            "claim_id": "a",
+                            "kind": "fact",
+                            "text": item["text"],
+                            "evidence_ids": [item["evidence_id"]],
+                        }
+                    ]
+                },
+            }
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        (run,) = execute_public(
+            tmp_path,
+            dataset,
+            dataset.tasks,
+            ("B1",),
+            mode="live",
+            repeats=1,
+            settings=settings(),
+            client=http,
+        )
+    assert calls == [True, True, False, False]
+    assert run.error is None and load_json(run.directory / "usage.json")["rounds"] == 2
+    assert load_json(run.directory / "report.json")["status"] == "completed"

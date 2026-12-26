@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { BookOpen, Download, ExternalLink, FileText, X } from 'lucide-vue-next'
-import { api, type Card, type Report, type Source } from '../api'
+import { api, type Card, type PdfLocation, type Report, type Source } from '../api'
 import { label, modeLabel, safeSourceUrl } from '../display'
 import ReportConversation from './ReportConversation.vue'
 import SavePaper from './SavePaper.vue'
+import PdfPreview from './PdfPreview.vue'
 
 const props = defineProps<{ runId: string; ready: boolean }>()
 const emit = defineEmits<{ openLibrary: [id: string] }>()
@@ -14,6 +15,7 @@ const card = ref<Card | null>(null)
 const error = ref('')
 const evidenceError = ref('')
 const drawer = ref<HTMLDialogElement>()
+const preview = ref<PdfLocation>()
 let loadSequence = 0
 let cardSequence = 0
 const sections = computed(() => {
@@ -27,6 +29,10 @@ const sections = computed(() => {
 const indexes = computed(() => Object.fromEntries(
   (report.value?.references ?? []).map(item => [item.evidence.evidence_id, item.number]),
 ))
+const pages = computed(() => Object.fromEntries(
+  (report.value?.references ?? []).filter(item => item.source.library_id)
+    .map(item => [item.evidence.evidence_id, item.evidence.locator.page]),
+))
 function paperKey(source: Source) {
   return source.work_id || source.doi?.toLowerCase() || source.arxiv_id || source.canonical_url || source.source_id
 }
@@ -35,7 +41,7 @@ const papers = computed(() => {
   const seen = new Set<string>()
   const fresh = (source: Source) => {
     const key = paperKey(source)
-    if (source.source_type !== 'paper' || seen.has(key)) return false
+    if (source.library_id || source.source_type !== 'paper' || seen.has(key)) return false
     seen.add(key)
     return true
   }
@@ -49,6 +55,7 @@ watch(() => [props.runId, props.ready] as const, async ([runId, ready]) => {
   const version = ++loadSequence
   cardSequence++
   drawer.value?.close()
+  preview.value = undefined
   report.value = null
   saved.value.clear()
   error.value = ''
@@ -61,17 +68,30 @@ watch(() => [props.runId, props.ready] as const, async ([runId, ready]) => {
   }
 }, { immediate: true })
 
-async function openEvidence(id: string) {
+function openPage(value: Card) {
+  const { source, evidence } = value
+  if (!value.verified || !source.library_id || !source.content_hash || !evidence.locator.page) return false
+  preview.value = {
+    paper_id: source.library_id, title: source.title, page: evidence.locator.page,
+    sha256: source.content_hash, excerpt: evidence.exact_span, section: evidence.locator.section,
+  }
+  return true
+}
+async function openEvidence(id: string, jump = false) {
   const version = ++cardSequence
   card.value = null
   evidenceError.value = ''
   await nextTick()
-  if (!drawer.value?.open) drawer.value?.showModal()
+  if (!jump && !drawer.value?.open) drawer.value?.showModal()
   try {
     const value = await api<Card>(`/api/runs/${props.runId}/evidence/${encodeURIComponent(id)}`)
-    if (version === cardSequence) card.value = value
+    if (version !== cardSequence) return
+    card.value = value
+    if (jump && !openPage(value)) drawer.value?.showModal()
   } catch (reason) {
-    if (version === cardSequence) evidenceError.value = (reason as Error).message
+    if (version !== cardSequence) return
+    evidenceError.value = (reason as Error).message
+    if (jump) drawer.value?.showModal()
   }
 }
 </script>
@@ -85,6 +105,7 @@ async function openEvidence(id: string) {
         <div class="tag-row"><span class="tag">{{ modeLabel(report.mode) }}</span><span class="tag">{{ label(report.status) }}</span></div>
         <h2>{{ report.title }}</h2>
         <p>{{ report.question }}</p>
+        <p v-if="report.library_titles?.length">所选 PDF · {{ report.library_titles.join('、') }}</p>
         <p v-if="report.publication_dates">检索日期范围 · {{ report.publication_dates.join(' 至 ') }}</p>
         <p v-if="report.research_date">研究基准日 · {{ report.research_date }}</p>
       </div>
@@ -99,8 +120,11 @@ async function openEvidence(id: string) {
       <ul>
         <li v-for="claim in section.claims" :key="claim.claim_id">
           <span>{{ claim.text }}</span>
-          <button v-for="id in claim.evidence_ids" :key="id" class="cite"
-            :aria-label="`查看引用 ${indexes[id] ?? id}`" @click="openEvidence(id)">[{{ indexes[id] ?? '·' }}]</button>
+          <span v-for="id in claim.evidence_ids" :key="id" class="citation">
+            <button class="cite" :aria-label="`查看引用 ${indexes[id] ?? id}`" @click="openEvidence(id)">[{{ indexes[id] ?? '·' }}]</button>
+            <button v-if="pages[id]" class="text-button" :aria-label="'打开引用 ' + indexes[id] + ' 第 ' + pages[id] + ' 页'"
+              @click="openEvidence(id, true)">第 {{ pages[id] }} 页</button>
+          </span>
         </li>
       </ul>
     </section>
@@ -108,7 +132,9 @@ async function openEvidence(id: string) {
       <h3>参考来源</h3>
       <div v-for="item in report.references" :key="item.number" class="paper-row">
         <button class="reference-row" @click="openEvidence(item.evidence.evidence_id)">
-          <span class="ref-num">{{ item.number }}</span><span>{{ item.source.title }}</span><ExternalLink :size="15" />
+          <span class="ref-num">{{ item.number }}</span>
+          <span>{{ item.source.title }}<template v-if="item.evidence.locator.page"> · 第 {{ item.evidence.locator.page }} 页</template></span>
+          <ExternalLink :size="15" />
         </button>
         <SavePaper v-if="papers.numbers.has(item.number)" :run-id="runId" :source-id="item.source.source_id"
           :paper-id="saved.get(paperKey(item.source))" @saved="saved.set(paperKey(item.source), $event)" @open="emit('openLibrary', $event)" />
@@ -137,8 +163,15 @@ async function openEvidence(id: string) {
     <div class="drawer-header"><h2 id="evidence-title">引用证据</h2><button class="icon-button" aria-label="关闭证据" @click="drawer?.close()"><X :size="21" /></button></div>
     <p v-if="evidenceError" class="notice danger" role="alert">{{ evidenceError }}</p>
     <template v-else-if="card">
-      <div class="tag-row"><span class="tag">{{ card.verified ? '原文可定位' : '定位失败' }}</span><span class="tag">{{ card.source.source_type === 'fictitious' ? '合成材料' : card.evidence.scope === 'abstract' ? '论文摘要' : card.evidence.scope }}</span></div>
+      <div class="tag-row"><span class="tag">{{ card.verified ? '原文可定位' : '定位失败' }}</span>
+        <span v-if="card.source.library_id" class="tag">PDF 快照 · 第 {{ card.evidence.locator.page }} 页</span>
+        <span v-else class="tag">{{ card.source.source_type === 'fictitious' ? '合成材料' : card.evidence.scope === 'abstract' ? '论文摘要' : card.evidence.scope }}</span>
+      </div>
       <h3>{{ card.source.title }}</h3>
+      <p v-if="card.evidence.locator.section" class="muted">{{ card.evidence.locator.section }}</p>
+      <button v-if="card.source.library_id && card.verified" class="button secondary compact" @click="openPage(card)">
+        <BookOpen :size="15" />打开 PDF 第 {{ card.evidence.locator.page }} 页
+      </button>
       <blockquote>{{ card.evidence.exact_span }}</blockquote>
       <dl class="evidence-meta">
         <template v-if="card.source.published_at">
@@ -156,15 +189,17 @@ async function openEvidence(id: string) {
         <a v-if="safeSourceUrl(card.source.canonical_url)" class="button secondary" :href="safeSourceUrl(card.source.canonical_url)" target="_blank" rel="noopener noreferrer">
           打开原始来源 <ExternalLink :size="15" />
         </a>
-        <SavePaper v-if="card.source.source_type === 'paper'" :run-id="runId" :source-id="card.source.source_id"
+        <SavePaper v-if="card.source.source_type === 'paper' && !card.source.library_id" :run-id="runId" :source-id="card.source.source_id"
           :paper-id="saved.get(paperKey(card.source))" @saved="card && saved.set(paperKey(card.source), $event)" @open="emit('openLibrary', $event)" />
       </div>
     </template>
     <p v-else role="status">正在读取证据…</p>
   </dialog>
+  <PdfPreview v-if="preview" :location="preview" @close="preview = undefined" />
 </template>
 
 <style scoped>
+.citation { white-space: nowrap; margin-right: 3px; }
 .paper-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-block: 5px; font-size: 13px; overflow-wrap: anywhere; }
 .paper-row + .paper-row { border-top: 1px solid var(--line); }
 .paper-row a { text-decoration: none; }

@@ -49,7 +49,6 @@ class Settings(BaseSettings):
             raise ConfigError("LLM_BASE_URL 应为 HTTPS 服务地址或本机 HTTP 地址") from None
 
     def check_mode(self, mode: Mode) -> None:
-        offline_command = 'researchos run --mode offline --question "甲和乙哪个更好？"'
         if mode == "live":
             required = {
                 "LLM_BASE_URL": self.llm_base_url,
@@ -59,7 +58,7 @@ class Settings(BaseSettings):
             missing = [name for name, value in required.items() if not value.strip()]
             if missing:
                 raise ConfigError(
-                    "live 配置缺少 " + ", ".join(missing) + f"。可先运行 {offline_command}"
+                    "live 配置缺少 " + ", ".join(missing) + "。请在 .env 或环境变量中补全模型配置"
                 )
             self.check_model_endpoint()
         if self.enable_remote_tracing:

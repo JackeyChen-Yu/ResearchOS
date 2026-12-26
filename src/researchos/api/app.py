@@ -3,7 +3,7 @@ import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
-from itertools import chain, islice
+from itertools import islice
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -18,12 +18,10 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from researchos.api.conversation import conversation_routes
 from researchos.api.jobs import BusyError, Jobs
-from researchos.api.library import library_routes
+from researchos.api.library import PDFVersions, library_routes, selected_pdfs
 from researchos.api.preferences import ConnectionStore, Preferences, connection_routes
 from researchos.api.views import (
     TERMINAL,
-    evaluation_paths,
-    evaluation_view,
     events_after,
     evidence_view,
     recent_runs,
@@ -39,10 +37,19 @@ from researchos.config import (
     Mode,
     Settings,
 )
-from researchos.contracts import Contract, PaperSort, PaperTool, Report, Request, ResearchOutput
+from researchos.contracts import (
+    Contract,
+    LibraryIDs,
+    PaperSort,
+    PaperTool,
+    Report,
+    Request,
+    ResearchOutput,
+)
+from researchos.persistence.library import Library
 from researchos.persistence.memory import Memory, Scope
 from researchos.publication_dates import DateRange, relative_publication_dates, validate_date_range
-from researchos.service import Decision, cancel_run, read_manifest
+from researchos.service import Decision, cancel_run
 
 LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
 DESKTOP_HEADER = "x-researchos-desktop"
@@ -66,6 +73,8 @@ class CreateRun(Contract):
     publication_dates: DateRange | None = None
     paper_sort: PaperSort | None = None
     report_language: Literal["zh", "en"] = "zh"
+    library_ids: LibraryIDs | None = None
+    pdf_versions: PDFVersions | None = None
 
 
 class ResumeRun(Contract):
@@ -87,11 +96,9 @@ def create_app(
     *,
     allowed_hosts: frozenset[str] = LOCAL,
     desktop_token: str | None = None,
-    bundled_evaluations: Path | None = None,
     connection_store: ConnectionStore | None = None,
 ) -> FastAPI:
     runs_dir = runs_dir.resolve()
-    evaluations = runs_dir / "evaluations"
     jobs = Jobs(runs_dir)
     preferences = Preferences(settings, connection_store)
 
@@ -198,9 +205,39 @@ def create_app(
         current = preferences.settings(profile)
         mode: Mode = "offline" if data.mode == "offline" else "live"
         access(mode, data.allow_external, current)
-        cap = data.max_model_calls or settings.max_model_calls
+        cap = min(data.max_model_calls or settings.max_model_calls, settings.max_model_calls)
         if mode == "live" and cap < 4:
             raise HTTPException(422, "模型研究至少需要 4 次模型请求额度")
+        if data.pdf_versions and not data.library_ids:
+            raise HTTPException(422, "请同时指定要研究的 PDF")
+        if data.library_ids:
+            if (
+                data.mode != "live"
+                or data.output != "report"
+                or data.paper_sources
+                or data.publication_dates
+                or data.publication_years
+                or data.paper_sort
+            ):
+                raise HTTPException(422, "所选 PDF 仅支持全文研究，不可混用外部检索条件")
+            corpus = selected_pdfs(
+                Library(settings.researchos_data_dir), data.library_ids, data.pdf_versions
+            )
+            request = Request(
+                question=data.question,
+                mode="live",
+                library_ids=data.library_ids,
+                max_tools=min(data.max_tools or 8, settings.max_tool_calls),
+                max_rounds=data.max_rounds or 3,
+                max_model_calls=min(cap, 8) if data.max_model_calls is None else cap,
+                require_approval=data.require_approval,
+                report_language=data.report_language,
+                max_estimated_tokens=settings.max_estimated_tokens,
+                max_concurrency=settings.max_concurrency,
+                max_active_seconds=settings.max_active_seconds,
+            )
+            directory = jobs.start(request, current, corpus=corpus)
+            return {"run_id": directory.name, "status": "queued"}
         sources: tuple[PaperTool, ...] = ("search_arxiv",) if profile.arxiv_enabled else ()
         if profile.openalex_enabled:
             sources += ("search_openalex",)
@@ -384,35 +421,6 @@ def create_app(
             return evidence_view(lookup(run_id), identifier)
         except FileNotFoundError as exc:
             raise HTTPException(404, str(exc)) from None
-
-    @app.get("/api/evaluations")
-    def list_evaluations() -> list[dict[str, object]]:
-        archive_roots = [evaluations]
-        if bundled_evaluations is not None:
-            archive_roots.append(bundled_evaluations)
-        paths: dict[str, Path] = {}
-        for directory in chain.from_iterable(map(evaluation_paths, archive_roots)):
-            paths.setdefault(directory.name, directory)
-        return [
-            {
-                "id": directory.name,
-                **read_manifest(directory),
-                "bundled": directory.parent != evaluations,
-            }
-            for directory in islice(paths.values(), 30)
-        ]
-
-    @app.get("/api/evaluations/{identifier}")
-    def evaluation(identifier: str) -> dict[str, object]:
-        try:
-            return evaluation_view(evaluations, identifier)
-        except FileNotFoundError:
-            if bundled_evaluations is not None:
-                try:
-                    return evaluation_view(bundled_evaluations, identifier)
-                except FileNotFoundError:
-                    pass
-            raise HTTPException(404, "未找到评测归档") from None
 
     @app.get("/api/memory")
     def memory() -> dict[str, object]:

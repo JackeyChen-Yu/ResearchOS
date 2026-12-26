@@ -16,18 +16,16 @@ from researchos.config import Settings
 pytestmark = pytest.mark.allow_hosts(["127.0.0.1"], allow_unix_socket=True)
 
 
-def test_desktop_bootstrap_protects_routes_and_exposes_bundled_archive(tmp_path):
+def test_desktop_bootstrap_protects_routes_without_bundled_archives(tmp_path):
     web = tmp_path / "web"
     (web / "assets").mkdir(parents=True)
     (web / "assets" / "test.js").write_text("console.log('ready')", encoding="utf-8")
     (web / "index.html").write_text("<title>ResearchOS</title>", encoding="utf-8")
-    archive_root = Path(__file__).resolve().parents[1] / "examples" / "phase6"
     app = create_app(
         Settings(_env_file=None, researchos_data_dir=tmp_path),
         tmp_path / "runs",
         web,
         desktop_token="test-desktop-token",
-        bundled_evaluations=archive_root,
     )
     with TestClient(app, base_url="http://127.0.0.1:1234") as client:
         assert client.get("/").status_code == 403
@@ -47,9 +45,7 @@ def test_desktop_bootstrap_protects_routes_and_exposes_bundled_archive(tmp_path)
         assert (
             client.get("/api/config", headers={"Origin": "https://example.org"}).status_code == 403
         )
-        archives = client.get("/api/evaluations").json()
-        assert any(item["id"] == "frozen" and item["bundled"] for item in archives)
-        assert client.get("/api/evaluations/frozen").json()["manifest"]["attempts"] == 200
+        assert client.get("/api/evaluations").status_code == 404
 
 
 def test_desktop_settings_import_and_reload_without_exposing_secrets(tmp_path):
