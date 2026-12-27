@@ -14,13 +14,14 @@ onMounted(() => dialog.value?.showModal())
   <dialog ref="dialog" aria-label="查看 PDF 原页" @close="emit('close')">
     <header>
       <h2>{{ location.title }}</h2>
-      <button class="icon-button" aria-label="关闭原页" @click="dialog?.close()"><X :size="20" /></button>
+      <button class="icon-button" autofocus aria-label="关闭原页" @click="dialog?.close()"><X :size="20" /></button>
     </header>
     <details>
       <summary>原文片段 · 第 {{ location.page }} 页<template v-if="location.section"> · {{ location.section }}</template></summary>
       <p>{{ location.excerpt }}</p>
     </details>
-    <PdfReader :paper-id="location.paper_id" :initial-page="location.page" :expected-digest="location.sha256" />
+    <PdfReader :paper-id="location.paper_id" :initial-page="location.page" :expected-digest="location.sha256"
+      :citation="location.excerpt" />
   </dialog>
 </template>
 

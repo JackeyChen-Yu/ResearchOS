@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -10,17 +10,74 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import Field, HttpUrl, computed_field, field_validator
+from pydantic import Field, HttpUrl, ValidationError, computed_field, field_validator
 
 from researchos.contracts import Contract
-from researchos.tools.fulltext import FullTextError
+from researchos.persistence.sqlite_paths import sqlite_path
+from researchos.tools.fulltext import MAX_PDF_BYTES, FullTextError
 from researchos.tools.local import Fixture, LocalCorpus, PDFPage
 from researchos.tools.papers import arxiv_parts
-from researchos.tools.pdf_index import EXTRACTION_VERSION, extract_pages
+from researchos.tools.pdf_index import EXTRACTION_VERSION, MAX_PAGES, MAX_TEXT, extract_pages
 
 type ReadingStatus = Literal["unread", "reading", "read"]
 type Tag = Annotated[str, Field(min_length=1, max_length=40)]
 type Author = Annotated[str, Field(min_length=1, max_length=200)]
+
+# A single paper must fit within the portable catalog limit. Newer SQLite versions
+# can check its UTF-8 byte count without loading the entire text into memory.
+MAX_METADATA_BYTES = 32 * 1024**2
+_METADATA_SIZE = (
+    "octet_length(metadata)"
+    if sqlite3.sqlite_version_info >= (3, 43, 0)
+    else "length(CAST(metadata AS BLOB))"
+)
+METADATA_SQL = f"CASE WHEN {_METADATA_SIZE} <= ? THEN CAST(metadata AS BLOB) END"
+
+
+def _page_checksum(paper_id: str, digest: str, payload: bytes) -> bytes:
+    checksum = sha256(f"{paper_id}:{digest}:{EXTRACTION_VERSION}:".encode())
+    checksum.update(payload)
+    return checksum.digest()
+
+
+def _cached_pages(
+    paper_id: str, digest: str, payload: bytes | None, checksum: bytes | None
+) -> list[str] | None:
+    if payload is None or checksum is None or checksum != _page_checksum(paper_id, digest, payload):
+        return None
+    try:
+        pages = json.loads(payload)
+    except (ValueError, RecursionError):
+        return None
+    if (
+        not isinstance(pages, list)
+        or len(pages) > MAX_PAGES
+        or not any(pages)
+        or any(
+            not isinstance(p, str) or len(p) > 50_000 or "\x00" in p or p.strip() != p
+            for p in pages
+        )
+        or sum(map(len, pages)) > MAX_TEXT
+    ):
+        return None
+    return pages
+
+
+def page_documents(
+    key: str, title: str, digest: str, pages: list[str], url: str | None = None
+) -> Iterator[Fixture]:
+    """Keep physical page numbers, including when a preceding page is empty."""
+    for number, text in enumerate(pages, 1):
+        if text:
+            yield Fixture(
+                id=f"pdf-{key}-{number}",
+                title=title,
+                canonical_url=HttpUrl(url) if url else None,
+                source_type="paper",
+                tags=(),
+                text=text,
+                pdf=PDFPage(paper_id=key, sha256=digest, page=number, total=len(pages)),
+            )
 
 
 class PaperEdit(Contract):
@@ -54,6 +111,17 @@ class LibraryPaper(PaperEdit):
     def has_pdf(self) -> bool:
         return self.pdf_bytes > 0
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def revision(self) -> str:
+        """Content revision for editors. A scroll in another reader is not a text edit."""
+        payload = self.model_dump_json(exclude_computed_fields=True, exclude={"updated_at", "page"})
+        return sha256(payload.encode()).hexdigest()
+
+    def check_revision(self, expected: str | None) -> None:
+        if expected is not None and self.revision != expected:
+            raise LibraryConflict("这篇论文已在其他窗口更新，请核对最新版本")
+
 
 class PaperMissing(LookupError):
     pass
@@ -63,9 +131,24 @@ class LibraryConflict(ValueError):
     pass
 
 
+def _metadata(raw: bytes | None, paper_id: str) -> LibraryPaper:
+    if raw is None:
+        raise LibraryConflict("单条论文信息超过 32 MiB，请检查本机论文库")
+    try:
+        item = LibraryPaper.model_validate_json(raw)
+    except ValidationError:
+        raise LibraryConflict("论文信息损坏，请检查本机论文库") from None
+    # The UUID default is only for new papers. An unchecked id here could
+    # redirect an editor's next upsert to an entirely different library row.
+    if "id" not in item.model_fields_set or item.id != paper_id:
+        raise LibraryConflict("论文信息与本机记录的标识不一致，请检查论文库")
+    return item
+
+
 class Library:
-    def __init__(self, root: Path):
-        self.path = root / "library.sqlite3"
+    def __init__(self, root: Path, *, on_pdf_repair: Callable[[], None] | None = None):
+        self.path = sqlite_path(root / "library.sqlite3")
+        self._on_pdf_repair = on_pdf_repair
 
     @contextmanager
     def _db(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:
@@ -89,6 +172,40 @@ class Library:
                     id TEXT PRIMARY KEY REFERENCES pdfs(id) ON DELETE CASCADE,
                     digest TEXT NOT NULL, version INTEGER NOT NULL, pages TEXT NOT NULL
                 );
+                -- Older clients insert four values into pdf_text without a column list.
+                CREATE TABLE IF NOT EXISTS pdf_text_checks(
+                    id TEXT PRIMARY KEY REFERENCES pdf_text(id) ON DELETE CASCADE,
+                    checksum BLOB NOT NULL
+                );
+                -- Also invalidate on direct SQL writes, including INSERT OR REPLACE
+                -- from a connection without foreign keys enabled.
+                CREATE TRIGGER IF NOT EXISTS invalidate_pdf_update
+                AFTER UPDATE OF data, digest ON pdfs
+                WHEN OLD.data IS NOT NEW.data OR OLD.digest IS NOT NEW.digest
+                BEGIN
+                    DELETE FROM pdf_text_checks WHERE id=OLD.id;
+                    DELETE FROM pdf_text WHERE id=OLD.id;
+                END;
+                CREATE TRIGGER IF NOT EXISTS invalidate_pdf_insert
+                AFTER INSERT ON pdfs
+                BEGIN
+                    DELETE FROM pdf_text_checks WHERE id=NEW.id;
+                    DELETE FROM pdf_text WHERE id=NEW.id;
+                END;
+                CREATE TRIGGER IF NOT EXISTS invalidate_pdf_delete
+                AFTER DELETE ON pdfs
+                BEGIN
+                    DELETE FROM pdf_text_checks WHERE id=OLD.id;
+                    DELETE FROM pdf_text WHERE id=OLD.id;
+                END;
+                -- A metadata-only restore can reclaim a previously deleted paper ID
+                -- without ever inserting a PDF. Do not inherit an orphaned index.
+                CREATE TRIGGER IF NOT EXISTS invalidate_paper_insert
+                AFTER INSERT ON papers WHEN NOT EXISTS (SELECT 1 FROM pdfs WHERE id=NEW.id)
+                BEGIN
+                    DELETE FROM pdf_text_checks WHERE id=NEW.id;
+                    DELETE FROM pdf_text WHERE id=NEW.id;
+                END;
             """)
             if write:
                 db.execute("BEGIN IMMEDIATE")
@@ -97,15 +214,19 @@ class Library:
     @staticmethod
     def _read(db: sqlite3.Connection, paper_id: str) -> LibraryPaper:
         row = db.execute(
-            "SELECT metadata, digest FROM papers LEFT JOIN pdfs USING(id) WHERE id=?", (paper_id,)
+            f"SELECT {METADATA_SQL}, digest FROM papers LEFT JOIN pdfs USING(id) WHERE id=?",
+            (MAX_METADATA_BYTES, paper_id),
         ).fetchone()
         if row is None:
             raise PaperMissing("未找到这篇论文")
-        return LibraryPaper.model_validate_json(row[0]).model_copy(update={"pdf_sha256": row[1]})
+        return _metadata(row[0], paper_id).model_copy(update={"pdf_sha256": row[1]})
 
     @staticmethod
     def _save(db: sqlite3.Connection, paper: LibraryPaper) -> LibraryPaper:
         paper = paper.model_copy(update={"updated_at": datetime.now(UTC)})
+        metadata = paper.model_dump_json(exclude_computed_fields=True, exclude={"pdf_sha256"})
+        if len(metadata.encode()) > MAX_METADATA_BYTES:
+            raise LibraryConflict("单条论文信息超过 32 MiB，请缩减内容")
         db.execute(
             """INSERT INTO papers VALUES (?,?,?,?,?,?)
                ON CONFLICT(id) DO UPDATE SET doi=excluded.doi, arxiv=excluded.arxiv,
@@ -116,7 +237,7 @@ class Library:
                 arxiv_parts(paper.arxiv_id)[0],
                 paper.canonical_url,
                 paper.updated_at.isoformat(),
-                paper.model_dump_json(exclude={"has_pdf", "pdf_sha256"}),
+                metadata,
             ),
         )
         return paper
@@ -124,13 +245,14 @@ class Library:
     def papers(self) -> list[LibraryPaper]:
         if not self.path.exists():
             return []
-        with self._db() as db:
+        sql = (
+            f"SELECT {METADATA_SQL}, digest, papers.id FROM papers LEFT JOIN pdfs USING(id) "
+            "ORDER BY updated_at DESC"
+        )
+        with self._db() as db, closing(db.execute(sql, (MAX_METADATA_BYTES,))) as rows:
             return [
-                LibraryPaper.model_validate_json(raw).model_copy(update={"pdf_sha256": digest})
-                for raw, digest in db.execute(
-                    "SELECT metadata, digest FROM papers LEFT JOIN pdfs USING(id) "
-                    "ORDER BY updated_at DESC"
-                )
+                _metadata(raw, key).model_copy(update={"pdf_sha256": digest})
+                for raw, digest, key in rows
             ]
 
     def get(self, paper_id: str) -> LibraryPaper:
@@ -164,104 +286,195 @@ class Library:
                 paper = previous.model_copy(update=changes)
             return self._save(db, paper)
 
-    def edit(self, paper_id: str, changes: PaperEdit) -> LibraryPaper:
+    def edit(
+        self,
+        paper_id: str,
+        changes: PaperEdit,
+        *,
+        revision: str | None = None,
+        pdf_sha256: str | None = None,
+    ) -> LibraryPaper:
         with self._db(write=True) as db:
             paper = self._read(db, paper_id)
+            paper.check_revision(revision)
+            if pdf_sha256 is not None and pdf_sha256 != paper.pdf_sha256:
+                raise LibraryConflict("PDF 已移除或更换，无法保存旧文件的阅读进度")
             return self._save(db, paper.model_copy(update=changes.model_dump(exclude_unset=True)))
 
-    def put_pdf(self, data: bytes, *, paper_id: str | None = None, title: str = "") -> LibraryPaper:
+    def put_pdf(
+        self,
+        data: bytes,
+        *,
+        paper_id: str | None = None,
+        title: str = "",
+        revision: str | None = None,
+    ) -> LibraryPaper:
         digest = sha256(data).hexdigest()
         with self._db(write=True) as db:
+            target = self._read(db, paper_id) if paper_id else None
+            if target is not None:
+                target.check_revision(revision)
             existing = db.execute("SELECT id FROM pdfs WHERE digest=?", (digest,)).fetchone()
             if existing:
                 if paper_id and paper_id != existing[0]:
                     raise LibraryConflict("此 PDF 已关联到另一篇论文，请核对后重试")
-                return self._read(db, existing[0])
-            paper = self._read(db, paper_id) if paper_id else LibraryPaper(title=title)
-            if paper.has_pdf:
-                raise LibraryConflict("已有 PDF，请先移除旧文件再关联")
-            saved = self._save(
-                db,
-                paper.model_copy(update={"pdf_bytes": len(data), "pdf_sha256": digest, "page": 1}),
-            )
-            db.execute("INSERT INTO pdfs VALUES (?,?,?)", (saved.id, digest, data))
-            return saved
+                saved = self._read(db, existing[0])
+                # A matching original can restore a damaged blob. Healthy duplicates leave
+                # both the user's metadata and derived caches intact.
+                repaired = db.execute(
+                    "UPDATE pdfs SET data=?1 WHERE id=?2 AND digest=?3 AND data IS NOT ?1",
+                    (data, saved.id, digest),
+                ).rowcount
+            else:
+                paper = target or LibraryPaper(title=title)
+                if paper.has_pdf:
+                    raise LibraryConflict("已有 PDF，请先移除旧文件再关联")
+                saved = self._save(
+                    db,
+                    paper.model_copy(
+                        update={"pdf_bytes": len(data), "pdf_sha256": digest, "page": 1}
+                    ),
+                )
+                db.execute("INSERT INTO pdfs VALUES (?,?,?)", (saved.id, digest, data))
+                return saved
+        if repaired and self._on_pdf_repair:
+            self._on_pdf_repair()
+        return saved
+
+    def check_pdf_versions(self, versions: dict[str, str]) -> None:
+        """Recheck a preview without loading blobs unless its page cache disappeared."""
+        if not 1 <= len(versions) <= 3:
+            raise LibraryConflict("请选择 1 至 3 篇不同论文")
+        slots = ",".join("?" for _ in versions)
+        with self._db() as db:
+            rows = db.execute(
+                f"""SELECT pdfs.id, pdfs.digest, pdf_text.id FROM pdfs
+                    LEFT JOIN pdf_text USING(id) WHERE pdfs.id IN ({slots})""",
+                tuple(versions),
+            ).fetchall()
+        current = {key: digest for key, digest, _ in rows}
+        if current.keys() != versions.keys():
+            raise PaperMissing("查找期间 PDF 已移除，请重新选择论文")
+        if current != versions:
+            raise LibraryConflict("查找期间 PDF 已更换，请确认后重新查找")
+        for key, digest, cached in rows:
+            if cached is None:
+                self.pdf(key, digest)
 
     def pdf(self, paper_id: str, expected_digest: str | None = None) -> tuple[str, bytes]:
         with self._db() as db:
             row = db.execute(
-                "SELECT metadata, data, digest FROM papers JOIN pdfs USING(id) WHERE id=?",
-                (paper_id,),
+                f"""SELECT {METADATA_SQL},
+                          CASE WHEN typeof(data)='blob' AND length(data)<=? THEN data END, digest
+                   FROM papers JOIN pdfs USING(id) WHERE id=?""",
+                (MAX_METADATA_BYTES, MAX_PDF_BYTES, paper_id),
             ).fetchone()
             if row is None:
                 raise PaperMissing("未找到 PDF，请先下载或导入")
-            if expected_digest and (
-                row[2] != expected_digest or sha256(row[1]).hexdigest() != expected_digest
+            if (
+                row[1] is None
+                or (expected_digest is not None and row[2] != expected_digest)
+                or sha256(row[1]).hexdigest() != row[2]
             ):
-                raise LibraryConflict("PDF 已更换，无法跳转到原始版本")
-            return LibraryPaper.model_validate_json(row[0]).title, bytes(row[1])
+                raise LibraryConflict("PDF 已更换或损坏，无法使用原始版本")
+            return _metadata(row[0], paper_id).title, bytes(row[1])
 
-    def _pages(self, paper_id: str) -> tuple[LibraryPaper, str, list[str]]:
+    def _pages(
+        self,
+        paper_id: str,
+        *,
+        preview: bool = False,
+        check: Callable[[], None] | None = None,
+    ) -> tuple[LibraryPaper, str, list[str]]:
+        if check:
+            check()
         with self._db() as db:
             row = db.execute(
-                """SELECT metadata, pdfs.digest, pages FROM papers JOIN pdfs USING(id)
+                f"""SELECT {METADATA_SQL}, pdfs.digest, CAST(pages AS BLOB), checksum
+                   FROM papers JOIN pdfs USING(id)
                    LEFT JOIN pdf_text ON pdf_text.id=pdfs.id AND pdf_text.digest=pdfs.digest
-                    AND pdf_text.version=? WHERE papers.id=?""",
-                (EXTRACTION_VERSION, paper_id),
+                    AND pdf_text.version=? AND typeof(pages)='text'
+                    AND length(CAST(pages AS BLOB))<=?
+                   LEFT JOIN pdf_text_checks ON pdf_text_checks.id=pdf_text.id
+                    AND typeof(checksum)='blob' AND length(checksum)=32
+                   WHERE papers.id=?""",
+                # At most six UTF-8 bytes per JSON-escaped character plus delimiters.
+                (MAX_METADATA_BYTES, EXTRACTION_VERSION, 6 * MAX_TEXT + 4 * MAX_PAGES, paper_id),
             ).fetchone()
         if row is None:
             raise PaperMissing("所选论文缺少 PDF，请刷新论文库后重试")
-        paper = LibraryPaper.model_validate_json(row[0])
+        paper = _metadata(row[0], paper_id)
         digest = str(row[1])
-        if row[2] is not None:
-            return paper, digest, json.loads(row[2])
+        cached = _cached_pages(paper_id, digest, row[2], row[3])
+        if check:
+            check()
+        if cached is not None:
+            if not preview:
+                # SQL triggers cannot observe out-of-band damage or incremental blob writes.
+                # Research and checkpoint recovery always verify the actual source bytes.
+                self.pdf(paper_id, digest)
+            return paper, digest, cached
         # Extract outside the transaction. Never save an index under a replacement file.
         _, blob = self.pdf(paper_id, digest)
         try:
-            pages = extract_pages(blob)
+            pages = extract_pages(blob, check=check)
         except FullTextError as exc:
             raise FullTextError(f"《{paper.title}》{exc}") from None
+        payload = json.dumps(pages, ensure_ascii=False)
+        checksum = _page_checksum(paper_id, digest, payload.encode())
+        if check:
+            check()
         with self._db(write=True) as db:
+            if check:
+                check()
             if not db.execute(
                 """INSERT OR REPLACE INTO pdf_text
-                   SELECT id,digest,?,? FROM pdfs WHERE id=? AND digest=?""",
-                (EXTRACTION_VERSION, json.dumps(pages, ensure_ascii=False), paper_id, digest),
+                   SELECT id,digest,?,? FROM pdfs WHERE id=? AND digest=? AND data IS ?""",
+                (EXTRACTION_VERSION, payload, paper_id, digest, blob),
             ).rowcount:
                 raise LibraryConflict("建立索引时 PDF 已更换，请重新选择")
+            db.execute("INSERT OR REPLACE INTO pdf_text_checks VALUES (?,?)", (paper_id, checksum))
+            # A cancellation during the write rolls back the pages and their checksum together.
+            if check:
+                check()
         return paper, digest, pages
 
-    def corpus(self, paper_ids: tuple[str, ...]) -> LocalCorpus:
+    def corpus(
+        self,
+        paper_ids: tuple[str, ...],
+        *,
+        preview: bool = False,
+        check: Callable[[], None] | None = None,
+    ) -> LocalCorpus:
         if not 1 <= len(paper_ids) <= 3 or len(set(paper_ids)) != len(paper_ids):
             raise LibraryConflict("请选择 1 至 3 篇不同论文")
-        documents = []
+        documents: list[Fixture] = []
         for key in paper_ids:
-            paper, digest, pages = self._pages(key)
-            for number, text in enumerate(pages, 1):
-                if text:
-                    documents.append(
-                        Fixture(
-                            id=f"pdf-{key}-{number}",
-                            title=paper.title,
-                            canonical_url=HttpUrl(paper.canonical_url)
-                            if paper.canonical_url
-                            else None,
-                            source_type="paper",
-                            tags=(),
-                            text=text,
-                            pdf=PDFPage(paper_id=key, sha256=digest, page=number, total=len(pages)),
-                        )
-                    )
-        return LocalCorpus(documents)
+            paper, digest, pages = self._pages(key, preview=preview, check=check)
+            documents.extend(page_documents(key, paper.title, digest, pages, paper.canonical_url))
+        return LocalCorpus(documents, check=check)
 
-    def remove_pdf(self, paper_id: str) -> LibraryPaper:
+    @staticmethod
+    def _remove_attachment(db: sqlite3.Connection, paper_id: str) -> None:
+        if not db.execute("DELETE FROM pdfs WHERE id=?", (paper_id,)).rowcount:
+            # Older databases may already lack the parent row. Neither cascading
+            # foreign keys nor a DELETE trigger will fire in that case.
+            db.execute("DELETE FROM pdf_text_checks WHERE id=?", (paper_id,))
+            db.execute("DELETE FROM pdf_text WHERE id=?", (paper_id,))
+
+    def remove_pdf(self, paper_id: str, *, revision: str | None = None) -> LibraryPaper:
         with self._db(write=True) as db:
             paper = self._read(db, paper_id)
-            db.execute("DELETE FROM pdfs WHERE id=?", (paper_id,))
+            paper.check_revision(revision)
+            self._remove_attachment(db, paper_id)
             return self._save(
                 db, paper.model_copy(update={"pdf_bytes": 0, "pdf_sha256": None, "page": 1})
             )
 
-    def delete(self, paper_id: str) -> None:
+    def delete(self, paper_id: str, *, revision: str | None = None) -> None:
         with self._db(write=True) as db:
+            if revision is not None:
+                self._read(db, paper_id).check_revision(revision)
+            self._remove_attachment(db, paper_id)
             if not db.execute("DELETE FROM papers WHERE id=?", (paper_id,)).rowcount:
                 raise PaperMissing("未找到这篇论文")

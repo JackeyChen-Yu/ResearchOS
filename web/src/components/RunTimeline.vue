@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Activity, GitBranch, Layers3, Workflow } from 'lucide-vue-next'
 import type { Run, TraceEvent } from '../api'
 import { eventLabels, isActive, label, significant } from '../display'
+import RunUsage from './RunUsage.vue'
 
 const props = defineProps<{ run: Run | null; events: TraceEvent[]; connected: boolean }>()
 const timeline = computed(() => props.events.filter(item => significant.has(item.event_type)).slice(-24).reverse())
@@ -48,21 +49,11 @@ const clock = (time: string) => new Date(time).toLocaleTimeString('zh-CN', {
         <span>{{ index + 1 }}</span>{{ name }}
       </li>
     </ol>
-    <div v-if="run?.remaining" class="run-budget">
-      <span>轮次 <strong>{{ run.plans.length }} / {{ run.remaining.rounds }}</strong></span>
-      <span v-if="run.mode !== 'offline' && run.source_count">已找到 <strong>{{ run.source_count }}</strong> 条来源</span>
-      <span>已用检索 <strong>{{ run.usage.local_tool_calls + run.usage.external_tool_calls }}</strong></span>
-      <span>剩余检索 <strong>{{ run.remaining.tools }}</strong></span>
-      <template v-if="run.mode === 'live'">
-        <span>模型请求 <strong>{{ run.usage.model_calls }}</strong></span>
-        <span>剩余模型 <strong>{{ run.remaining.models }}</strong></span>
-        <span v-if="run.usage.input_tokens != null">Token <strong>{{ run.usage.input_tokens + (run.usage.output_tokens ?? 0) }}</strong></span>
-        <span v-if="run.report_ready && run.usage.cost == null">费用未知</span>
-      </template>
-    </div>
+    <RunUsage v-if="run" :run="run" />
     <div v-if="searchScope" class="stop-note">{{ searchScope }}</div>
     <div v-if="run?.stop_reason" class="stop-note">停止原因 · {{ label(run.stop_reason) }}</div>
     <details v-if="run?.gap" class="gap-note"><summary><GitBranch :size="17" /> 证据缺口</summary><p>{{ run.gap.description }}</p></details>
+    <slot />
     <details v-if="plan" class="plan-region">
       <summary><Layers3 :size="16" /> 第 {{ plan.version }} 轮检索计划</summary>
       <ul>
@@ -81,14 +72,14 @@ const clock = (time: string) => new Date(time).toLocaleTimeString('zh-CN', {
           <span class="event-dot"></span>
           <div class="event-body">
             <div><strong>{{ eventLabels[event.event_type] }}</strong><time :datetime="event.timestamp">{{ clock(event.timestamp) }}</time></div>
-            <p>{{ event.public_summary }}</p>
-            <small v-if="event.details.task_ids?.length">{{ event.details.task_ids.join(' · ') }}</small>
+            <p>{{ label(event.public_summary) }}</p>
+            <small v-if="event.details?.task_ids?.length">{{ event.details.task_ids.join(' · ') }}</small>
           </div>
         </li>
       </ol>
       <div v-else class="empty-state">
         <Workflow :size="27" />
-        <p>{{ run ? '正在等待首个运行事件…' : '发起研究后，事件会显示在这里。' }}</p>
+        <p>{{ !run ? '正在读取研究进度…' : isActive(run.status) ? '正在等待首个运行事件…' : '暂无可显示的事件记录。' }}</p>
       </div>
     </div>
   </section>

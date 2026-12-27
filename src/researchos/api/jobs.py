@@ -1,10 +1,13 @@
-from collections.abc import Callable
+import os
+import stat
+import sys
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 from shutil import rmtree
 from threading import RLock
-from uuid import uuid4
+from uuid import UUID
 
 import httpx
 
@@ -21,9 +24,73 @@ from researchos.service import (
 from researchos.storage import write_json
 from researchos.tools.local import LocalCorpus, default_corpus
 
+REMOVING = ".removing-"
+
 
 class BusyError(ValueError):
     """The requested execution is already queued or running."""
+
+
+def _plain_directory(path: Path) -> os.stat_result:
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or _reparse(info):
+        raise ValueError("研究目录不是普通目录")
+    return info
+
+
+def _reparse(info: os.stat_result) -> bool:
+    return bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _require_absent(path: Path) -> None:
+    try:
+        path.lstat()  # A dangling link also occupies the name.
+    except FileNotFoundError:
+        return
+    raise BusyError("同名研究记录或清理任务已存在")
+
+
+def _check_contents(directory: Path) -> None:
+    folders = [directory]
+    while folders:
+        with os.scandir(folders.pop()) as entries:
+            for item in entries:
+                child = Path(item.path)
+                info = child.lstat()  # DirEntry.stat lacks a link count on Windows.
+                if stat.S_ISDIR(info.st_mode) and not _reparse(info):
+                    folders.append(child)
+                elif _reparse(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    raise ValueError("研究目录中存在链接或特殊文件，无法安全清理")
+
+
+@contextmanager
+def _deletion_lock(path: Path, run_id: str, *, inspect: bool) -> Iterator[None]:
+    # Keep the lock outside the files rmtree may unlink before finishing.
+    if sys.platform == "win32":
+        sibling = path.with_name(f"{REMOVING}{run_id}.lock")
+        if inspect:
+            _require_absent(sibling)
+            yield
+            return
+        try:
+            fd = os.open(sibling, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_TEMPORARY)
+        except FileExistsError:
+            raise BusyError("该研究正在清理") from None
+    else:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if sys.platform != "win32":
+            from fcntl import LOCK_EX, LOCK_NB, flock
+
+            try:
+                flock(fd, LOCK_EX | LOCK_NB)
+            except BlockingIOError:
+                raise BusyError("该研究正在清理") from None
+            if not os.path.samestat(os.fstat(fd), path.lstat()):
+                raise ValueError("研究目录已更换")
+        yield
+    finally:
+        os.close(fd)
 
 
 class Jobs:
@@ -37,6 +104,11 @@ class Jobs:
         with self.lock:
             pending = self.running.get(run_id)
             return pending is not None and not pending.done()
+
+    def pending_count(self) -> int:
+        """Only count work that this particular engine would interrupt on quit."""
+        with self.lock:
+            return sum(not task.done() for task in self.running.values())
 
     def _submit(self, directory: Path, settings: Settings, action: Callable[[], object]) -> None:
         with self.lock:
@@ -120,15 +192,74 @@ class Jobs:
             ),
         )
 
-    def delete(self, directory: Path) -> None:
-        with self.lock:
-            if self.active(directory.name):
+    def _check_directory(self, directory: Path, *, inspect: bool = False) -> os.stat_result:
+        _plain_directory(self.root)
+        info = _plain_directory(directory)
+        resolved = directory.resolve(strict=True)
+        if resolved.parent != self.root.resolve(strict=True) or resolved.name != directory.name:
+            raise ValueError("研究目录路径不一致")
+        # On a case-insensitive volume resolve() may retain the requested spelling.
+        # Inspection already uses the actual names from scandir. Check again on deletion.
+        if not inspect:
+            with os.scandir(self.root) as entries:
+                if not any(item.name == directory.name for item in entries):
+                    raise ValueError("研究目录名称不匹配")
+        return info
+
+    @contextmanager
+    def _deletion(self, run_id: str, *, retry: bool, inspect: bool = False) -> Iterator[Path]:
+        if len(run_id) != 36 or str(UUID(run_id)) != run_id:
+            raise ValueError("运行 ID 必须是规范 UUID")
+        original = self.root / run_id
+        removed = self.root / f"{REMOVING}{run_id}"
+        directory = removed if retry else original
+        before = self._check_directory(directory, inspect=inspect)
+        with _deletion_lock(directory, run_id, inspect=inspect):
+            if self.active(run_id):
                 raise BusyError("请停止运行，等待当前请求结束后再删除")
-            removed = self.root / f".removed-{uuid4()}"
-            # A separate CLI process may hold the run lock when this API has no worker.
-            with exclusive_run(directory):
-                directory.rename(removed)
-        rmtree(removed)
+            _require_absent(original if retry else removed)
+            _check_contents(directory)
+            if not retry:
+                # Hold the queue and CLI locks only until the original name disappears.
+                with self.lock, exclusive_run(original):
+                    if self.active(run_id):
+                        raise BusyError("请停止运行，等待当前请求结束后再删除")
+                    _require_absent(removed)
+                    if not os.path.samestat(before, self._check_directory(original)):
+                        raise ValueError("研究目录已更换")
+                    original.rename(removed)
+            _require_absent(original)
+            if not os.path.samestat(before, self._check_directory(removed, inspect=inspect)):
+                raise ValueError("研究目录已更换")
+            yield removed
+
+    def delete(self, directory: Path) -> None:
+        if directory.parent != self.root:
+            raise ValueError("研究目录不在当前工作区")
+        with self._deletion(directory.name, retry=False) as removed:
+            rmtree(removed)
+
+    def pending_deletions(self) -> list[str]:
+        pending = []
+        try:
+            _plain_directory(self.root)
+            with os.scandir(self.root) as entries:
+                for item in entries:
+                    if not item.name.startswith(REMOVING):
+                        continue
+                    run_id = item.name.removeprefix(REMOVING)
+                    try:
+                        with self._deletion(run_id, retry=True, inspect=True):
+                            pending.append(run_id)
+                    except (OSError, ValueError):
+                        continue
+        except (FileNotFoundError, NotADirectoryError, ValueError):
+            return []
+        return sorted(pending)
+
+    def retry_deletion(self, run_id: str) -> None:
+        with self._deletion(run_id, retry=True) as removed:
+            rmtree(removed)
 
     def close(self) -> None:
         with self.lock:

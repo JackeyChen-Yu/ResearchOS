@@ -5,7 +5,9 @@ import { join, resolve } from 'node:path'
 
 const repo = resolve(process.cwd(), '..')
 const testRoot = mkdtempSync(join(tmpdir(), 'researchos-browser-'))
-const binary = process.env.RESEARCHOS_BIN || join(repo, '.venv', 'bin', 'researchos')
+const binary = process.env.RESEARCHOS_BIN || (process.platform === 'win32'
+  ? join(repo, '.venv', 'Scripts', 'researchos.exe')
+  : join(repo, '.venv', 'bin', 'researchos'))
 const env = {
   ...process.env,
   RESEARCHOS_MODE: 'offline',
@@ -17,10 +19,18 @@ const env = {
   RESEARCHOS_DATA_DIR: join(testRoot, 'data'),
 }
 const runs = join(testRoot, 'runs')
+delete env.EMBEDDING_MODEL_DIR
+delete env.RERANKER_MODEL_DIR
+if (process.env.RESEARCHOS_E2E_MODELS) {
+  const root = resolve(process.env.RESEARCHOS_E2E_MODELS)
+  env.EMBEDDING_MODEL_DIR = join(root, 'multilingual-e5-small')
+  env.RERANKER_MODEL_DIR = join(root, 'mmarco-minilm')
+}
+// Use the disposable profile as the working directory so Settings cannot load a developer's .env.
 const server = spawn(binary, [
   'serve', '--port', process.env.RESEARCHOS_E2E_PORT || '8795',
   '--runs-dir', runs, '--web-dir', join(repo, 'web', 'dist'),
-], { cwd: repo, env, stdio: 'inherit' })
+], { cwd: testRoot, env, stdio: 'inherit' })
 process.on('SIGTERM', () => server.kill('SIGTERM'))
 process.on('SIGINT', () => server.kill('SIGINT'))
 server.on('exit', code => {

@@ -155,10 +155,10 @@ def test_index_is_not_written_against_replacement(tmp_path, monkeypatch):
     store = Library(tmp_path)
     item = store.put_pdf(pdf("old"), title="Paper")
 
-    def replace(data):
+    def replace(data, *, check=None):
         store.remove_pdf(item.id)
         store.put_pdf(pdf("new"), paper_id=item.id)
-        return extract_pages(data)
+        return extract_pages(data, check=check)
 
     monkeypatch.setattr("researchos.persistence.library.extract_pages", replace)
     with pytest.raises(LibraryConflict, match="更换"):
@@ -224,7 +224,7 @@ def test_no_mixing_model_pdf_and_external_search(tmp_path, extra):
         assert client.get("/api/runs").json() == []
 
 
-def model_contract(roles, *, supplement=False, one_sided=False):
+def model_contract(roles, *, supplement=False, one_sided=False, assign_facts=False):
     """A transport stub to exercise structured input/output validation and budgeting."""
 
     def respond(request):
@@ -244,7 +244,12 @@ def model_contract(roles, *, supplement=False, one_sided=False):
             return output(
                 {
                     "items": [
-                        {"claim_id": "claim", "verdict": "supported", "reason": "contract test"}
+                        {
+                            "claim_id": claim["claim_id"],
+                            "verdict": "supported",
+                            "reason": "contract test",
+                        }
+                        for claim in data["claims"]
                     ]
                 }
             )
@@ -277,6 +282,30 @@ def model_contract(roles, *, supplement=False, one_sided=False):
                 }
             )
         assert role == "writer"
+        if assign_facts:
+            facts = [
+                {
+                    "claim_id": f"f{i}",
+                    "kind": "fact",
+                    "text": row["title"] + " feedback",
+                    "evidence_ids": [row["evidence_id"]],
+                }
+                for i, row in enumerate(data["evidence"])
+            ]
+            return output(
+                {
+                    "summary_claims": [
+                        {
+                            "claim_id": "claim",
+                            "kind": "inference",
+                            "text": "Both discuss feedback",
+                            "evidence_ids": ids,
+                        },
+                        *facts,
+                    ],
+                    "assignments": {fact["claim_id"]: "method" for fact in facts},
+                }
+            )
         return output(
             {
                 "summary_claims": [
@@ -304,7 +333,7 @@ def test_live_api_scopes_model_payload_and_keeps_citation_after_pdf_removal(tmp_
     roles = []
     with app_client(tmp_path) as client:
         client.patch(ROOT + "/" + a.id, json={"notes": "PRIVATE notes", "tags": ["PRIVATE"]})
-        intercept(monkeypatch, model_contract(roles))
+        intercept(monkeypatch, model_contract(roles, assign_facts=True))
         url = start(
             client, mode="live", allow_external=True, library_ids=[a.id, b.id], max_model_calls=4
         )
@@ -371,6 +400,16 @@ def test_supplement_approval_checks_original_file_and_resumes_graph(tmp_path, ch
         usage = json.loads((paused.directory / "usage.json").read_text())
         assert usage["model_calls"] == 5 and usage["external_tool_calls"] == 0
         assert usage["rounds"] == 2 and usage["local_tool_calls"] == 2
+        raw = (resumed.directory / "retrieval.json").read_text(encoding="utf-8")
+        assert all(word not in raw.casefold() for word in ("feedback", "protocol", "alpha"))
+        trace = json.loads(raw)
+        first, second = trace["searches"]
+        assert first["method"] == second["method"] == "pdf_bm25"
+        assert not first["supplement"] and second["supplement"]
+        assert trace["drafts"][0]["selected_ids"] == second["merged_ids"] + first["merged_ids"]
+        assert set(trace["published_ids"]) == {
+            ref.evidence.evidence_id for ref in resumed.report.references
+        }
 
 
 def test_one_sided_comparison_cannot_be_completed(tmp_path):
@@ -390,3 +429,42 @@ def test_one_sided_comparison_cannot_be_completed(tmp_path):
     assert roles == ["planner", "critic", "writer", "verify", "writer", "verify"]
     assert run.report.status == "partial" and run.report.stop_reason == "incomplete_comparison"
     assert "缺少通过核验" in run.report.limitations[-1].text
+
+
+@pytest.mark.parametrize(
+    "change, expected", [("delete", 404), ("replace", 409), ("unrelated", 200)]
+)
+def test_check_selected_versions_after_concurrent_search(tmp_path, monkeypatch, change, expected):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from researchos.tools.local import LocalCorpus
+
+    store = Library(tmp_path / "data")
+    paper = store.put_pdf(pdf("Feedback stale text"), title="Selected")
+    other = store.put_pdf(pdf("Another"), title="Other")
+    ready, finish = Event(), Event()
+    original = LocalCorpus.search_ranked
+
+    def delayed(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        ready.set()
+        assert finish.wait(10)
+        return result
+
+    monkeypatch.setattr(LocalCorpus, "search_ranked", delayed)
+    body = {"paper_ids": [paper.id], "query": "feedback"}
+    with app_client(tmp_path) as client, ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(client.post, ROOT + "/search", json=body)
+        try:
+            assert ready.wait(10)
+            if change == "replace":
+                store.remove_pdf(paper.id)
+                store.put_pdf(pdf("New version"), paper_id=paper.id)
+            else:
+                store.delete(other.id if change == "unrelated" else paper.id)
+        finally:
+            finish.set()
+        response = pending.result(timeout=10)
+    assert response.status_code == expected
+    assert ("stale text" in response.text) == (expected == 200)

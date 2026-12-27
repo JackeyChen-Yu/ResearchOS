@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>第二篇论文是怎么进入前五的？ · ResearchOS</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f6f8;--card:#fff;--ink:#171b23;--sub:#586374;--line:#dfe3e8;--track:#eff1f6;--blue:#2356b4;--tint:#eef4ff;--green:#007266;--mint:#e6f6f2;--warn:#9a4608;--active:#1b2638;--light:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#111317;--card:#1b1f26;--ink:#eef1f7;--sub:#aeb8c8;--line:#343b46;--track:#272e38;--blue:#a8c8ff;--tint:#202f4c;--green:#85e1ce;--mint:#183834;--warn:#ffb985;--active:#d9e7ff;--light:#182537}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(100% - 40px,980px);margin:35px auto 50px}h1,h2,h3,p{margin:0}header{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--sub);margin-bottom:19px}
+header b{color:var(--ink);font-size:16px;letter-spacing:-.3px}header i{height:15px;width:1px;background:var(--line)}header span{margin-left:auto}h1{font-size:clamp(25px,4vw,36px);line-height:1.3;letter-spacing:-.04em;margin-bottom:10px}
+p,small,footer,details{color:var(--sub)}small{font-size:12px}h2{font-size:19px}button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent}button:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}button:hover{background:var(--track)}
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:22px 0 16px}.modes button,section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;text-align:left}
+.modes button{padding:14px 16px}.modes b,.modes strong,.modes small{display:block}.modes strong{font-weight:600;font-size:22px;letter-spacing:-.8px;line-height:1.4;margin:6px 0 2px}
+.modes button[aria-pressed=true]{background:var(--tint);border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);color:var(--blue)}.modes button:hover{border-color:var(--blue)}
+section{padding:24px;margin-bottom:16px}.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.queries{display:flex;border-radius:10px;background:var(--track);padding:3px}
+.queries button{padding:5px 13px;font-size:13px;border-radius:8px}.queries button[aria-pressed=true]{background:var(--active);color:var(--light);font-weight:600}
+#reason{margin:13px 0 17px;font-size:14px}.map{display:grid;grid-template-columns:minmax(0,1fr) 17% minmax(0,1fr);row-gap:8px}.map h3{font-size:13px;font-weight:600;color:var(--sub)}
+ol{list-style:none;margin:0;padding:0;display:grid;grid-template-rows:repeat(5,1fr)}.row{margin:4px 0;display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;background:var(--tint);color:var(--blue);line-height:1.45}
+.p2{background:var(--mint);color:var(--green)}.row b{font-weight:600}.row em{font-size:12px;font-weight:600;color:var(--warn);font-style:normal;margin-left:auto}.row small{display:block;margin-top:2px}
+.num{font-weight:650;font-size:17px;width:1em;text-align:center}svg{width:100%;height:100%;overflow:visible}path{stroke:var(--blue);fill:none;stroke-width:1.8;vector-effect:non-scaling-stroke;opacity:.65}path.other{stroke:var(--green)}
+.pathChange{stroke:var(--warn);stroke-dasharray:3 4}#pool{font-size:13px;border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+#caption{margin:4px 0 16px;font-size:14px}table{width:100%;font-size:14px;border-collapse:collapse;table-layout:fixed}
+th,td{padding:10px 3px;border-bottom:1px solid var(--line);text-align:center}th{font-weight:550}th:first-child{text-align:left;width:29%}thead{color:var(--sub);font-size:13px}td span{background:var(--mint);color:var(--green);display:inline-block;border-radius:6px;padding:3px 11px;font-size:13px;font-weight:600}
+td{color:var(--sub)}#flow th small{display:block}#lost{margin-top:16px;font-size:14px}details,footer{font-size:13px;line-height:1.8}details{padding:4px 4px 12px}summary{cursor:pointer;color:var(--ink);font-weight:600}details p{margin-top:8px}footer{padding:9px 4px}
+@media(max-width:720px){main{width:calc(100% - 24px);margin-top:20px}header{gap:8px;font-size:12px}header span{display:none}.modes{grid-template-columns:1fr 1fr;gap:8px}.modes button{padding:10px 12px}.modes strong{margin:0;font-size:18px}
+section{padding:14px}.row{font-size:13px;display:grid;grid-template-columns:auto 1fr;gap:2px 5px;padding:7px 6px}.num{font-size:13px}.row em{grid-column:2;margin:0}.row small{font-size:11px;overflow-wrap:anywhere}
+.queries{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}.queries button{padding:6px 1px}.map{grid-template-columns:minmax(0,1fr) 12% minmax(0,1fr)}
+table,thead{font-size:12px}td span{font-size:12px;padding:2px 3px}th:first-child{width:28%}#flow th small{font-size:11px}th{overflow-wrap:anywhere}.bar{gap:7px}h2{font-size:17px}}
+@media print{body{background:white}main{width:100%;margin:0}section{break-inside:avoid}.row{border:1px solid currentColor}button[aria-pressed=true]{outline:2px solid currentColor}}
+</style>
+</head>
+<body>
+<main>
+<header><b>ResearchOS</b><i></i>检索诊断 · 公开双论文案例<span>Phase 11 &nbsp; / &nbsp; 本机回放</span></header>
+<h1>第二篇论文是怎么进入前五的？</h1>
+<p>同一问题，四组检索词。选择一种方式，比较优先覆盖每篇论文前后，有几组检索能在前五名同时看到 ReAct 和 Reflexion。</p>
+<div class="modes" id="modes" role="group" aria-label="检索方式"></div>
+<section aria-labelledby="chart-title">
+<div class="bar"><h2 id="chart-title">排名变化</h2><div class="queries" id="queries" role="group" aria-label="检索条件"></div></div>
+<p id="reason" aria-live="polite"></p>
+<div class="map">
+<h3>按相关性排</h3><span></span><h3>按覆盖调整后展示</h3>
+<ol id="before" aria-label="相关性前五"></ol><svg id="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><ol id="after" aria-label="展示前五"></ol>
+</div>
+<p id="pool"></p>
+</section>
+<section aria-labelledby="flow-title">
+<h2 id="flow-title">证据最终去了哪里？</h2>
+<p id="caption"></p>
+<table aria-label="四个事后锚点的去向"><thead><tr><th scope="col">原文锚点</th><th scope="col">候选并集</th><th scope="col">相关性<br>前五</th><th scope="col">展示<br>前五</th><th scope="col">写作<br>八段</th></tr></thead><tbody id="flow"></tbody></table>
+<p id="lost"></p>
+</section>
+<details><summary>怎么看这张表？</summary>
+<p>每组只计算一次检索。图中连线连接同一个页面窗口，虚线标明进入或离开前五的窗口。页码按 PDF 的物理页计算，字符区间从 0 起，包含起点，不含终点。窗口部分重叠不能算作同一段。</p>
+<p>左边只撤销最后一次跨论文覆盖调整。混合和重排的上游通道仍使用原先的候选筛选规则。四组检索分别侧重推理与行动、反思与记忆、跨次保留和局限。</p>
+<p>表格按四组检索取并集。一个窗口完整包含原文锚点才记为命中。写作列来自已归档的八个上下文窗口，与本次展示结果按论文、页码和字符区间核对。它不代表模型实际引用或回答正确。</p>
+</details>
+<footer>公开开发回归 · 1 道问题 · 2 篇论文 · 4 个事后选定的锚点。未重做答案生成，未调用付费模型。这些观察仅适用于该案例，不能估计独立题集的召回率。</footer>
+</main>
+<script type="application/json" id="data">__COVERAGE_DATA__</script>
+<script>
+'use strict'
+const el = id => document.getElementById(id)
+const data = JSON.parse(el('data').textContent)
+const runs = data.runs
+const labels = {bm25:'BM25', embedding:'E5 向量', rrf:'RRF 融合', rerank:'交叉编码器重排'}
+const topics = ['推理与行动','反思与记忆','跨次保留','局限']
+const anchors = ['环境观察','推理轨迹','记忆','重置']
+const ids = ['candidate','relevance','display','ranked_context']
+const papers = ['', 'ReAct', 'Reflexion']
+let mode = 'rrf', query = 0
+function node(parent, tag, text, cls) {
+  const n = document.createElement(tag)
+  if (text) n.textContent = text
+  if (cls) n.className = cls
+  parent.append(n)
+  return n
+}
+for (const [key, name] of Object.entries(labels)) {
+  const a = runs[key].summary
+  const button = node(el('modes'), 'button')
+  button.dataset.key = key
+  button.setAttribute('aria-label',name)
+  node(button,'b',name)
+  node(button,'strong',a.relevance.both_papers+' / 4 → '+a.display.both_papers+' / 4')
+  node(button,'small',a.changes.replacement+' 组换入新片段')
+  button.onclick = () => { mode = key; update() }
+}
+topics.forEach((topic, i) => {
+  const b = node(el('queries'),'button','检索 '+(i+1))
+  b.title = topic
+  b.onclick = () => { query = i; update() }
+})
+function draw(parent,w,i,tag) {
+  const item = node(parent,'li','','row p'+w.paper)
+  node(item,'span',String(i+1),'num')
+  const text = node(item,'div')
+  node(text,'b',papers[w.paper])
+  node(text,'small','第 '+w.page+' 页 · '+w.start+'–'+w.end)
+  if (tag) node(item,'em',tag)
+}
+function line(x1,y1,x2,y2,style) {
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path')
+  path.setAttribute('d','M'+x1+' '+y1+' C42 '+y1+',58 '+y2+','+x2+' '+y2)
+  path.setAttribute('class',style)
+  el('lines').append(path)
+}
+function update(){
+  for(const b of el('modes').children) b.setAttribute('aria-pressed',String(b.dataset.key===mode))
+  Array.from(el('queries').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===query)))
+  const group = runs[mode], row = group.searches[query], flow = group.flow
+  const left = row.relevance.windows, right = row.display.windows
+  el('chart-title').textContent = labels[mode]+' · '+topics[query]
+  const reason = row.change==='replacement'
+    ? '原第 '+row.promoted_ranks[0]+' 名进入展示第 2 位，原第 5 名退出前五。'
+    : row.change==='reorder_only' ? '前五名顺序有变，片段集合相同。' : '原排序已经覆盖两篇论文，展示顺序保持不变。'
+  el('reason').textContent = reason+'两边共有 '+row.overlap+' 个片段，'+row.changed_positions+' 个位置发生变化。'
+  el('before').replaceChildren(); el('after').replaceChildren(); el('lines').replaceChildren()
+  left.forEach((w,i)=>{
+    const j = right.findIndex(z=>z.rank===w.rank)
+    draw(el('before'),w,i,j<0?'移出':'')
+    if(j<0) line(0,10+20*i,45,10+20*i,'pathChange')
+    else line(0,10+20*i,100,10+20*j,w.paper===2?'other':'')
+  })
+  right.forEach((w,j)=>{
+    draw(el('after'),w,j,w.rank!==j+1?'原第 '+w.rank:'')
+    if(w.rank>5) line(55,10+20*j,100,10+20*j,'pathChange')
+  })
+  const counts = row.candidate_paper_counts
+  el('pool').textContent = '这组检索有 '+row.candidates+' 个候选，来自 ReAct 的有 '+counts[0]+' 个，来自 Reflexion 的有 '+counts[1]+' 个。候选包含 '+row.candidate_contained+' 个锚点，相关性前五包含 '+row.relevance.contained+' 个，展示前五包含 '+row.display.contained+' 个。'
+  el('caption').textContent = labels[mode]+' · 合并四组检索并去重，共 '+group.candidate_unique+' 个候选窗口，'+group.summary.display.unique_windows+' 个展示窗口，最终选取 8 个供写作使用。'
+  el('flow').replaceChildren()
+  anchors.forEach((label,i)=>{
+    const row = node(el('flow'),'tr'), a = data.anchors[i]
+    const head = node(row,'th',label)
+    head.scope = 'row'
+    node(head,'small',papers[a.paper]+' · '+a.page+' 页')
+    for(const k of ids){
+      const cell = node(row,'td')
+      if(flow[k].includes(i)) node(cell,'span','命中')
+      else cell.textContent = '未中'
+    }
+  })
+  const loss = flow.display.filter(x=>!flow.ranked_context.includes(x)).map(i=>anchors[i])
+  const missing = flow.candidate.filter(i=>!flow.display.includes(i)).map(i=>anchors[i])
+  el('lost').textContent = (missing.length?'候选中有「'+missing.join('、')+'」，但展示前五没有完整覆盖。':'')+
+    (loss.length?'「'+loss.join('、')+'」已在展示前五出现，写作选段时未保留。':'展示窗口命中的锚点均进入写作上下文。')
+}
+update()
+</script>
+</body>
+</html>

@@ -1,7 +1,17 @@
+from collections.abc import Iterator, Mapping
 from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, PlainSerializer, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    PlainSerializer,
+    field_validator,
+    model_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
 
 from researchos.config import MAX_RESEARCH_ROUNDS, Mode
 from researchos.publication_dates import DateRange, validate_date_range
@@ -12,9 +22,20 @@ type PaperTool = Literal["search_openalex", "search_arxiv"]
 type ResearchOutput = Literal["report", "literature"]
 type PaperSort = Literal["relevance", "recent", "citations"]
 type Strategy = Literal["B0", "B1", "F", "A1", "A2", "A3"]
+type Retriever = Literal["baseline", "bm25", "embedding", "rrf", "rerank"]
 type ToolName = Literal["search_local", "search_openalex", "search_arxiv"]
 type LibraryID = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 type LibraryIDs = Annotated[tuple[LibraryID, ...], Field(min_length=1, max_length=3)]
+type Dimension = Literal["method", "dataset", "metric", "budget", "result", "limitation"]
+type ComparisonTag = Dimension | Literal["conditions"]
+DIMENSION_LABELS: dict[Dimension, str] = {
+    "method": "研究方法",
+    "dataset": "数据集",
+    "metric": "指标",
+    "budget": "实验预算",
+    "result": "主要结果",
+    "limitation": "局限",
+}
 
 
 class Contract(BaseModel):
@@ -35,6 +56,7 @@ class Request(Contract):
     project_id: str = Field("default", min_length=1, max_length=64, pattern=r"^[\w.-]+$")
     remember: bool = False
     strategy: Strategy = "F"
+    retrieval: Retriever = "baseline"
     output: ResearchOutput = "report"
     paper_sources: tuple[PaperTool, ...] | None = Field(None, min_length=1, max_length=2)
     publication_years: tuple[int, int] | None = None
@@ -43,9 +65,14 @@ class Request(Contract):
     paper_sort: PaperSort = "relevance"
     report_language: Literal["zh", "en"] = "zh"
     library_ids: LibraryIDs | None = None
+    parent_run_id: str | None = Field(
+        None, pattern=r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def live_model_floor(self) -> Self:
+        if self.parent_run_id and (not self.library_ids or len(self.library_ids) != 1):
+            raise ValueError("定向补查只研究一篇原版 PDF")
         if self.library_ids and (
             self.mode != "live"
             or self.output != "report"
@@ -119,6 +146,16 @@ class TaskResult(Contract):
     status: Literal["completed", "empty", "skipped", "failed"]
     evidence_ids: tuple[str, ...] = ()
     reason: str | None = None
+    relevance_ranks: tuple[int, ...] = Field(default=(), exclude_if=lambda ranks: not ranks)
+
+    @model_validator(mode="after")
+    def aligned_ranks(self) -> Self:
+        ranks = self.relevance_ranks
+        if ranks and (
+            len(ranks) != len(self.evidence_ids) or len(set(ranks)) != len(ranks) or min(ranks) < 1
+        ):
+            raise ValueError("全文检索的原始名次必须与返回片段一一对应")
+        return self
 
 
 class PaperSearchArgs(Contract):
@@ -242,6 +279,16 @@ class Claim(Contract):
     kind: Literal["fact", "inference", "proposal", "limitation"]
     evidence_ids: tuple[str, ...] = ()
 
+    @field_validator("evidence_ids")
+    @classmethod
+    def distinct_evidence(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(value))
+
+    def supports_cell(self, field: ComparisonTag) -> bool:
+        if field == "conditions":
+            return self.kind == "inference"
+        return self.kind == "fact" or (field == "limitation" and self.kind == "limitation")
+
 
 class Section(Contract):
     title: str
@@ -254,10 +301,60 @@ class Reference(Contract):
     source: Source
 
 
+class ComparisonPaper(Contract):
+    library_id: LibraryID
+    title: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    cells: dict[Dimension, Claim]
+    # Keep the first claim in the original field so pre-0.5.1 reports remain readable.
+    additional_claims: dict[Dimension, tuple[Claim, ...]] = Field(
+        default_factory=dict, exclude_if=lambda groups: not groups
+    )
+
+    @model_validator(mode="after")
+    def anchored_groups(self) -> Self:
+        if not self.additional_claims.keys() <= self.cells.keys() or not all(
+            self.additional_claims.values()
+        ):
+            raise ValueError("同一维度的其他主张必须跟随首条主张")
+        return self
+
+    def claims_for(self, field: Dimension) -> tuple[Claim, ...]:
+        first = self.cells.get(field)
+        return (first, *self.additional_claims.get(field, ())) if first else ()
+
+
+class ComparisonTable(Contract):
+    papers: tuple[ComparisonPaper, ...] = Field(min_length=2, max_length=3)
+    conditions: Claim | None = None
+
+    @staticmethod
+    def owners(refs: tuple[Reference, ...], versions: Mapping[str, str]) -> dict[str, str]:
+        return {
+            ref.evidence.evidence_id: key
+            for ref in refs
+            if (key := ref.source.library_id) is not None
+            and versions.get(key) == ref.source.content_hash
+            and ref.evidence.locator.page is not None
+            and ref.evidence.scope == "full_text"
+            and ref.evidence.source_id == ref.source.source_id
+        }
+
+
 class ReportDraft(Contract):
     summary_claims: tuple[Claim, ...] = ()
     sections: tuple[Section, ...] = ()
     limitations: tuple[Claim, ...] = ()
+    # Only MultiPaperDraft exposes this mapping in the writer's JSON Schema.
+    assignments: SkipJsonSchema[dict[str, ComparisonTag]] = Field(
+        default_factory=dict, exclude_if=lambda tags: not tags
+    )
+
+    def iter_claims(self) -> Iterator[Claim]:
+        yield from self.summary_claims
+        for section in self.sections:
+            yield from section.claims
+        yield from self.limitations
 
 
 StopReason = Literal[
@@ -266,6 +363,10 @@ StopReason = Literal[
     "token_budget",
     "review_failed",
     "writer_failed",
+    "planner_unconfirmed",
+    "researcher_unconfirmed",
+    "critic_unconfirmed",
+    "verify_unconfirmed",
     "no_new_strategy",
     "round_limit",
     "tool_budget",
@@ -276,6 +377,13 @@ StopReason = Literal[
     "supplement_disabled",
     "incomplete_comparison",
 ]
+
+
+UNCONFIRMED_BEFORE_WRITING = {
+    "planner_unconfirmed": "规划请求未确认",
+    "researcher_unconfirmed": "检索工具选择请求未确认",
+    "critic_unconfirmed": "证据审查请求未确认",
+}
 
 
 class Report(ReportDraft):
@@ -290,6 +398,50 @@ class Report(ReportDraft):
     publication_dates: DateRange | None = None
     research_date: date | None = None
     library_titles: tuple[str, ...] = ()
+    comparison: ComparisonTable | None = None
+
+    @model_validator(mode="after")
+    def grounded_cells(self) -> Self:
+        table = self.comparison
+        if table is None:
+            return self
+        versions = {p.library_id: p.sha256 for p in table.papers}
+        if (
+            self.mode != "live"
+            or len(versions) != len(table.papers)
+            or tuple(p.title for p in table.papers) != self.library_titles
+        ):
+            raise ValueError("对比表与所选 PDF 不一致")
+        owners = table.owners(self.references, versions)
+        titles = {p.library_id: p.title for p in table.papers}
+        if len(owners) != len(self.references) or any(
+            ref.number != i
+            or ref.source.title != titles.get(ref.source.library_id or "")
+            or ref.source.source_type != "paper"
+            or ref.evidence.locator.end - ref.evidence.locator.start != len(ref.evidence.exact_span)
+            for i, ref in enumerate(self.references, 1)
+        ):
+            raise ValueError("对比表的引用编号、论文或片段范围不一致")
+        original = {c.claim_id: c for c in self.iter_claims()}
+        assigned: set[str] = set()
+
+        def check(claim: Claim, expected: set[str], field: ComparisonTag) -> None:
+            if (
+                original.get(claim.claim_id) != claim
+                or claim.claim_id in assigned
+                or not claim.supports_cell(field)
+                or {owners.get(key) for key in claim.evidence_ids} != expected
+            ):
+                raise ValueError("对比项必须与原主张一致，并引用对应版本 PDF 的证据")
+            assigned.add(claim.claim_id)
+
+        for paper in table.papers:
+            for dimension in paper.cells:
+                for cell in paper.claims_for(dimension):
+                    check(cell, {paper.library_id}, dimension)
+        if table.conditions:
+            check(table.conditions, set(versions), "conditions")
+        return self
 
 
 class Event(Contract):

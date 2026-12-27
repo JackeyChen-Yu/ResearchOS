@@ -40,7 +40,7 @@ jobs:
         run: |
           uv run ruff check .
           uv run ruff format --check .
-          uv run mypy src/researchos
+          uv run mypy src/researchos benchmarks scripts examples/phase11 macos/notices.py
           uv run pytest -q -m 'not live'
       - name: Check and build workbench
         working-directory: web
@@ -49,6 +49,12 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+      - name: Verify clean start and restart with isolated desktop data
+        run: uv run python scripts/verify_macos.py --source
+      - name: Check versions, source archive and staged workbench
+        run: |
+          uv run python scripts/package_release.py --output dist/source-check.zip
+          uv run python scripts/audit_package.py --web web/dist --zip dist/source-check.zip
       - name: Exercise workbench in Chromium
         working-directory: web
         run: |

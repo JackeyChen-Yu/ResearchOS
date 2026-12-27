@@ -123,6 +123,10 @@ input[type=number], select { width: 100%; min-height: 39px; border: 1px solid va
 .notice { border: 1px solid var(--edge); color: var(--text); background: var(--field); border-radius: 8px; padding: 9px 11px; font-size: 13px; overflow-wrap: anywhere; }
 .notice.danger { color: var(--danger); background: var(--danger-bg); border-color: var(--edge); }
 .controls { display: grid; padding: 16px 20px; gap: 10px; }
+.monitor .controls { border-top: 1px solid var(--line); padding-block: 12px; }
+.monitor .heading-content p, .monitor .stop-note, .monitor .event-body small { overflow-wrap: anywhere; }
+.monitor .status { flex: none; }
+.approval-scope { font-size: 13px; line-height: 1.6; }
 .controls-head, .tag-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .controls-head { justify-content: space-between; }
 .run-question, .approval-note { font-size: 13px; overflow-wrap: anywhere; }

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ResearchOS · 逐篇检索对照</title>
+<style>
+:root {
+ color-scheme:light dark;
+ --page:#f3f5fa;--paper:#fff;--ink:#192335;--soft:#566477;--line:#dce3ee;--track:#eef2f8;
+ --blue:#2957c9;--sky:#e9efff;--up:#006957;--upbg:#dbf3eb;--down:#a03921;--downbg:#feebe4;
+ --band:#adbfef;--faint:#8e9ab0;--shadow:0 3px 15px #152e5b06;
+ font:15px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+ background:var(--page);color:var(--ink);font-variant-numeric:tabular-nums;
+}
+@media(prefers-color-scheme:dark){
+ :root {--page:#141820;--paper:#1f2531;--ink:#eff3ff;--soft:#b3c0d4;--line:#364257;--track:#2b3444;
+ --blue:#a1bcff;--sky:#273d70;--up:#97e2cc;--upbg:#163d36;--down:#ffb99e;--downbg:#4c2a23;
+ --band:#5e79b5;--faint:#97a5bb;--shadow:none}
+}
+*{box-sizing:border-box}body,h1,h2,p,ol{margin:0}body{min-width:300px}
+main{max-width:1130px;padding:22px 28px 46px;margin:auto}
+header,.brand,.row,.segment,.picker,.mix,.key,.preview,.top,.legend{display:flex;align-items:center}
+header,.top,.row,.preview{justify-content:space-between}
+header{font-size:12px;font-weight:600;color:var(--soft);padding-bottom:24px}
+.brand{gap:10px;color:var(--ink);font-size:17px;letter-spacing:-.6px}
+.logo{position:relative;width:29px;height:29px;display:flex;gap:3px;align-items:end;justify-content:center;padding:6px;background:#305bd2;border-radius:8px}
+.logo i{width:3px;background:white;border-radius:3px;height:10px}.logo i:nth-child(2){height:17px}.logo i:last-child{height:14px}
+.tag{font-size:11px;padding:4px 8px;color:var(--blue);background:var(--sky);border-radius:6px;letter-spacing:.1px}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.34;letter-spacing:-.025em;font-weight:700}
+h2{font-size:17px;letter-spacing:-.025em}p,.dim{color:var(--soft)}.subtitle{font-size:14px;margin:8px 0 19px}
+button,select{font:inherit;cursor:pointer;color:inherit;border:none}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.picker,.panel{background:var(--paper);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:16px}
+.picker{padding:12px 16px;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.choose{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr);gap:10px}
+label{display:flex;align-items:center;gap:9px;font-weight:650;font-size:13px;color:var(--soft);min-width:0}
+select{min-width:0;max-width:100%;padding:6px 12px;background:var(--track);color:var(--ink);border-radius:8px;flex:1;font-size:14px}
+#reverse{border:1px solid var(--line);font-size:18px;border-radius:50%;height:35px;background:var(--paper);color:var(--blue)}
+.segment{background:var(--track);border-radius:10px;gap:3px;padding:3px}
+.segment button{flex:1;border-radius:7px;font-size:13px;font-weight:550;padding:5px 13px;white-space:nowrap;color:var(--soft);background:none}
+.segment [aria-pressed=true]{background:var(--paper);box-shadow:0 1px 5px #10182822;color:var(--ink)}
+.panels{display:grid;grid-template-columns:1fr 1.1fr;gap:14px;margin:0 0 14px}
+.panel{padding:20px 23px;min-width:0}
+.top{gap:6px;flex-wrap:wrap}.top p,.row,.legend,.key,.preview,.caption,details{font-size:13px}
+.row{gap:12px}.score{display:flex;align-items:center;gap:13px;margin:19px 0 14px}
+.score .number{font-size:31px;font-weight:660;letter-spacing:-1px;line-height:1.23}
+.score small{color:var(--soft);font-weight:450;font-size:15px}.score .arrow{font-size:25px;color:var(--faint)}
+.score .diff{margin-left:auto;text-align:right;color:var(--blue)}
+.score .diff b{font-size:24px;display:block;line-height:1.35}.score .diff small{font-size:12px;color:var(--soft)}
+.mix{height:11px;border-radius:4px;overflow:hidden;background:var(--line)}.mix i{height:100%}
+.mix .up,.legend .up:before{background:var(--up)}.mix .down,.legend .down:before{background:var(--down)}
+.legend{justify-content:space-between;gap:7px;margin:10px 0 14px;flex-wrap:wrap}
+.legend span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:var(--line)}
+#story{font-size:13px;line-height:1.75}
+.chart{margin:18px 4px 12px}.track{height:13px;background:var(--track);border-radius:4px;position:relative;margin:8px 0 15px}
+.track:before{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;width:1px;background:var(--faint);z-index:1}
+.track .band{background:var(--band);height:100%;position:absolute;border-radius:4px;min-width:2px}
+#influence .band{background:var(--blue)}
+.track .dot{position:absolute;top:-3px;bottom:-3px;width:3px;border-radius:4px;background:var(--ink);z-index:2;transform:translateX(-50%)}
+.axis{font-size:11px;color:var(--soft);margin-top:-10px}
+#cases{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:15px 0}
+.case{display:grid;gap:8px;border:1px solid var(--line);padding:11px 12px;background:var(--paper);border-radius:11px;font-size:13px;text-align:left;min-width:0}
+.case:hover{border-color:var(--blue)}.case[aria-pressed=true]{box-shadow:0 0 0 2px var(--blue);border-color:transparent}
+.case .key{justify-content:space-between;color:var(--soft);gap:3px;font-weight:600}.case strong{font-size:12px;font-weight:600}
+.case .values{font-size:16px;letter-spacing:.015em}.case .values span{color:var(--soft);padding:0 8px}
+.case.up{background:var(--upbg);border-color:var(--upbg)}.case.up strong{color:var(--up)}
+.case.down{background:var(--downbg);border-color:var(--downbg)}.case.down strong{color:var(--down)}
+.case.same{background:var(--track);border-color:var(--track)}.case.full strong{color:var(--blue)}
+.preview{background:var(--sky);padding:13px 15px;gap:12px;border-radius:10px;flex-wrap:wrap}
+.preview{margin-top:12px}.preview b{color:var(--blue)}.preview p{color:var(--ink)}.preview button{padding:5px 9px;background:var(--paper);border-radius:7px;color:var(--blue)}
+details{margin:18px 4px 0}summary{font-weight:620;cursor:pointer;color:var(--blue)}
+details p{margin:9px 0;max-width:80ch}code{overflow-wrap:anywhere;font-size:12px}
+@media(max-width:880px){
+ .panels{grid-template-columns:1fr}.case .values{font-size:14px}.case .values span{padding:0 4px}
+ #cases{grid-template-columns:repeat(4,1fr)}.choose,.segment{width:100%}
+}
+@media(max-width:650px){
+ main{padding:16px 14px 30px}.panel{padding:16px}.picker{padding:12px}.choose{gap:7px}
+ .case{padding:10px 9px}.tag{display:none}#cases{grid-template-columns:repeat(3,1fr);gap:7px}
+ .top{align-items:flex-start}label{flex-direction:column;gap:2px;align-items:stretch}select{padding:6px 4px}
+ .segment button{padding:6px}.score .number{font-size:26px}
+}
+@media(max-width:500px){#cases{grid-template-columns:1fr 1fr}.case .values{font-size:15px}}
+@media(max-width:360px){.panel{padding:12px}.picker{padding:9px}.score{gap:7px}.score .number{font-size:22px}.score .diff b{font-size:20px}.row{flex-wrap:wrap;gap:4px}.case .values{font-size:14px}header{font-size:11px}}
+@media print{.panel,.picker{break-inside:avoid}main{padding:0}.case{break-inside:avoid}.preview button{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>ResearchOS<span class="tag">检索实验</span></div><span>QASPER · m9 开发集</span></header>
+<h1>前五段能否覆盖全部必答点？</h1>
+<p class="subtitle">20 篇论文，每篇一题。只要漏掉一个必答点，这道题就不计入完整覆盖。使用草稿标注，仅分析检索。</p>
+<section class="picker" aria-label="对照设置">
+ <div class="choose">
+  <label>方案 A<select id="a" aria-label="方案 A"></select></label>
+  <button id="reverse" type="button" aria-label="交换方案" title="交换方案">⇄</button>
+  <label>方案 B<select id="b" aria-label="方案 B"></select></label>
+ </div>
+ <div class="segment" role="group" aria-label="题型">
+  <button data-group="all" aria-pressed="true">全部 20</button><button data-group="fact_check" aria-pressed="false">单段 12</button><button data-group="synthesis" aria-pressed="false">多段 8</button>
+ </div>
+</section>
+<div class="panels">
+ <section class="panel" aria-live="polite">
+  <div class="top"><h2>完整覆盖题数</h2><p id="direction"></p></div>
+  <div class="score" id="score"></div>
+  <div class="mix" id="mix" aria-hidden="true"></div>
+  <div class="legend" id="legend"></div>
+  <p id="story"></p>
+ </section>
+ <section class="panel">
+  <div class="top"><h2>完整覆盖率差值</h2><p>B 减 A · 百分点</p></div>
+  <div class="chart">
+    <div class="row"><span>95% 配对区间</span><b id="ci"></b></div><div class="track" id="interval" aria-hidden="true"></div>
+    <div class="row"><span>每次去掉一篇</span><b id="loo"></b></div><div class="track" id="influence" aria-hidden="true"></div>
+    <div class="row axis" aria-hidden="true"><span id="left"></span><span>0</span><span id="right"></span></div>
+  </div>
+  <p id="caption" class="caption"></p>
+ </section>
+</div>
+<section class="panel">
+ <div class="top"><h2>逐题查看</h2><p>已覆盖 / 必答点总数 · 选择一题查看去掉它后的差值</p></div>
+ <div class="preview" aria-live="polite"><p id="preview"></p><button id="reset" hidden>清除选择</button></div>
+ <div id="cases" role="group" aria-label="匿名逐题结果"></div>
+ <p class="caption">每格从左到右为方案 A 和 B。从零覆盖变为部分覆盖时，仍有必答点缺失，完整覆盖题数保持不变。</p>
+</section>
+<details>
+ <summary>如何复算与解读</summary>
+ <p>两轮旧 m9 记录中，每种策略各检索 20 次，所有候选名次与计数均通过一致性检查。复跑只验证复现性，样本仍为同一批 20 篇。各题等权，每题比较两种方法是否在前五段覆盖所有标注必答点。此处没有生成新回答，也没有评判答案是否正确。</p>
+ <p id="method"></p>
+ <p>逐篇剔除时保留其余题目的原始检索结果。区间端点是所有剔除结果的最小值与最大值，只描述样本敏感性。点选题目仅预览，不修改主统计。全部对照均为探索性分析，未校正多重比较，不能外推到独立题集。</p>
+ <p>可在源码目录中运行 <code>uv run --frozen python examples/phase11/paper_pairs.py</code>。已有旧 m9 数据时可加 <code>--dataset runs/qasper-frozen</code> 核验论文分组。</p>
+</details>
+</main>
+<script>
+'use strict'
+const data=__COVERAGE_PAIRS__
+const names={baseline:'词项计数',bm25:'BM25',embedding:'向量 E5',rrf:'混合 RRF',rerank:'混合 + 重排'}
+const get=id=>document.getElementById(id)
+const show=(id,value)=>get(id).textContent=value
+const sign=x=>x===0?'0':(x>0?'+':'−')+Math.abs(x).toFixed(1)
+const range=pair=>pair.map(sign).join(' 至 ')
+const complete=(row,m)=>Number(row.covered[m]===row.required)
+const A=get('a'), B=get('b')
+let group='all'
+for(const [id,label] of Object.entries(names)){
+ for(const box of [A,B])box.add(new Option(label,id))
+}
+A.value='rrf'
+B.value='rerank'
+function paintBar(id,pair,delta,bound){
+ const bar=get(id)
+ bar.replaceChildren()
+ const position=x=>50+50*x/bound
+ if(pair){
+   const band=document.createElement('span')
+   band.className='band'
+   band.style.left=position(pair[0])+'%'
+   band.style.width=(position(pair[1])-position(pair[0]))+'%'
+   bar.append(band)
+ }
+ const tick=document.createElement('span')
+ tick.className='dot'
+ tick.style.left=position(delta)+'%'
+ bar.append(tick)
+}
+function render(){
+ const a=A.value,b=B.value
+ for(const box of [A,B]) for(const option of box.options) option.disabled=option.value===(box===A?b:a)
+ const direct=data.slices[group][a+'/'+b]
+ const raw=direct||data.slices[group][b+'/'+a]
+ const reverse=pair=>!pair||direct?pair:[-pair[1],-pair[0]]
+ const interval=reverse(raw.interval), drop=reverse(raw.sensitivity)
+ const {n,tied}=raw
+ const [before,after,gain,loss]=direct?[raw.before,raw.after,raw.gained,raw.lost]:[raw.after,raw.before,raw.lost,raw.gained]
+ const diff=direct?raw.delta:-raw.delta
+ show('direction',names[a]+' → '+names[b])
+ get('score').innerHTML='<div class="number">'+before+'<small> / '+n+'</small></div><span class="arrow">→</span><div class="number">'+after+'<small> / '+n+'</small></div><div class="diff"><b>'+sign(diff)+'</b><small>个百分点</small></div>'
+ get('mix').innerHTML='<i class="up" style="width:'+100*gain/n+'%"></i><i style="width:'+100*tied/n+'%"></i><i class="down" style="width:'+100*loss/n+'%"></i>'
+ get('legend').innerHTML='<span class="up">新增 '+gain+'</span><span>状态不变 '+tied+'</span><span class="down">失去 '+loss+'</span>'
+ show('story','两种方法都能完整覆盖 '+(before-loss)+' 题。'+(n-before-gain)+' 题均未覆盖全部要点。'+(gain+loss)+' 题在切换方法后改变了完整覆盖状态。')
+ const bound=Math.max(10,Math.ceil(Math.max(...(interval||[]).map(Math.abs),...drop.map(Math.abs),Math.abs(diff))/10)*10)
+ show('ci',interval?range(interval):'仅 '+n+' 组，未估计')
+ show('loo',range(drop))
+ show('left','−'+bound)
+ show('right','+'+bound)
+ paintBar('interval',interval,diff,bound);paintBar('influence',drop,diff,bound)
+ show('caption',interval?'竖线标记当前差值。下方蓝条显示任意去掉一篇后的范围。':'少于 '+data.minimum+' 个论文组，仅显示观察值和逐篇剔除范围。')
+ const grid=get('cases')
+ grid.replaceChildren()
+ function select(row){
+   get('reset').hidden=!row
+   for(const item of grid.children)item.setAttribute('aria-pressed',String(row?.number===Number(item.dataset.id)))
+   if(!row){
+     show('preview','当前保留全部 '+n+' 篇。逐篇剔除后差值为 '+range(drop)+' 个百分点。')
+     return
+   }
+   const first=before-complete(row,a),second=after-complete(row,b)
+   const delta=100*(second-first)/(n-1)
+   get('preview').innerHTML='若去掉第 '+row.number+' 题，剩余 '+(n-1)+' 篇，完整覆盖从 '+first+' 题变为 '+second+' 题，差值为 <b>'+sign(delta)+' 个百分点</b>。'
+ }
+ for(const row of data.cases.filter(r=>group==='all'||r.category===group)){
+   const left=complete(row,a),right=complete(row,b)
+   const status=left===right?(left?'full':'same'):right?'up':'down'
+   const label={up:'新增',down:'失去',full:'均完整',same:'均有缺口'}[status]
+   const first=row.covered[a]+'/'+row.required,second=row.covered[b]+'/'+row.required
+   const btn=document.createElement('button')
+   btn.type='button';btn.className='case '+status;btn.dataset.id=String(row.number)
+   btn.setAttribute('aria-label','第 '+row.number+' 题，'+label+'，'+first+' 到 '+second)
+   btn.innerHTML='<div class="key">Q'+String(row.number).padStart(2,'0')+'<strong>'+label+'</strong></div><div class="values">'+first+'<span>→</span>'+second+'</div>'
+   btn.onclick=()=>select(btn.getAttribute('aria-pressed')==='true'?null:row)
+   grid.append(btn)
+ }
+ get('reset').onclick=()=>{const selected=grid.querySelector('[aria-pressed=true]');select(null);selected?.focus()}
+ select(null)
+}
+A.onchange=B.onchange=render
+get('reverse').onclick=()=>{const old=A.value;A.value=B.value;B.value=old;render()}
+for(const btn of document.querySelectorAll('[data-group]'))btn.onclick=()=>{
+ group=btn.dataset.group
+ for(const c of document.querySelectorAll('[data-group]'))c.setAttribute('aria-pressed',String(c===btn))
+ render()
+}
+show('method','至少 '+data.minimum+' 个论文组才按论文组有放回配对重采样 '+data.resamples+' 次，随机种子 '+data.seed+'。取第 2.5 和 97.5 百分位。少于这个数量时不显示置信区间。数值按百分点显示，正值表示方案 B 完整覆盖的比例更高。')
+render()
+</script>
+</body>
+</html>

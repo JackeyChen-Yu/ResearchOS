@@ -1,0 +1,65 @@
+{
+  "arxiv": "1911.12893",
+  "sha256": "0778dadbd82bcb56728f010aaed63a2e9b2476d17c50ce91278462cd808316aa",
+  "pages": 8,
+  "query": "用于过滤拼写错误的逻辑回归分类器使用了哪些特征？",
+  "model": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+  "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825/model_quint8_avx2.onnx",
+  "pairs": 32,
+  "rerank_ms": 2471.393,
+  "search_ms": 4709.317,
+  "rrf_spans": [
+    [
+      2,
+      1572,
+      2095
+    ],
+    [
+      7,
+      783,
+      992
+    ],
+    [
+      1,
+      267,
+      1135
+    ],
+    [
+      6,
+      2626,
+      3072
+    ],
+    [
+      1,
+      0,
+      266
+    ]
+  ],
+  "rerank_spans": [
+    [
+      5,
+      2070,
+      2943
+    ],
+    [
+      8,
+      786,
+      1677
+    ],
+    [
+      1,
+      1032,
+      1481
+    ],
+    [
+      7,
+      2137,
+      3035
+    ],
+    [
+      2,
+      791,
+      1676
+    ]
+  ]
+}

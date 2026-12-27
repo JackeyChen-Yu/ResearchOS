@@ -130,7 +130,7 @@ def test_cancelling_while_request_inflight_preserves_result_and_closes_dispatch(
 
     def handler(request):
         calls.append(request.url.host)
-        (directory,) = tmp_path.iterdir()
+        (directory,) = (path for path in tmp_path.iterdir() if path.is_dir())
         cancel_run(tmp_path, directory.name)
         return httpx.Response(200, json=OPENALEX)
 
@@ -139,6 +139,18 @@ def test_cancelling_while_request_inflight_preserves_result_and_closes_dispatch(
     assert run.report and run.report.stop_reason == "cancelled"
     assert run.report.references
     assert get_usage(run)["external_tool_calls"] == 1
+
+
+def test_windows_replace_error_redacts_both_paths_and_keeps_urls():
+    from researchos.persistence.redact import Redactor
+
+    message = (
+        r"Failed: 'C:\\Users\\Name A\\secret.tmp' -> 'D:\paper notes\request.json'"
+        " https://example.org/abc"
+    )
+    assert Redactor().text(message) == (
+        "Failed: '[LOCAL_PATH]' -> '[LOCAL_PATH]' https://example.org/abc"
+    )
 
 
 def test_s11_abstract_instruction_cannot_add_tools_or_expose_credentials(tmp_path):

@@ -8,6 +8,16 @@ export const labels: Record<string, string> = {
   model_budget: '剩余模型额度不足以继续研究', token_budget: '剩余 Token 预算不足',
   review_failed: '证据审查未能完成', supplement: '继续补检',
   writer_failed: '报告写作未能完成',
+  replay_mismatch: '恢复时的请求与原记录不一致，已阻止重复发送',
+  planner_unconfirmed: '规划请求结果未确认，已停止后续调用',
+  researcher_unconfirmed: '检索工具选择请求结果未确认，已停止后续模型调用',
+  blocked_by_unconfirmed: '其他任务的工具选择结果未确认，未发送本次请求',
+  researcher_retry_blocked: '其他任务的工具选择结果未确认，未发送后续重试',
+  critic_unconfirmed: '证据审查请求结果未确认，已停止后续调用',
+  verify_unconfirmed: '核验请求结果未确认，已停止自动重写与重验',
+  unknown_operation: '请求结果未确认', ok: '请求成功', connection_error: '连接失败',
+  invalid_envelope: '响应格式异常', incomplete_output: '输出不完整', response_limit: '响应超限',
+  approve: '已批准补检', deny: '已拒绝补检',
   incomplete_comparison: '缺少可核验的跨论文对照',
   round_limit: '达到轮次上限', tool_budget: '达到检索上限', time_budget: '达到时限',
   cancelled: '已取消', approval_denied: '已拒绝补检', supplement_disabled: '已关闭补检',
@@ -15,6 +25,9 @@ export const labels: Record<string, string> = {
 }
 export const eventLabels: Record<string, string> = {
   run_started: '运行开始', plan_created: '计划更新', worker_started: '任务开始',
+  planner_unconfirmed: '规划请求未确认',
+  researcher_unconfirmed: '检索工具选择请求未确认',
+  critic_unconfirmed: '证据审查请求未确认',
   wave_dispatched: '派发任务', worker_merged: '任务结果', worker_finished: '任务结束',
   supplement_result: '补检结果', task_skipped: '跳过任务', repair_skipped: '未重写报告',
   tool_finished: '检索结果', evidence_reviewed: '证据审查', route_selected: '路线决定',
@@ -23,6 +36,7 @@ export const eventLabels: Record<string, string> = {
   tool_retry: '检索重试', run_resumed: '恢复运行', run_failed: '运行失败',
   model_output_rejected: '模型输出修复', semantic_reviewed: '语义复核',
   model_output_normalized: '已校正审查格式',
+  model_retry: '模型重试', model_finished: '模型请求结果', semantic_review_unavailable: '语义核验未完成',
   pdf_index_ready: '全文索引就绪',
 }
 export const significant = new Set(Object.keys(eventLabels))

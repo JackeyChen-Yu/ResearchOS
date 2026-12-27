@@ -1,0 +1,40 @@
+{
+  "schema": "m9-pool-protocol-v1",
+  "scope": "development_retrieval_only",
+  "dataset": "qasper-v0.3-extractive-20-m9",
+  "control_sha256": "a3af9967dd219c57b31dd7a2bd9416b27d10ad94624f9ca9a3e9e9cd2b0f4b8f",
+  "anchor": "each of 20 distinct papers once in frozen order",
+  "additional_papers": "next two modulo 20, no question or label selection",
+  "order": "prefix document IDs with global rank of paper fingerprint, ascending, zero-padded 2 digits; preserve within-paper order; no added text",
+  "query": "fixed_query_terms",
+  "modes": [
+    "bm25",
+    "embedding",
+    "rrf",
+    "rerank"
+  ],
+  "observations": "production rerank search per arm, read both channel orders, RRF and final CE from same trace",
+  "arms": [
+    "original",
+    "three_papers"
+  ],
+  "control": "match existing single-paper lineage exactly before comparison",
+  "channel_depth": 32,
+  "rrf_k": 60,
+  "top_k": 5,
+  "batch_size": 8,
+  "primary": "all original required aspects covered in top 5 per question, paired gains and losses",
+  "secondary": [
+    "target passage recall",
+    "required aspect coverage",
+    "other-paper slots (unlabelled)",
+    "lost targets outside candidates vs below 5 vs displaced by other papers in observed order"
+  ],
+  "limitations": [
+    "expanded pool changes IDF, candidates and joint inference batches",
+    "other papers unlabelled for this question",
+    "overlapping expanded pools, no independent resampling",
+    "passages only, no PDF coverage policy, no generation"
+  ],
+  "repetitions": "two fresh processes, require identical anonymous records"
+}

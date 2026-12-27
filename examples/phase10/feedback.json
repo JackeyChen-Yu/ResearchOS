@@ -1,0 +1,17 @@
+{
+  "id": "feedback-regression",
+  "purpose": "regression",
+  "question": "对比 ReAct 和 Reflexion 怎样使用环境反馈，以及反馈能否在不同尝试之间保留。请引用两篇论文的方法段落说明差异。",
+  "papers": [
+    {
+      "arxiv": "2210.03629",
+      "title": "ReAct",
+      "sha256": "f285b0971ae4a790e402fb93966bed3adde2cf0a04977d08b2b40d6ab0cace69"
+    },
+    {
+      "arxiv": "2303.11366",
+      "title": "Reflexion",
+      "sha256": "6059b6f89fea9959bd3dab553fbb97756a3dfb1b15e3cbab2fbf3ab6664333bd"
+    }
+  ]
+}

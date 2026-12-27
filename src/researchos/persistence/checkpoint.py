@@ -8,6 +8,7 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from researchos.persistence.run import RunStore
+from researchos.persistence.sqlite_paths import sqlite_path
 
 
 @contextmanager
@@ -51,7 +52,7 @@ def checkpointer(path: Path) -> Iterator[SqliteSaver]:
         ]
     )
     serializer = JsonPlusSerializer(allowed_msgpack_modules=allowed)
-    with closing(sqlite3.connect(path, timeout=10, check_same_thread=False)) as conn:
+    with closing(sqlite3.connect(sqlite_path(path), timeout=10, check_same_thread=False)) as conn:
         conn.execute("PRAGMA synchronous=FULL")
         yield SqliteSaver(conn, serde=serializer)
 

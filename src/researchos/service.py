@@ -1,4 +1,5 @@
 import json
+from collections.abc import Iterable
 from contextlib import AbstractContextManager, closing, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -14,24 +15,36 @@ from langsmith import tracing_context
 from pydantic import TypeAdapter
 
 from researchos.config import Settings
-from researchos.contracts import PaperTool, Plan, Report, Request, Review, SearchArgs, TaskResult
+from researchos.contracts import (
+    UNCONFIRMED_BEFORE_WRITING,
+    PaperTool,
+    Plan,
+    Report,
+    Request,
+    Review,
+    SearchArgs,
+    TaskResult,
+)
 from researchos.evidence.ledger import Ledger, digest
-from researchos.evidence.report import markdown
-from researchos.graph.researcher import PaperPolicy
+from researchos.graph.researcher import LOCAL_RESULT, InterruptedSearch, PaperPolicy
 from researchos.graph.workflow import State, Workflow, compile_workflow
+from researchos.persistence.artifacts import artifacts, pdf_receipt
 from researchos.persistence.checkpoint import checkpointer, heartbeat
 from researchos.persistence.library import Library, PaperMissing
 from researchos.persistence.memory import Memory, Scope, keywords
 from researchos.persistence.redact import Redactor
 from researchos.persistence.run import RunStore, exclusive_run
 from researchos.providers.chat import ChatClient, ModelError
-from researchos.providers.library import LibraryAdapter
+from researchos.providers.library import COMPARISON_PROMPT_VERSION, LibraryAdapter
 from researchos.providers.offline import ResearchAdapter, RuleAdapter
 from researchos.providers.papers import PAPER_TOOLS, PROMPT_VERSION, LiveAdapter, PapersAdapter
 from researchos.publication_dates import relative_publication_dates
-from researchos.storage import Trace, write_json, write_jsonl, write_text
-from researchos.tools.local import Fixture, LocalCorpus
+from researchos.storage import Trace, retry_sharing_violation, write_json, write_text
+from researchos.tools.hybrid import profile
+from researchos.tools.inference import inference_fields, recorded_inference
+from researchos.tools.local import Fixture, LocalCorpus, RankedSearch
 from researchos.tools.papers import PaperTools
+from researchos.tools.pdf_index import CONTEXT_POLICY
 
 type Decision = Literal["approve", "deny"]
 FIXTURES = TypeAdapter(list[Fixture])
@@ -89,6 +102,19 @@ def memory_for(settings: Settings | None) -> Memory | None:
     return None
 
 
+def _clean_corpus(
+    corpus: LocalCorpus, redactor: Redactor, titles: dict[str, str] | None = None
+) -> LocalCorpus:
+    documents = list(corpus.documents)
+    if titles is not None:
+        documents = [
+            doc.model_copy(update={"title": titles[doc.pdf.paper_id]}) if doc.pdf else doc
+            for doc in documents
+        ]
+    cleaned = FIXTURES.validate_python(redactor.value(FIXTURES.dump_python(documents, mode="json")))
+    return corpus if tuple(cleaned) == corpus.documents else LocalCorpus(cleaned)
+
+
 def execute(
     request: Request,
     runs_dir: Path,
@@ -100,7 +126,16 @@ def execute(
     paper_source: PaperTool | None = None,
     reserved_directory: Path | None = None,
     initial_plan: Plan | None = None,
+    expected_inference: dict[str, object] | None = None,
+    pdf_budget_sha256: str | None = None,
 ) -> Run:
+    if pdf_budget_sha256 is not None and (
+        request.mode != "live"
+        or len(request.library_ids or ()) < 2
+        or len(pdf_budget_sha256) != 64
+        or any(ch not in "0123456789abcdef" for ch in pdf_budget_sha256)
+    ):
+        raise ValueError("无效的多论文预算摘要")
     if request.library_ids:
         if (
             corpus is None
@@ -146,16 +181,20 @@ def execute(
         )
     )
     if corpus is not None:
-        cleaned = FIXTURES.validate_python(
-            redactor.value(
-                FIXTURES.dump_python(
-                    list(corpus.documents),
-                    mode="json",
-                )
-            )
+        corpus = _clean_corpus(corpus, redactor)
+    if request.retrieval != "baseline" and not (corpus and corpus.is_paper):
+        raise ValueError("检索策略仅适用于冻结论文与所选 PDF")
+    inference = inference_fields(
+        request.retrieval, frozen_graph=bool(corpus and not corpus.pdf_index)
+    ).get("inference")
+    if expected_inference is not None and inference != expected_inference:
+        raise ValueError("本机推理配置与预算不一致，请重新预览并确认")
+    if corpus and corpus.is_paper:
+        corpus = corpus.with_retrieval(
+            request.retrieval,
+            settings.embedding_model_dir if settings else None,
+            settings.reranker_model_dir if settings else None,
         )
-        if tuple(cleaned) != corpus.documents:
-            corpus = LocalCorpus(cleaned)
     if request.mode != "offline" and (settings is None or client is None):
         raise ValueError("论文检索缺少已配置的客户端")
     selected = paper_source or (
@@ -166,8 +205,14 @@ def execute(
     directory = reserved_directory or reserve_run_directory(runs_dir)
     with exclusive_run(directory), closing(RunStore(directory / "run.sqlite3")) as store:
         store.put("thread_id", str(uuid4()))
+        if pdf_budget_sha256 is not None:
+            store.put("pdf_budget_sha256", pdf_budget_sha256)
         store.put("request", request.model_dump(mode="json"))
         store.put("preferred_source", selected)
+        if corpus and corpus.is_paper:
+            store.put("retriever", profile(request.retrieval))
+            if inference is not None:
+                store.put("inference", inference)
         store.put("memory_hints", hints)
         if initial_plan is not None:
             store.put("initial_plan", redactor.value(initial_plan.model_dump(mode="json")))
@@ -176,6 +221,7 @@ def execute(
         if corpus and corpus.pdf_index:
             store.put("pdf_versions", corpus.pdf_index.versions)
             store.put("pdf_titles", corpus.pdf_index.titles)
+            store.put("pdf_index_sha256", corpus.pdf_index_fingerprint())
         elif corpus is not None:
             store.put("corpus", FIXTURES.dump_python(list(corpus.documents), mode="json"))
         write_json(directory / "request.json", request.model_dump(mode="json"))
@@ -201,6 +247,52 @@ def reserve_run_directory(runs_dir: Path) -> Path:
 
 def model_identity(settings: Settings) -> str:
     return digest(f"{settings.llm_base_url.rstrip('/')}\n{settings.llm_model}")
+
+
+def _legacy_pdf_matches(corpus: LocalCorpus, store: RunStore) -> bool:
+    # Before the full index was pinned we can only check the recorded candidates
+    # and pages. Never promote that partial evidence to a full index fingerprint.
+    assert corpus.pdf_index
+    spans = corpus.pdf_index.passages
+    ids = {p.evidence_id for p in spans}
+    windows = {(p.doc.id, p.start, p.end): p for p in spans}
+    for raw in store.local_results():
+        previous = LOCAL_RESULT.validate_json(raw)
+        if isinstance(previous, InterruptedSearch):
+            continue
+        if isinstance(previous, RankedSearch):
+            if not ids.issuperset(previous.ranking.candidate_ids):
+                return False
+            hits = previous.hits
+        else:
+            hits = previous
+        for hit in hits:
+            end = hit.end if hit.end is not None else len(hit.document.text)
+            span = windows.get((hit.document.id, hit.start, end))
+            if not span or span.doc != hit.document or span.section != hit.section:
+                return False
+    return True
+
+
+def _check_pdf_index(corpus: LocalCorpus, store: RunStore, manifest: dict[str, object]) -> None:
+    saved = store.get("pdf_index_sha256")
+    try:
+        if saved is None:
+            if "pdf_index_sha256" not in manifest and _legacy_pdf_matches(corpus, store):
+                return
+        else:
+            current = corpus.pdf_index_fingerprint()
+            # A crash before drive() can leave only the initial queue stub.
+            pinned = manifest.get("pdf_index_sha256")
+            if "pdf_index_sha256" not in manifest and (
+                not manifest or manifest.get("status") == "queued"
+            ):
+                pinned = current
+            if json.loads(saved) == current == pinned:
+                return
+    except ValueError:
+        pass  # Never expose private passages from a malformed cache in API errors.
+    raise ValueError("PDF 分页、片段或检查点与原研究不一致，请核对原记录或新建研究")
 
 
 def resume_run(
@@ -249,15 +341,38 @@ def resume_run(
                 raise ValueError("所选 PDF 已移除，无法继续研究") from None
             if not corpus.pdf_index or corpus.pdf_index.versions != versions:
                 raise ValueError("所选 PDF 已更换，请使用当前文件新建研究")
-            redactor = redactor_for(settings)
-            corpus = LocalCorpus(
-                [
-                    doc.model_copy(
-                        update={"title": titles[doc.pdf.paper_id], "text": redactor.text(doc.text)}
-                    )
-                    for doc in corpus.documents
-                    if doc.pdf
-                ]
+            if (
+                not isinstance(titles, dict)
+                or titles.keys() != corpus.pdf_index.titles.keys()
+                or not all(isinstance(title, str) and title.strip() for title in titles.values())
+            ):
+                raise ValueError("PDF 标题记录与原研究不一致，请核对原记录或新建研究")
+            corpus = _clean_corpus(corpus, redactor_for(settings), titles)
+            _check_pdf_index(corpus, store, manifest)
+        if request.retrieval != "baseline" and not (corpus and corpus.is_paper):
+            raise ValueError("检查点缺少原论文语料，无法核实检索配置，请新建研究")
+        if corpus and corpus.is_paper:
+            previous = json.loads(store.get("retriever") or "null")
+            if previous is None and request.retrieval == "baseline":
+                previous = profile("baseline")  # pre-9.2 checkpoint
+            if previous != profile(request.retrieval):
+                raise ValueError("检索策略或向量模型版本已改变，请新建研究")
+            current = inference_fields(request.retrieval, frozen_graph=not corpus.pdf_index).get(
+                "inference"
+            )
+            saved_inference = store.get("inference")
+            if current is not None and saved_inference is None:
+                raise ValueError("旧检查点未记录本机推理配置，无法核实，请保留原记录并新建研究")
+            recorded_config = recorded_inference(
+                request.retrieval,
+                {"inference": json.loads(saved_inference)} if saved_inference is not None else {},
+            )
+            if recorded_config != current or (
+                manifest and recorded_inference(request.retrieval, manifest) != recorded_config
+            ):
+                raise ValueError("本机推理配置已改变，请恢复原配置或新建研究")
+            corpus = corpus.with_retrieval(
+                request.retrieval, settings.embedding_model_dir, settings.reranker_model_dir
             )
         preferred = cast(PaperTool, json.loads(store.get("preferred_source") or '"search_arxiv"'))
         context: AbstractContextManager[httpx.Client | None]
@@ -281,6 +396,16 @@ def resume_run(
                 resuming=True,
                 decision=decision,
             )
+
+
+def _unconfirmed_verify(store: RunStore) -> bool:
+    for raw in reversed(store.events()):
+        event = json.loads(raw)
+        if event["event_type"] in ("report_drafted", "semantic_reviewed"):
+            break
+        if event["event_type"] == "semantic_review_unavailable":
+            return bool(event["public_summary"] == "unknown_operation")
+    return False
 
 
 def drive(
@@ -363,10 +488,11 @@ def drive(
         "recursion_limit": 128,
         "max_concurrency": request.max_concurrency,
     }
-    meta = {
+    meta: dict[str, object] = {
         "run_id": run_id,
         "thread_id": thread,
         "mode": request.mode,
+        "model": chat.model if chat else None,
         "strategy": request.strategy,
         "retrieval": (
             "library_pdf"
@@ -378,6 +504,14 @@ def drive(
             else "online_papers"
         ),
     }
+    if corpus and corpus.is_paper:
+        meta["retriever"] = profile(request.retrieval)
+        if corpus.pdf_index and (pin := store.get("pdf_index_sha256")) is not None:
+            meta["pdf_index_sha256"] = json.loads(pin)
+        if corpus.pdf_index and (budget := store.get("pdf_budget_sha256")) is not None:
+            meta["pdf_budget_sha256"] = json.loads(budget)
+        if saved_inference := store.get("inference"):
+            meta["inference"] = json.loads(saved_inference)
     with tracing_context(enabled=False), checkpointer(directory / "checkpoints.sqlite3") as saver:
         saved_plan = store.get("initial_plan")
         workflow = Workflow(
@@ -392,7 +526,22 @@ def drive(
         graph = compile_workflow(workflow, saver)
         previous = graph.get_state(config, subgraphs=True) if resuming else None
         payload: State | Command[str] | None = None
-        if previous and previous.interrupts:
+        # Earlier versions could continue after an unconfirmed plan, selection or review.
+        # Do not consume an approval, replay a queued writer or change END.
+        if (
+            previous
+            and previous.next
+            in (("approval",), ("writer",), ("verify",), ("planner",), ("publish",))
+            and previous.values.get("stop_reason") not in UNCONFIRMED_BEFORE_WRITING
+            and (stage := workflow.unconfirmed_stage(cast(State, previous.values), restoring=True))
+        ):
+            graph.update_state(
+                config,
+                workflow.stop_before_writing(cast(State, previous.values), stage, legacy=True),
+                as_node="critic",
+            )
+            previous = graph.get_state(config, subgraphs=True)
+        elif previous and previous.interrupts:
             recorded = json.loads(store.get("approval_decision") or "null")
             value = recorded["value"] if recorded else decision
             if value is None and store.cancelled():
@@ -430,7 +579,9 @@ def drive(
                 trace.emit(
                     "input",
                     "shared_first_round",
-                    "复用完整组的首轮计划、证据与审查",
+                    "复用完整组的首轮中止记录"
+                    if prefix.get("review_error") in UNCONFIRMED_BEFORE_WRITING
+                    else "复用完整组的首轮计划、证据与审查",
                     details={"source_run": prefix["run_id"], **store.shared_counts()},
                     once="shared-prefix",
                 )
@@ -442,6 +593,22 @@ def drive(
                 "从 SQLite 检查点恢复",
                 details={"idempotent_pending": redone, "unknown_operations": unknown},
             )
+            # An older checkpoint may have already scheduled a rewrite after
+            # a verifier timeout. Re-route the saved verification, without
+            # invoking the model or changing an already published report.
+            if (
+                previous
+                and previous.next in (("writer",), ("agent",), ("publish",))
+                and previous.values.get("invalid")
+                and previous.values.get("stop_reason") != "verify_unconfirmed"
+                and previous.values.get("stop_reason") not in UNCONFIRMED_BEFORE_WRITING
+                and _unconfirmed_verify(store)
+            ):
+                graph.update_state(
+                    config,
+                    workflow.stop_unconfirmed_verify(previous.values["repairs"]),
+                    as_node="verify",
+                )
         else:
             trace.emit("input", "run_started", f"开始 {request.mode} 研究")
             if corpus and corpus.pdf_index:
@@ -499,7 +666,19 @@ def drive(
     report = state["report"]
     if request.remember and memory and request.strategy != "A3":
         remember_run(memory, request, state, run_id, redactor)
-    export(directory, meta, state, ledger, trace, corpus, selected, chat, tool_names)
+    final = publication_metadata(
+        meta, report, ledger, corpus, type(selected).__name__, tool_names, chat is not None
+    )
+    seconds = store.active_seconds()
+    rows = artifacts(store, state, ledger, paper=bool(corpus and corpus.is_paper), seconds=seconds)
+    if "pdf_budget_sha256" in meta:
+        # A temporary comparison library disappears on exit. Bind the exact graph
+        # outputs before filesystem export so an interrupted save needs no model.
+        bundle = dict(rows)
+        store.put("pdf_terminal_export", pdf_receipt(store, bundle, final, store.events(), seconds))
+        export(directory, final, trace, bundle.items())
+    else:
+        export(directory, final, trace, rows)
     return Run(run_id, directory, report)
 
 
@@ -529,81 +708,59 @@ def remember_run(
             memory.record(scope, request.mode, run_id, topic, query, outcome, instant=instant)
 
 
-def export(
-    directory: Path,
+def publication_metadata(
     meta: dict[str, object],
-    state: State,
+    report: Report,
     ledger: Ledger,
-    trace: Trace,
     corpus: LocalCorpus | None,
-    adapter: ResearchAdapter,
-    chat: ChatClient | None,
+    adapter: str,
     tool_names: tuple[str, ...],
-) -> None:
-    assert trace.store is not None
-    report = state["report"]
-    usage = trace.store.usage()
-    approval = json.loads(trace.store.get("approval_decision") or "null")
-    usage.update(
-        {
-            "rounds": len(state["plans"]),
-            "supplement_plans": sum(p.gap_id is not None for p in state["plans"]),
-            "active_seconds": trace.store.active_seconds(),
-            "approval_wait_seconds": approval["wait_seconds"] if approval else 0,
-        }
+    chat: bool,
+) -> dict[str, object]:
+    comparison = (
+        adapter == LibraryAdapter.__name__
+        and corpus
+        and corpus.pdf_index
+        and len(corpus.pdf_index.versions) > 1
     )
-    write_json(
-        directory / "plan_versions.json", [plan.model_dump(mode="json") for plan in state["plans"]]
-    )
-    write_json(
-        directory / "task_results.json",
-        {key: result.model_dump(mode="json") for key, result in state["results"].items()},
-    )
-    write_json(directory / "usage.json", usage)
-    write_jsonl(directory / "sources.jsonl", ledger.sources.values())
-    write_jsonl(directory / "snapshots.jsonl", ledger.snapshots.values())
-    write_jsonl(directory / "evidence.jsonl", ledger.evidence.values())
-    write_jsonl(directory / "reviews.jsonl", state["reviews"])
-    write_jsonl(directory / "semantic_reviews.jsonl", state.get("semantic_reviews", ()))
-    write_json(directory / "report.json", report.model_dump(mode="json"))
-    write_text(
-        directory / "report.md",
-        markdown(
-            report,
-            int(usage["local_tool_calls"] or 0),
-            int(usage["external_tool_calls"] or 0),
-            int(usage["model_calls"] or 0),
-        ),
-    )
-    trace.emit("publish", "artifacts_saved", "已保存报告、计划、证据和事件", once="exported")
-    data = (
-        "\n".join(
-            item.model_dump_json() for item in sorted(corpus.documents, key=lambda doc: doc.id)
-        )
+    return {
+        **meta,
+        "status": report.status,
+        "stop_reason": report.stop_reason,
+        "adapter": adapter,
+        "tools": tool_names,
+        **({"context_policy": CONTEXT_POLICY} if comparison else {}),
+        "prompt_version": COMPARISON_PROMPT_VERSION
+        if comparison
+        else PROMPT_VERSION
+        if chat
+        else None,
+        "dataset_hash": corpus.fingerprint()
         if corpus is not None
-        else "\n".join(sorted(snapshot.content_hash for snapshot in ledger.snapshots.values()))
-    )
-    write_json(
-        directory / "manifest.json",
-        {
-            **meta,
-            "status": report.status,
-            "stop_reason": report.stop_reason,
-            "adapter": type(adapter).__name__,
-            "model": chat.model if chat else None,
-            "tools": tool_names,
-            "prompt_version": PROMPT_VERSION if chat else None,
-            "dataset_hash": digest(data),
-            "finished_at": datetime.now(UTC).isoformat(),
-            "report": "report.md",
-        },
-    )
+        else digest(
+            "\n".join(sorted(snapshot.content_hash for snapshot in ledger.snapshots.values()))
+        ),
+        "report": "report.md",
+    }
+
+
+def export(
+    directory: Path, meta: dict[str, object], trace: Trace, rows: Iterable[tuple[str, str]]
+) -> None:
+    for name, content in rows:
+        write_text(directory / name, content)
+    finish_export(directory, meta, trace)
+
+
+def finish_export(directory: Path, meta: dict[str, object], trace: Trace) -> None:
+    trace.emit("publish", "artifacts_saved", "已保存报告、计划、证据和事件", once="exported")
+    write_json(directory / "manifest.json", {**meta, "finished_at": datetime.now(UTC).isoformat()})
 
 
 def read_manifest(directory: Path) -> dict[str, object]:
     file = directory / "manifest.json"
     try:
-        return cast(dict[str, object], json.loads(file.read_bytes()))
+        return cast(dict[str, object], json.loads(retry_sharing_violation(file.read_bytes)))
     except FileNotFoundError:
         return {}
 

@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
+import stat
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     ".env.example",
+    ".gitattributes",
     ".github/workflows/ci.yml",
     ".gitignore",
     ".nvmrc",
@@ -21,8 +25,115 @@ FILES = (
     "pyproject.toml",
     "uv.lock",
     "scripts/build_macos.sh",
+    "scripts/audit_package.py",
+    "scripts/dev-windows.ps1",
+    "scripts/install_e5.py",
     "scripts/package_release.py",
     "scripts/verify_macos.py",
+    "scripts/verify_upgrade.py",
+    "scripts/verify_distribution.py",
+    "benchmarks/README.md",
+    "benchmarks/build_qasper.py",
+    "benchmarks/build_qasper_holdout.py",
+    "benchmarks/compare_live_runs.py",
+    "benchmarks/check_qasper_batch.py",
+    "benchmarks/export_qasper_acceptance.py",
+    "benchmarks/review_qasper_labels.py",
+    "benchmarks/qasper_labels.html",
+    "benchmarks/blind_review.html",
+    "benchmarks/build_blind_review.py",
+    "benchmarks/local_workspace.py",
+    "benchmarks/build_qasper_memory.py",
+    "benchmarks/check_pdf_annotations.py",
+    "benchmarks/pdf_annotation.html",
+    "benchmarks/pdf_run_integrity.py",
+    "benchmarks/review_pdf_run.py",
+    "benchmarks/run_pdf_comparison.py",
+    "benchmarks/recover_pdf_export.py",
+    "benchmarks/audit_pdf_launches.py",
+    "benchmarks/audit_qasper_launches.py",
+    "benchmarks/run_qasper_extensions.py",
+    "fixtures/synthetic/README.md",
+    "fixtures/synthetic/corpus.json",
+    "tests/fixtures/conversation_report.json",
+    "macos/build-requirements.txt",
+    # Public records only. Never collect entire data or evaluation directories.
+    "examples/phase6/README.md",
+    "examples/phase6/live/connectivity.md",
+    "examples/phase6/live/usage.json",
+    "examples/phase7/acceptance.csv",
+    "examples/phase7/supplement.csv",
+    "examples/phase8/citations.csv",
+    "examples/phase8/requests.csv",
+    "examples/phase9/check_pdf.py",
+    "examples/phase9/compare.py",
+    "examples/phase9/pdf-rerank.json",
+    "examples/phase9/pdf-retrieval.json",
+    "examples/phase9/qasper-06-rerank.json",
+    "examples/phase9/qasper-06-retrieval.json",
+    "examples/phase9/qasper-06.json",
+    "examples/phase9/rerank.py",
+    "examples/phase9/verify.py",
+    "examples/phase10/check_feedback.py",
+    "examples/phase10/check_regression.py",
+    "examples/phase10/context_probe.py",
+    "examples/phase10/context-queries.json",
+    "examples/phase10/context-probe.json",
+    "examples/phase10/feedback-regression.json",
+    "examples/phase10/feedback.json",
+    "examples/phase10/feedback-locations.json",
+    "examples/phase10/preview.json",
+    "examples/phase10/profile_preview.py",
+    "examples/phase11/holdout.json",
+    "examples/phase11/m9-regression.json",
+    "examples/phase11/m9-replay.json",
+    "examples/phase11/m9-depth.json",
+    "examples/phase11/m9-depth-replay.json",
+    "examples/phase11/probe_depth.py",
+    "examples/phase11/probe_queries.py",
+    "examples/phase11/probe_batching.py",
+    "examples/phase11/probe_pdf_coverage.py",
+    "examples/phase11/probe_grouped.py",
+    "examples/phase11/probe_pdf_preview.py",
+    "examples/phase11/preview_report.py",
+    "examples/phase11/preview_view.html",
+    "examples/phase11/pdf-preview.json",
+    "examples/phase11/coverage_validation.py",
+    "examples/phase11/coverage_report.py",
+    "examples/phase11/coverage_view.html",
+    "examples/phase11/pdf-coverage.json",
+    "examples/phase11/probe_lineage.py",
+    "examples/phase11/probe_dense_rerank.py",
+    "examples/phase11/lineage_validation.py",
+    "examples/phase11/dense_validation.py",
+    "examples/phase11/lineage_report.py",
+    "examples/phase11/lineage_view.html",
+    "examples/phase11/m9-lineage.json",
+    "examples/phase11/m9-dense-rerank.json",
+    "examples/phase11/batch_report.py",
+    "examples/phase11/m9-batching.json",
+    "examples/phase11/m9-batching-replay.json",
+    "examples/phase11/query_protocol.json",
+    "examples/phase11/query_effects.py",
+    "examples/phase11/query_report.py",
+    "examples/phase11/query_view.html",
+    "examples/phase11/m9-query.json",
+    "examples/phase11/m9-query-replay.json",
+    "examples/phase11/probe_regression.py",
+    "examples/phase11/view_probe.py",
+    "examples/phase11/probe_view.html",
+    "examples/phase11/paper_pairs.py",
+    "examples/phase11/pairs_view.html",
+    "examples/phase11/pool_protocol.json",
+    "examples/phase11/probe_pool.py",
+    "examples/phase11/m9-pool.json",
+    "examples/phase11/pool_report.py",
+    "examples/phase11/pool_view.html",
+    "examples/phase11/probe_blocks.py",
+    "examples/phase11/blocks_protocol.json",
+    "examples/phase11/m9-blocks.json",
+    "examples/phase11/blocks_report.py",
+    "examples/phase11/transformers.json",
     "web/index.html",
     "web/package-lock.json",
     "web/package.json",
@@ -31,54 +142,80 @@ FILES = (
     "web/vite.config.ts",
 )
 SOURCE_TREES = {
-    "benchmarks": {".json", ".jsonl", ".md", ".py"},
     "docs": {".md"},
-    "examples/phase6": {".csv", ".json", ".jsonl", ".md"},
-    "examples/phase7": {".csv"},
-    "examples/phase8": {".csv"},
-    "fixtures": {".json", ".md"},
-    "macos": {".plist", ".py", ".swift", ".txt"},
+    "macos": {".plist", ".py", ".swift"},
     "src/researchos": {".py"},
     "tests": {".py"},
-    "tests/fixtures": {".json"},
     "web/e2e": {".mjs", ".ts"},
     "web/src": {".css", ".ts", ".vue"},
 }
+EXCLUDED_DIRECTORIES = {"__pycache__", "runs", "dist", "node_modules"}
+
+
+def source_tree(directory: Path, suffixes: set[str]) -> Iterator[Path]:
+    # Reject linked directories before traversing them, including Windows junctions.
+    if directory.is_symlink() or directory.is_junction() or directory.resolve() != directory:
+        raise ValueError(f"Linked source directory: {directory.name}")
+    for path in directory.iterdir():
+        if path.name.startswith(".") or path.name in EXCLUDED_DIRECTORIES:
+            continue
+        if getattr(path.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_HIDDEN:
+            continue
+        if path.is_symlink() or path.is_junction():
+            raise ValueError(f"Linked source entry: {path.name}")
+        if path.is_dir():
+            yield from source_tree(path, suffixes)
+        elif path.suffix in suffixes:
+            yield path
 
 
 def source_files(root: Path) -> list[Path]:
+    root = root.resolve()
     paths = [root / name for name in FILES]
     for name, suffixes in SOURCE_TREES.items():
+        # The local GitHub upload guide describes the developer's own repository.
         paths.extend(
             path
-            for path in (root / name).rglob("*")
-            if path.suffix in suffixes
-            and path.is_file()
-            and not any(part.startswith(".") for part in path.relative_to(root).parts)
+            for path in source_tree(root / name, suffixes)
+            if path != root / "docs" / "github-upload.md"
         )
     for path in paths:
         relative = path.relative_to(root)
-        if path.resolve() != path or not path.is_file():
+        if path.is_symlink() or path.resolve() != path or not path.is_file():
             raise ValueError(f"Missing file or symlink in source archive: {relative}")
+        if "\\" in relative.as_posix() or ":" in relative.as_posix():
+            raise ValueError(f"Invalid source path: {relative}")
     return sorted(paths)
+
+
+def write_archive(root: Path, output: Path) -> int:
+    root = root.resolve()
+    paths = source_files(root)
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    archive_root = f"{project['name']}-{project['version']}"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", archive_root):
+        raise ValueError("Invalid source archive directory")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(output, "x", compression=ZIP_DEFLATED) as archive:
+        for path in paths:
+            entry = ZipInfo(f"{archive_root}/{path.relative_to(root).as_posix()}")
+            entry.create_system = 3
+            shell = path.suffix == ".sh"
+            entry.external_attr = (0o100755 if shell else 0o100644) << 16
+            data = path.read_bytes()
+            if shell:
+                data = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+            archive.writestr(entry, data, compress_type=ZIP_DEFLATED)
+    return len(paths)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="New source ZIP path")
     args = parser.parse_args()
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    archive_root = f"{project['name']}-{project['version']}"
-    paths = source_files(ROOT)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with ZipFile(args.output, "x", compression=ZIP_DEFLATED) as archive:
-        for path in paths:
-            entry = ZipInfo(f"{archive_root}/{path.relative_to(ROOT).as_posix()}")
-            entry.create_system = 3
-            entry.external_attr = 0o100644 << 16
-            archive.writestr(entry, path.read_bytes(), compress_type=ZIP_DEFLATED)
+    count = write_archive(ROOT, args.output)
     digest = hashlib.sha256(args.output.read_bytes()).hexdigest()
-    print(f"{args.output} ({len(paths)} files, SHA-256 {digest})")
+    print(f"{args.output} ({count} files, SHA-256 {digest})")
 
 
 if __name__ == "__main__":

@@ -359,6 +359,15 @@ class LiveAdapter:
         ]
         if not items:
             return SemanticReview(items=())
+        check_fields = ""
+        if draft.assignments and self.request and len(self.request.library_ids or ()) > 1:
+            for row in items:
+                if field := draft.assignments.get(row["claim_id"]):
+                    row["dimension"] = field
+            check_fields = (
+                "核实标注的维度与原文一致。conditions 必须说明实验条件和可比性，"
+                "不能跨不同数据集、指标或预算直接断言优劣。"
+            )
         ids = {key for item in claims(draft) for key in item.evidence_ids}
         return self.chat.structured(
             "verify",
@@ -366,7 +375,8 @@ class LiveAdapter:
             "支持用 supported，部分支持用 partial，与证据相反用 contradicted，"
             "无法判断用 insufficient。摘要不能证明未披露的实验条件。"
             "对明确的待验证提议和如实说明的研究局限可给 supported。"
-            "kind 为 proposal 或 limitation 的句子若包含事实，仍须核实事实。给出简短可公开理由。",
+            "kind 为 proposal 或 limitation 的句子若包含事实，仍须核实事实。给出简短可公开理由。"
+            + check_fields,
             {
                 "claims": items,
                 "cited_evidence": evidence_payload(

@@ -1,0 +1,4647 @@
+{
+  "schema": "regression-probe-v1",
+  "mode": "fixed_question_retrieval_only",
+  "dataset": "qasper-v0.3-extractive-20-m9",
+  "dataset_sha256": {
+    "public.jsonl": "2ae8620b758fc1d925b96cce8c1af32b77ff0dd59af8aa8db3ab844844a11e8d",
+    "corpora.jsonl": "88c24bbad9e4e498ad840f3b77b9644f3191ece6932240e367cc9bc19ceb8c6b",
+    "grader_only.jsonl": "93d7595ce8ddab4355db9ee6130672e0088a07a115ebfd299af5334dd556ef98"
+  },
+  "limit": 5,
+  "paid_requests": 0,
+  "local_searches": 100,
+  "profiles": {
+    "baseline": {
+      "mode": "baseline",
+      "version": 1,
+      "channel_depth": null,
+      "embedding": null,
+      "rrf_k": null
+    },
+    "bm25": {
+      "mode": "bm25",
+      "version": 1,
+      "channel_depth": 32,
+      "embedding": null,
+      "rrf_k": null
+    },
+    "embedding": {
+      "mode": "embedding",
+      "version": 1,
+      "channel_depth": 32,
+      "embedding": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+      "rrf_k": null
+    },
+    "rrf": {
+      "mode": "rrf",
+      "version": 1,
+      "channel_depth": 32,
+      "embedding": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+      "rrf_k": 60
+    },
+    "rerank": {
+      "mode": "rerank",
+      "version": 1,
+      "channel_depth": 32,
+      "embedding": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+      "rrf_k": 60,
+      "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825/model_quint8_avx2.onnx"
+    }
+  },
+  "model_sha256": {
+    "embedding": {
+      "tokenizer.json": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+      "model_quantized.onnx": "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193"
+    },
+    "reranker": {
+      "tokenizer.json": "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626",
+      "model_quint8_avx2.onnx": "6c2513767fb63d008a4377bef7a7a3555433d9436342bb53e35a3a72ffc52d4b"
+    }
+  },
+  "runtime": {
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3",
+    "numpy": "2.5.5"
+  },
+  "model_load_ms": 5846.182,
+  "summary": {
+    "all": {
+      "baseline": {
+        "questions": 20,
+        "local_searches": 20,
+        "encoded_passages": 0,
+        "encoded_queries": 0,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 0.157,
+        "search_ms": 72.359,
+        "candidates": {
+          "passages": 841,
+          "target_hits": 27,
+          "targets": 39,
+          "covered": 38,
+          "required": 51,
+          "complete": 15,
+          "partial": 2,
+          "miss": 3,
+          "recall": 0.6923076923076923,
+          "coverage": 0.7450980392156863,
+          "mrr": 0.14973702427241664
+        },
+        "top_k": {
+          "passages": 100,
+          "target_hits": 7,
+          "targets": 39,
+          "covered": 13,
+          "required": 51,
+          "complete": 5,
+          "partial": 1,
+          "miss": 14,
+          "recall": 0.1794871794871795,
+          "coverage": 0.2549019607843137,
+          "mrr": 0.10583333333333333
+        }
+      },
+      "bm25": {
+        "questions": 20,
+        "local_searches": 20,
+        "encoded_passages": 0,
+        "encoded_queries": 0,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 97.996,
+        "search_ms": 5.746,
+        "candidates": {
+          "passages": 557,
+          "target_hits": 23,
+          "targets": 39,
+          "covered": 33,
+          "required": 51,
+          "complete": 13,
+          "partial": 2,
+          "miss": 5,
+          "recall": 0.5897435897435898,
+          "coverage": 0.6470588235294118,
+          "mrr": 0.21498015873015874
+        },
+        "top_k": {
+          "passages": 100,
+          "target_hits": 8,
+          "targets": 39,
+          "covered": 16,
+          "required": 51,
+          "complete": 6,
+          "partial": 1,
+          "miss": 13,
+          "recall": 0.20512820512820512,
+          "coverage": 0.3137254901960784,
+          "mrr": 0.16666666666666669
+        }
+      },
+      "embedding": {
+        "questions": 20,
+        "local_searches": 20,
+        "encoded_passages": 1079,
+        "encoded_queries": 20,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 194.464,
+        "search_ms": 44319.217,
+        "candidates": {
+          "passages": 593,
+          "target_hits": 34,
+          "targets": 39,
+          "covered": 46,
+          "required": 51,
+          "complete": 16,
+          "partial": 4,
+          "miss": 0,
+          "recall": 0.8717948717948718,
+          "coverage": 0.9019607843137255,
+          "mrr": 0.4946305799934832
+        },
+        "top_k": {
+          "passages": 100,
+          "target_hits": 20,
+          "targets": 39,
+          "covered": 34,
+          "required": 51,
+          "complete": 12,
+          "partial": 2,
+          "miss": 6,
+          "recall": 0.5128205128205128,
+          "coverage": 0.6666666666666666,
+          "mrr": 0.46416666666666667
+        }
+      },
+      "rrf": {
+        "questions": 20,
+        "local_searches": 20,
+        "encoded_passages": 1079,
+        "encoded_queries": 20,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 151.205,
+        "search_ms": 41781.672,
+        "candidates": {
+          "passages": 780,
+          "target_hits": 34,
+          "targets": 39,
+          "covered": 46,
+          "required": 51,
+          "complete": 16,
+          "partial": 4,
+          "miss": 0,
+          "recall": 0.8717948717948718,
+          "coverage": 0.9019607843137255,
+          "mrr": 0.3867737751666323
+        },
+        "top_k": {
+          "passages": 100,
+          "target_hits": 15,
+          "targets": 39,
+          "covered": 27,
+          "required": 51,
+          "complete": 10,
+          "partial": 2,
+          "miss": 8,
+          "recall": 0.38461538461538464,
+          "coverage": 0.5294117647058824,
+          "mrr": 0.35583333333333333
+        }
+      },
+      "rerank": {
+        "questions": 20,
+        "local_searches": 20,
+        "encoded_passages": 1079,
+        "encoded_queries": 20,
+        "pairs": 780,
+        "rerank_ms": 63152.909,
+        "setup_ms": 192.887,
+        "search_ms": 103360.913,
+        "candidates": {
+          "passages": 780,
+          "target_hits": 34,
+          "targets": 39,
+          "covered": 46,
+          "required": 51,
+          "complete": 16,
+          "partial": 4,
+          "miss": 0,
+          "recall": 0.8717948717948718,
+          "coverage": 0.9019607843137255,
+          "mrr": 0.44523809523809527
+        },
+        "top_k": {
+          "passages": 100,
+          "target_hits": 20,
+          "targets": 39,
+          "covered": 29,
+          "required": 51,
+          "complete": 10,
+          "partial": 5,
+          "miss": 5,
+          "recall": 0.5128205128205128,
+          "coverage": 0.5686274509803921,
+          "mrr": 0.41833333333333333
+        }
+      }
+    },
+    "fact_check": {
+      "baseline": {
+        "questions": 12,
+        "local_searches": 12,
+        "encoded_passages": 0,
+        "encoded_queries": 0,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 0.095,
+        "search_ms": 46.769,
+        "candidates": {
+          "passages": 565,
+          "target_hits": 13,
+          "targets": 16,
+          "covered": 24,
+          "required": 28,
+          "complete": 10,
+          "partial": 1,
+          "miss": 1,
+          "recall": 0.8125,
+          "coverage": 0.8571428571428571,
+          "mrr": 0.19740289069557362
+        },
+        "top_k": {
+          "passages": 60,
+          "target_hits": 5,
+          "targets": 16,
+          "covered": 11,
+          "required": 28,
+          "complete": 5,
+          "partial": 0,
+          "miss": 7,
+          "recall": 0.3125,
+          "coverage": 0.39285714285714285,
+          "mrr": 0.15555555555555556
+        }
+      },
+      "bm25": {
+        "questions": 12,
+        "local_searches": 12,
+        "encoded_passages": 0,
+        "encoded_queries": 0,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 63.281,
+        "search_ms": 3.5,
+        "candidates": {
+          "passages": 345,
+          "target_hits": 12,
+          "targets": 16,
+          "covered": 22,
+          "required": 28,
+          "complete": 9,
+          "partial": 1,
+          "miss": 2,
+          "recall": 0.75,
+          "coverage": 0.7857142857142857,
+          "mrr": 0.29894179894179895
+        },
+        "top_k": {
+          "passages": 60,
+          "target_hits": 6,
+          "targets": 16,
+          "covered": 14,
+          "required": 28,
+          "complete": 6,
+          "partial": 0,
+          "miss": 6,
+          "recall": 0.375,
+          "coverage": 0.5,
+          "mrr": 0.2569444444444445
+        }
+      },
+      "embedding": {
+        "questions": 12,
+        "local_searches": 12,
+        "encoded_passages": 708,
+        "encoded_queries": 12,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 130.417,
+        "search_ms": 30300.369,
+        "candidates": {
+          "passages": 357,
+          "target_hits": 15,
+          "targets": 16,
+          "covered": 27,
+          "required": 28,
+          "complete": 11,
+          "partial": 1,
+          "miss": 0,
+          "recall": 0.9375,
+          "coverage": 0.9642857142857143,
+          "mrr": 0.49993686868686865
+        },
+        "top_k": {
+          "passages": 60,
+          "target_hits": 10,
+          "targets": 16,
+          "covered": 24,
+          "required": 28,
+          "complete": 9,
+          "partial": 1,
+          "miss": 2,
+          "recall": 0.625,
+          "coverage": 0.8571428571428571,
+          "mrr": 0.48194444444444445
+        }
+      },
+      "rrf": {
+        "questions": 12,
+        "local_searches": 12,
+        "encoded_passages": 708,
+        "encoded_queries": 12,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 97.383,
+        "search_ms": 29233.478,
+        "candidates": {
+          "passages": 484,
+          "target_hits": 15,
+          "targets": 16,
+          "covered": 27,
+          "required": 28,
+          "complete": 11,
+          "partial": 1,
+          "miss": 0,
+          "recall": 0.9375,
+          "coverage": 0.9642857142857143,
+          "mrr": 0.46141975308641975
+        },
+        "top_k": {
+          "passages": 60,
+          "target_hits": 9,
+          "targets": 16,
+          "covered": 21,
+          "required": 28,
+          "complete": 8,
+          "partial": 1,
+          "miss": 3,
+          "recall": 0.5625,
+          "coverage": 0.75,
+          "mrr": 0.44027777777777777
+        }
+      },
+      "rerank": {
+        "questions": 12,
+        "local_searches": 12,
+        "encoded_passages": 708,
+        "encoded_queries": 12,
+        "pairs": 484,
+        "rerank_ms": 38534.688,
+        "setup_ms": 124.529,
+        "search_ms": 65553.336,
+        "candidates": {
+          "passages": 484,
+          "target_hits": 15,
+          "targets": 16,
+          "covered": 27,
+          "required": 28,
+          "complete": 11,
+          "partial": 1,
+          "miss": 0,
+          "recall": 0.9375,
+          "coverage": 0.9642857142857143,
+          "mrr": 0.5396825396825397
+        },
+        "top_k": {
+          "passages": 60,
+          "target_hits": 12,
+          "targets": 16,
+          "covered": 21,
+          "required": 28,
+          "complete": 9,
+          "partial": 1,
+          "miss": 2,
+          "recall": 0.75,
+          "coverage": 0.75,
+          "mrr": 0.513888888888889
+        }
+      }
+    },
+    "synthesis": {
+      "baseline": {
+        "questions": 8,
+        "local_searches": 8,
+        "encoded_passages": 0,
+        "encoded_queries": 0,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 0.062,
+        "search_ms": 25.59,
+        "candidates": {
+          "passages": 276,
+          "target_hits": 14,
+          "targets": 23,
+          "covered": 14,
+          "required": 23,
+          "complete": 5,
+          "partial": 1,
+          "miss": 2,
+          "recall": 0.6086956521739131,
+          "coverage": 0.6086956521739131,
+          "mrr": 0.07823822463768115
+        },
+        "top_k": {
+          "passages": 40,
+          "target_hits": 2,
+          "targets": 23,
+          "covered": 2,
+          "required": 23,
+          "complete": 0,
+          "partial": 1,
+          "miss": 7,
+          "recall": 0.08695652173913043,
+          "coverage": 0.08695652173913043,
+          "mrr": 0.03125
+        }
+      },
+      "bm25": {
+        "questions": 8,
+        "local_searches": 8,
+        "encoded_passages": 0,
+        "encoded_queries": 0,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 34.715,
+        "search_ms": 2.246,
+        "candidates": {
+          "passages": 212,
+          "target_hits": 11,
+          "targets": 23,
+          "covered": 11,
+          "required": 23,
+          "complete": 4,
+          "partial": 1,
+          "miss": 3,
+          "recall": 0.4782608695652174,
+          "coverage": 0.4782608695652174,
+          "mrr": 0.08903769841269842
+        },
+        "top_k": {
+          "passages": 40,
+          "target_hits": 2,
+          "targets": 23,
+          "covered": 2,
+          "required": 23,
+          "complete": 0,
+          "partial": 1,
+          "miss": 7,
+          "recall": 0.08695652173913043,
+          "coverage": 0.08695652173913043,
+          "mrr": 0.03125
+        }
+      },
+      "embedding": {
+        "questions": 8,
+        "local_searches": 8,
+        "encoded_passages": 371,
+        "encoded_queries": 8,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 64.047,
+        "search_ms": 14018.848,
+        "candidates": {
+          "passages": 236,
+          "target_hits": 19,
+          "targets": 23,
+          "covered": 19,
+          "required": 23,
+          "complete": 5,
+          "partial": 3,
+          "miss": 0,
+          "recall": 0.8260869565217391,
+          "coverage": 0.8260869565217391,
+          "mrr": 0.486671146953405
+        },
+        "top_k": {
+          "passages": 40,
+          "target_hits": 10,
+          "targets": 23,
+          "covered": 10,
+          "required": 23,
+          "complete": 3,
+          "partial": 1,
+          "miss": 4,
+          "recall": 0.43478260869565216,
+          "coverage": 0.43478260869565216,
+          "mrr": 0.4375
+        }
+      },
+      "rrf": {
+        "questions": 8,
+        "local_searches": 8,
+        "encoded_passages": 371,
+        "encoded_queries": 8,
+        "pairs": 0,
+        "rerank_ms": 0.0,
+        "setup_ms": 53.822,
+        "search_ms": 12548.194,
+        "candidates": {
+          "passages": 296,
+          "target_hits": 19,
+          "targets": 23,
+          "covered": 19,
+          "required": 23,
+          "complete": 5,
+          "partial": 3,
+          "miss": 0,
+          "recall": 0.8260869565217391,
+          "coverage": 0.8260869565217391,
+          "mrr": 0.27480480828695114
+        },
+        "top_k": {
+          "passages": 40,
+          "target_hits": 6,
+          "targets": 23,
+          "covered": 6,
+          "required": 23,
+          "complete": 2,
+          "partial": 1,
+          "miss": 5,
+          "recall": 0.2608695652173913,
+          "coverage": 0.2608695652173913,
+          "mrr": 0.22916666666666666
+        }
+      },
+      "rerank": {
+        "questions": 8,
+        "local_searches": 8,
+        "encoded_passages": 371,
+        "encoded_queries": 8,
+        "pairs": 296,
+        "rerank_ms": 24618.221,
+        "setup_ms": 68.358,
+        "search_ms": 37807.577,
+        "candidates": {
+          "passages": 296,
+          "target_hits": 19,
+          "targets": 23,
+          "covered": 19,
+          "required": 23,
+          "complete": 5,
+          "partial": 3,
+          "miss": 0,
+          "recall": 0.8260869565217391,
+          "coverage": 0.8260869565217391,
+          "mrr": 0.30357142857142855
+        },
+        "top_k": {
+          "passages": 40,
+          "target_hits": 8,
+          "targets": 23,
+          "covered": 8,
+          "required": 23,
+          "complete": 1,
+          "partial": 4,
+          "miss": 3,
+          "recall": 0.34782608695652173,
+          "coverage": 0.34782608695652173,
+          "mrr": 0.275
+        }
+      }
+    }
+  },
+  "tasks": [
+    {
+      "number": 1,
+      "category": "fact_check",
+      "documents": 20,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 19,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.008,
+          "search_ms": 2.048
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 19,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 6.305,
+          "search_ms": 0.315
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 20,
+            "target_ranks": [
+              4
+            ],
+            "rr": 0.25,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              4
+            ],
+            "rr": 0.25,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 20,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 30.663,
+          "search_ms": 3206.624
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 20,
+            "target_ranks": [
+              20
+            ],
+            "rr": 0.05,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 20,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 7.447,
+          "search_ms": 3076.393
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 20,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 20,
+          "encoded_queries": 1,
+          "pairs": 20,
+          "rerank_ms": 6786.574,
+          "setup_ms": 25.572,
+          "search_ms": 10858.18
+        }
+      }
+    },
+    {
+      "number": 2,
+      "category": "synthesis",
+      "documents": 26,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 19,
+            "target_ranks": [
+              4,
+              5,
+              16
+            ],
+            "rr": 0.25,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              4,
+              5,
+              null
+            ],
+            "rr": 0.25,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.006,
+          "search_ms": 6.975
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 19,
+            "target_ranks": [
+              4,
+              5,
+              7
+            ],
+            "rr": 0.25,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              4,
+              5,
+              null
+            ],
+            "rr": 0.25,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 7.047,
+          "search_ms": 0.266
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 26,
+            "target_ranks": [
+              1,
+              2,
+              3
+            ],
+            "rr": 1.0,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1,
+              2,
+              3
+            ],
+            "rr": 1.0,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 26,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 9.991,
+          "search_ms": 5557.138
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 26,
+            "target_ranks": [
+              1,
+              4,
+              5
+            ],
+            "rr": 1.0,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1,
+              4,
+              5
+            ],
+            "rr": 1.0,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 26,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 9.433,
+          "search_ms": 4555.048
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 26,
+            "target_ranks": [
+              1,
+              2,
+              6
+            ],
+            "rr": 1.0,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1,
+              2,
+              null
+            ],
+            "rr": 1.0,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 26,
+          "encoded_queries": 1,
+          "pairs": 26,
+          "rerank_ms": 9199.249,
+          "setup_ms": 16.75,
+          "search_ms": 14883.56
+        }
+      }
+    },
+    {
+      "number": 3,
+      "category": "fact_check",
+      "documents": 77,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 37,
+            "target_ranks": [
+              6,
+              7
+            ],
+            "rr": 0.16666666666666666,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 2,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 1,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.009,
+          "search_ms": 6.254
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              4,
+              11
+            ],
+            "rr": 0.25,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              4,
+              null
+            ],
+            "rr": 0.25,
+            "target_hits": 1,
+            "targets": 2,
+            "recall": 0.5,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 11.348,
+          "search_ms": 0.279
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              8,
+              19
+            ],
+            "rr": 0.125,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 2,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 1,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 77,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 15.191,
+          "search_ms": 10260.024
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 43,
+            "target_ranks": [
+              3,
+              12
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              3,
+              null
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 2,
+            "recall": 0.5,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 77,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 23.909,
+          "search_ms": 10164.867
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 43,
+            "target_ranks": [
+              2,
+              3
+            ],
+            "rr": 0.5,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2,
+              3
+            ],
+            "rr": 0.5,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 77,
+          "encoded_queries": 1,
+          "pairs": 43,
+          "rerank_ms": 4301.386,
+          "setup_ms": 21.422,
+          "search_ms": 11610.672
+        }
+      }
+    },
+    {
+      "number": 4,
+      "category": "fact_check",
+      "documents": 62,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 51,
+            "target_ranks": [
+              41
+            ],
+            "rr": 0.024390243902439025,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 2,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.01,
+          "search_ms": 3.01
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 2,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 2,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 4.851,
+          "search_ms": 0.261
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              11
+            ],
+            "rr": 0.09090909090909091,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 2,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 62,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 8.583,
+          "search_ms": 1983.325
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 51,
+            "target_ranks": [
+              27
+            ],
+            "rr": 0.037037037037037035,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 2,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 62,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 5.789,
+          "search_ms": 2014.277
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 51,
+            "target_ranks": [
+              7
+            ],
+            "rr": 0.14285714285714285,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 2,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 62,
+          "encoded_queries": 1,
+          "pairs": 51,
+          "rerank_ms": 2708.957,
+          "setup_ms": 9.496,
+          "search_ms": 4529.521
+        }
+      }
+    },
+    {
+      "number": 5,
+      "category": "fact_check",
+      "documents": 94,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 94,
+            "target_ranks": [
+              8
+            ],
+            "rr": 0.125,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.008,
+          "search_ms": 3.66
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 5.66,
+          "search_ms": 0.44
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 94,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 6.777,
+          "search_ms": 1639.828
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 46,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 94,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 9.209,
+          "search_ms": 1544.837
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 46,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 94,
+          "encoded_queries": 1,
+          "pairs": 46,
+          "rerank_ms": 2328.725,
+          "setup_ms": 9.053,
+          "search_ms": 4136.683
+        }
+      }
+    },
+    {
+      "number": 6,
+      "category": "synthesis",
+      "documents": 62,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 28,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.011,
+          "search_ms": 5.149
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 28,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 5.326,
+          "search_ms": 0.252
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              8,
+              null,
+              null
+            ],
+            "rr": 0.125,
+            "target_hits": 1,
+            "targets": 3,
+            "recall": 0.3333333333333333,
+            "covered": 1,
+            "required": 3,
+            "coverage": 0.3333333333333333,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 62,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 7.973,
+          "search_ms": 1189.762
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 42,
+            "target_ranks": [
+              24,
+              null,
+              null
+            ],
+            "rr": 0.041666666666666664,
+            "target_hits": 1,
+            "targets": 3,
+            "recall": 0.3333333333333333,
+            "covered": 1,
+            "required": 3,
+            "coverage": 0.3333333333333333,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 62,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 5.735,
+          "search_ms": 1140.985
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 42,
+            "target_ranks": [
+              28,
+              null,
+              null
+            ],
+            "rr": 0.03571428571428571,
+            "target_hits": 1,
+            "targets": 3,
+            "recall": 0.3333333333333333,
+            "covered": 1,
+            "required": 3,
+            "coverage": 0.3333333333333333,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 62,
+          "encoded_queries": 1,
+          "pairs": 42,
+          "rerank_ms": 1660.037,
+          "setup_ms": 6.954,
+          "search_ms": 2698.783
+        }
+      }
+    },
+    {
+      "number": 7,
+      "category": "fact_check",
+      "documents": 17,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 16,
+            "target_ranks": [
+              3
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              3
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.007,
+          "search_ms": 1.07
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 16,
+            "target_ranks": [
+              3
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              3
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 2.04,
+          "search_ms": 0.208
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 17,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 17,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 3.66,
+          "search_ms": 817.144
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 17,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 17,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 3.473,
+          "search_ms": 812.922
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 17,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 17,
+          "encoded_queries": 1,
+          "pairs": 17,
+          "rerank_ms": 1463.866,
+          "setup_ms": 5.079,
+          "search_ms": 2276.213
+        }
+      }
+    },
+    {
+      "number": 8,
+      "category": "fact_check",
+      "documents": 72,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 72,
+            "target_ranks": [
+              3
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              3
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.007,
+          "search_ms": 5.832
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 7.782,
+          "search_ms": 0.321
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 72,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 8.367,
+          "search_ms": 2913.195
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 48,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 72,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 11.059,
+          "search_ms": 2827.522
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 48,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 72,
+          "encoded_queries": 1,
+          "pairs": 48,
+          "rerank_ms": 3744.141,
+          "setup_ms": 10.131,
+          "search_ms": 6343.172
+        }
+      }
+    },
+    {
+      "number": 9,
+      "category": "fact_check",
+      "documents": 38,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 38,
+            "target_ranks": [
+              5
+            ],
+            "rr": 0.2,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              5
+            ],
+            "rr": 0.2,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.01,
+          "search_ms": 3.112
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              8
+            ],
+            "rr": 0.125,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 1,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 5.108,
+          "search_ms": 0.453
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              5
+            ],
+            "rr": 0.2,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              5
+            ],
+            "rr": 0.2,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 38,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 7.961,
+          "search_ms": 2578.867
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 37,
+            "target_ranks": [
+              6
+            ],
+            "rr": 0.16666666666666666,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 1,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 38,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 5.658,
+          "search_ms": 2227.341
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 37,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 38,
+          "encoded_queries": 1,
+          "pairs": 37,
+          "rerank_ms": 7890.996,
+          "setup_ms": 9.414,
+          "search_ms": 9924.094
+        }
+      }
+    },
+    {
+      "number": 10,
+      "category": "fact_check",
+      "documents": 81,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 25,
+            "target_ranks": [
+              24,
+              null,
+              null
+            ],
+            "rr": 0.041666666666666664,
+            "target_hits": 1,
+            "targets": 3,
+            "recall": 0.3333333333333333,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.008,
+          "search_ms": 2.668
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 25,
+            "target_ranks": [
+              8,
+              null,
+              null
+            ],
+            "rr": 0.125,
+            "target_hits": 1,
+            "targets": 3,
+            "recall": 0.3333333333333333,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 3.679,
+          "search_ms": 0.164
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              3,
+              11,
+              null
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              3,
+              null,
+              null
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 3,
+            "recall": 0.3333333333333333,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 81,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 6.529,
+          "search_ms": 1385.192
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 48,
+            "target_ranks": [
+              4,
+              20,
+              null
+            ],
+            "rr": 0.25,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              4,
+              null,
+              null
+            ],
+            "rr": 0.25,
+            "target_hits": 1,
+            "targets": 3,
+            "recall": 0.3333333333333333,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 81,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 5.827,
+          "search_ms": 1172.58
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 48,
+            "target_ranks": [
+              3,
+              4,
+              null
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              3,
+              4,
+              null
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 81,
+          "encoded_queries": 1,
+          "pairs": 48,
+          "rerank_ms": 1588.85,
+          "setup_ms": 7.149,
+          "search_ms": 2798.088
+        }
+      }
+    },
+    {
+      "number": 11,
+      "category": "fact_check",
+      "documents": 62,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 57,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.008,
+          "search_ms": 3.3
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 5.713,
+          "search_ms": 0.298
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              4
+            ],
+            "rr": 0.25,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              4
+            ],
+            "rr": 0.25,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 62,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 27.416,
+          "search_ms": 1503.254
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 46,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 62,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 6.592,
+          "search_ms": 1405.696
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 46,
+            "target_ranks": [
+              3
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              3
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 62,
+          "encoded_queries": 1,
+          "pairs": 46,
+          "rerank_ms": 2156.738,
+          "setup_ms": 7.281,
+          "search_ms": 3497.981
+        }
+      }
+    },
+    {
+      "number": 12,
+      "category": "fact_check",
+      "documents": 40,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 40,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.008,
+          "search_ms": 8.716
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 1.515,
+          "search_ms": 0.299
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 40,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 2.868,
+          "search_ms": 639.537
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 39,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 40,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 3.083,
+          "search_ms": 596.595
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 39,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 40,
+          "encoded_queries": 1,
+          "pairs": 39,
+          "rerank_ms": 1377.082,
+          "setup_ms": 4.531,
+          "search_ms": 2090.261
+        }
+      }
+    },
+    {
+      "number": 13,
+      "category": "fact_check",
+      "documents": 58,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 29,
+            "target_ranks": [
+              9,
+              17
+            ],
+            "rr": 0.1111111111111111,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 2,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 4,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.006,
+          "search_ms": 2.495
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 29,
+            "target_ranks": [
+              7,
+              16
+            ],
+            "rr": 0.14285714285714285,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 2,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 4,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 3.283,
+          "search_ms": 0.173
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              4,
+              6
+            ],
+            "rr": 0.25,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              4,
+              null
+            ],
+            "rr": 0.25,
+            "target_hits": 1,
+            "targets": 2,
+            "recall": 0.5,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 58,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 5.618,
+          "search_ms": 1367.319
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 40,
+            "target_ranks": [
+              5,
+              8
+            ],
+            "rr": 0.2,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              5,
+              null
+            ],
+            "rr": 0.2,
+            "target_hits": 1,
+            "targets": 2,
+            "recall": 0.5,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 58,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 4.975,
+          "search_ms": 1513.656
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 40,
+            "target_ranks": [
+              6,
+              9
+            ],
+            "rr": 0.16666666666666666,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 2,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 4,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 58,
+          "encoded_queries": 1,
+          "pairs": 40,
+          "rerank_ms": 1887.351,
+          "setup_ms": 6.944,
+          "search_ms": 3368.765
+        }
+      }
+    },
+    {
+      "number": 14,
+      "category": "fact_check",
+      "documents": 87,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 87,
+            "target_ranks": [
+              30
+            ],
+            "rr": 0.03333333333333333,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 1,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.006,
+          "search_ms": 4.604
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              9
+            ],
+            "rr": 0.1111111111111111,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 1,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 1,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 5.997,
+          "search_ms": 0.289
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1
+            ],
+            "rr": 1.0,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 87,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 6.784,
+          "search_ms": 2006.06
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 49,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 87,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 10.362,
+          "search_ms": 1876.792
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 49,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 1,
+            "recall": 1.0,
+            "covered": 1,
+            "required": 1,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 87,
+          "encoded_queries": 1,
+          "pairs": 49,
+          "rerank_ms": 2300.022,
+          "setup_ms": 8.457,
+          "search_ms": 4119.706
+        }
+      }
+    },
+    {
+      "number": 15,
+      "category": "synthesis",
+      "documents": 59,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 34,
+            "target_ranks": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 4,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 4,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 4,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 4,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.006,
+          "search_ms": 2.196
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 4,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 4,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 4,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 4,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 3.954,
+          "search_ms": 0.251
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              1,
+              3,
+              4,
+              9
+            ],
+            "rr": 1.0,
+            "target_hits": 4,
+            "targets": 4,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1,
+              3,
+              4,
+              null
+            ],
+            "rr": 1.0,
+            "target_hits": 3,
+            "targets": 4,
+            "recall": 0.75,
+            "covered": 3,
+            "required": 4,
+            "coverage": 0.75,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 59,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 8.953,
+          "search_ms": 1608.861
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 43,
+            "target_ranks": [
+              22,
+              23,
+              25,
+              33
+            ],
+            "rr": 0.045454545454545456,
+            "target_hits": 4,
+            "targets": 4,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 4,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 4,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 59,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 10.501,
+          "search_ms": 1581.65
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 43,
+            "target_ranks": [
+              4,
+              5,
+              9,
+              10
+            ],
+            "rr": 0.25,
+            "target_hits": 4,
+            "targets": 4,
+            "recall": 1.0,
+            "covered": 4,
+            "required": 4,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              4,
+              5,
+              null,
+              null
+            ],
+            "rr": 0.25,
+            "target_hits": 2,
+            "targets": 4,
+            "recall": 0.5,
+            "covered": 2,
+            "required": 4,
+            "coverage": 0.5,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 59,
+          "encoded_queries": 1,
+          "pairs": 43,
+          "rerank_ms": 1847.48,
+          "setup_ms": 8.259,
+          "search_ms": 3241.705
+        }
+      }
+    },
+    {
+      "number": 16,
+      "category": "synthesis",
+      "documents": 26,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 26,
+            "target_ranks": [
+              10,
+              18,
+              19
+            ],
+            "rr": 0.1,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.007,
+          "search_ms": 1.689
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 26,
+            "target_ranks": [
+              12,
+              20,
+              22
+            ],
+            "rr": 0.08333333333333333,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 2.477,
+          "search_ms": 0.389
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 26,
+            "target_ranks": [
+              9,
+              12,
+              13
+            ],
+            "rr": 0.1111111111111111,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 26,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 3.922,
+          "search_ms": 616.597
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 26,
+            "target_ranks": [
+              11,
+              14,
+              16
+            ],
+            "rr": 0.09090909090909091,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 26,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 3.409,
+          "search_ms": 624.238
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 26,
+            "target_ranks": [
+              5,
+              17,
+              19
+            ],
+            "rr": 0.2,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              5,
+              null,
+              null
+            ],
+            "rr": 0.2,
+            "target_hits": 1,
+            "targets": 3,
+            "recall": 0.3333333333333333,
+            "covered": 1,
+            "required": 3,
+            "coverage": 0.3333333333333333,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 26,
+          "encoded_queries": 1,
+          "pairs": 26,
+          "rerank_ms": 1112.818,
+          "setup_ms": 6.312,
+          "search_ms": 1733.811
+        }
+      }
+    },
+    {
+      "number": 17,
+      "category": "synthesis",
+      "documents": 59,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 59,
+            "target_ranks": [
+              15,
+              57,
+              58
+            ],
+            "rr": 0.06666666666666667,
+            "target_hits": 3,
+            "targets": 3,
+            "recall": 1.0,
+            "covered": 3,
+            "required": 3,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.005,
+          "search_ms": 2.2
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              8,
+              null,
+              null
+            ],
+            "rr": 0.125,
+            "target_hits": 1,
+            "targets": 3,
+            "recall": 0.3333333333333333,
+            "covered": 1,
+            "required": 3,
+            "coverage": 0.3333333333333333,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 2.855,
+          "search_ms": 0.293
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              8,
+              27,
+              null
+            ],
+            "rr": 0.125,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 59,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 6.149,
+          "search_ms": 1437.567
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 46,
+            "target_ranks": [
+              6,
+              39,
+              null
+            ],
+            "rr": 0.16666666666666666,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 59,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 7.925,
+          "search_ms": 1455.852
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 46,
+            "target_ranks": [
+              7,
+              24,
+              null
+            ],
+            "rr": 0.14285714285714285,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 59,
+          "encoded_queries": 1,
+          "pairs": 46,
+          "rerank_ms": 1911.312,
+          "setup_ms": 9.685,
+          "search_ms": 3282.848
+        }
+      }
+    },
+    {
+      "number": 18,
+      "category": "synthesis",
+      "documents": 70,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 60,
+            "target_ranks": [
+              46,
+              null,
+              null
+            ],
+            "rr": 0.021739130434782608,
+            "target_hits": 1,
+            "targets": 3,
+            "recall": 0.3333333333333333,
+            "covered": 1,
+            "required": 3,
+            "coverage": 0.3333333333333333,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.008,
+          "search_ms": 3.123
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 4.21,
+          "search_ms": 0.269
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              31,
+              32,
+              null
+            ],
+            "rr": 0.03225806451612903,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 70,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 6.376,
+          "search_ms": 1382.805
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 51,
+            "target_ranks": [
+              49,
+              50,
+              null
+            ],
+            "rr": 0.02040816326530612,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 70,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 7.3,
+          "search_ms": 1314.404
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 51,
+            "target_ranks": [
+              20,
+              34,
+              null
+            ],
+            "rr": 0.05,
+            "target_hits": 2,
+            "targets": 3,
+            "recall": 0.6666666666666666,
+            "covered": 2,
+            "required": 3,
+            "coverage": 0.6666666666666666,
+            "outcome": "partial"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 3,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 3,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 70,
+          "encoded_queries": 1,
+          "pairs": 51,
+          "rerank_ms": 1821.81,
+          "setup_ms": 8.472,
+          "search_ms": 3060.386
+        }
+      }
+    },
+    {
+      "number": 19,
+      "category": "synthesis",
+      "documents": 45,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 39,
+            "target_ranks": [
+              16,
+              17
+            ],
+            "rr": 0.0625,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 2,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 2,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.009,
+          "search_ms": 3.046
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              9,
+              14
+            ],
+            "rr": 0.1111111111111111,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 2,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 2,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 3.996,
+          "search_ms": 0.326
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 32,
+            "target_ranks": [
+              1,
+              3
+            ],
+            "rr": 1.0,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              1,
+              3
+            ],
+            "rr": 1.0,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 45,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 8.14,
+          "search_ms": 1588.265
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 38,
+            "target_ranks": [
+              3,
+              8
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              3,
+              null
+            ],
+            "rr": 0.3333333333333333,
+            "target_hits": 1,
+            "targets": 2,
+            "recall": 0.5,
+            "covered": 1,
+            "required": 2,
+            "coverage": 0.5,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 45,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 6.451,
+          "search_ms": 1293.433
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 38,
+            "target_ranks": [
+              4,
+              5
+            ],
+            "rr": 0.25,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              4,
+              5
+            ],
+            "rr": 0.25,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 45,
+          "encoded_queries": 1,
+          "pairs": 38,
+          "rerank_ms": 6076.017,
+          "setup_ms": 7.616,
+          "search_ms": 7342.564
+        }
+      }
+    },
+    {
+      "number": 20,
+      "category": "synthesis",
+      "documents": 24,
+      "results": {
+        "baseline": {
+          "candidates": {
+            "passages": 11,
+            "target_ranks": [
+              8,
+              9
+            ],
+            "rr": 0.125,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 2,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 2,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 0.01,
+          "search_ms": 1.212
+        },
+        "bm25": {
+          "candidates": {
+            "passages": 11,
+            "target_ranks": [
+              7,
+              10
+            ],
+            "rr": 0.14285714285714285,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              null,
+              null
+            ],
+            "rr": 0.0,
+            "target_hits": 0,
+            "targets": 2,
+            "recall": 0.0,
+            "covered": 0,
+            "required": 2,
+            "coverage": 0.0,
+            "outcome": "miss"
+          },
+          "local_searches": 1,
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 4.85,
+          "search_ms": 0.2
+        },
+        "embedding": {
+          "candidates": {
+            "passages": 24,
+            "target_ranks": [
+              2,
+              3
+            ],
+            "rr": 0.5,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2,
+              3
+            ],
+            "rr": 0.5,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 24,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 12.543,
+          "search_ms": 637.853
+        },
+        "rrf": {
+          "candidates": {
+            "passages": 24,
+            "target_ranks": [
+              2,
+              4
+            ],
+            "rr": 0.5,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2,
+              4
+            ],
+            "rr": 0.5,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "local_searches": 1,
+          "encoded_passages": 24,
+          "encoded_queries": 1,
+          "pairs": 0,
+          "rerank_ms": 0.0,
+          "setup_ms": 3.068,
+          "search_ms": 582.584
+        },
+        "rerank": {
+          "candidates": {
+            "passages": 24,
+            "target_ranks": [
+              2,
+              8
+            ],
+            "rr": 0.5,
+            "target_hits": 2,
+            "targets": 2,
+            "recall": 1.0,
+            "covered": 2,
+            "required": 2,
+            "coverage": 1.0,
+            "outcome": "complete"
+          },
+          "top_k": {
+            "passages": 5,
+            "target_ranks": [
+              2,
+              null
+            ],
+            "rr": 0.5,
+            "target_hits": 1,
+            "targets": 2,
+            "recall": 0.5,
+            "covered": 1,
+            "required": 2,
+            "coverage": 0.5,
+            "outcome": "partial"
+          },
+          "local_searches": 1,
+          "encoded_passages": 24,
+          "encoded_queries": 1,
+          "pairs": 24,
+          "rerank_ms": 989.498,
+          "setup_ms": 4.31,
+          "search_ms": 1563.92
+        }
+      }
+    }
+  ]
+}

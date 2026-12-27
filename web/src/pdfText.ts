@@ -21,6 +21,25 @@ export function matchingRuns(runs: string[], key: string): boolean[] {
   })
 }
 
+// PDF.js and the server can disagree on line breaks and spaces. Keep every
+// other character, including case and punctuation, and reject overlapping repeats.
+export function citationRuns(runs: string[], excerpt: string): boolean[] | null {
+  const compact = (text: string) => text.replace(/\s+/gu, '')
+  const key = compact(excerpt)
+  if (!key) return null
+  const pieces = runs.map(compact)
+  const page = pieces.join('')
+  const start = page.indexOf(key)
+  if (start < 0 || page.indexOf(key, start + 1) >= 0) return null
+  const end = start + key.length
+  let offset = 0
+  return pieces.map(piece => {
+    const left = offset
+    offset += piece.length
+    return !!piece && left < end && offset > start
+  })
+}
+
 export function passage(text: string): string {
   // Keep a complete Unicode character at the API boundary.
   return text.trim().slice(0, 12000).replace(/[\uD800-\uDBFF]$/, '')

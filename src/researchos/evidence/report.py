@@ -1,14 +1,33 @@
-from collections.abc import Iterator
+import json
+from collections.abc import Iterator, Mapping
+from hashlib import sha256
 
-from researchos.contracts import Claim, Reference, Report, ReportDraft
+from researchos.contracts import (
+    DIMENSION_LABELS,
+    Claim,
+    ComparisonPaper,
+    ComparisonTable,
+    Dimension,
+    Reference,
+    Report,
+    ReportDraft,
+)
 from researchos.evidence.ledger import Ledger
 
 
 def claims(draft: ReportDraft) -> Iterator[Claim]:
-    yield from draft.summary_claims
-    for section in draft.sections:
-        yield from section.claims
-    yield from draft.limitations
+    return draft.iter_claims()
+
+
+def cited_claims_digest(draft: ReportDraft, rejected: Mapping[str, str] | None = None) -> str:
+    """Bind ordered surviving claims to their evidence without logging draft contents."""
+    items = [
+        (c.claim_id, c.kind, c.text, c.evidence_ids)
+        for c in draft.iter_claims()
+        if c.evidence_ids and (not rejected or c.claim_id not in rejected)
+    ]
+    raw = json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+    return sha256(raw.encode("utf-8")).hexdigest()
 
 
 def invalid_claims(draft: ReportDraft, ledger: Ledger) -> dict[str, str]:
@@ -28,6 +47,7 @@ def invalid_claims(draft: ReportDraft, ledger: Ledger) -> dict[str, str]:
 
 def discard_invalid(draft: ReportDraft, invalid: dict[str, str]) -> ReportDraft:
     return ReportDraft(
+        assignments={key: tag for key, tag in draft.assignments.items() if key not in invalid},
         summary_claims=tuple(
             claim for claim in draft.summary_claims if claim.claim_id not in invalid
         ),
@@ -63,6 +83,50 @@ def references(draft: ReportDraft, ledger: Ledger) -> tuple[Reference, ...]:
     )
 
 
+def comparison_table(
+    draft: ReportDraft,
+    refs: tuple[Reference, ...],
+    titles: Mapping[str, str],
+    versions: Mapping[str, str],
+) -> ComparisonTable | None:
+    """Project surviving claims onto their PDF columns. Never infer a column from a title."""
+    if len(titles) < 2:
+        return None
+    columns: dict[str, dict[Dimension, list[Claim]]] = {key: {} for key in titles}
+    owners = ComparisonTable.owners(refs, versions)
+    conditions = None
+    for claim in claims(draft):
+        field = draft.assignments.get(claim.claim_id)
+        if (
+            field is None
+            or not claim.supports_cell(field)
+            or not claim.evidence_ids
+            or not set(claim.evidence_ids) <= owners.keys()
+        ):
+            continue
+        papers = {owners[key] for key in claim.evidence_ids}
+        if field == "conditions":
+            if conditions is None and papers == columns.keys():
+                conditions = claim
+        elif len(papers) == 1:
+            columns[next(iter(papers))].setdefault(field, []).append(claim)
+    return ComparisonTable(
+        papers=tuple(
+            ComparisonPaper(
+                library_id=key,
+                title=title,
+                sha256=versions[key],
+                cells={tag: group[0] for tag, group in columns[key].items()},
+                additional_claims={
+                    tag: tuple(group[1:]) for tag, group in columns[key].items() if len(group) > 1
+                },
+            )
+            for key, title in titles.items()
+        ),
+        conditions=conditions,
+    )
+
+
 def escape_markdown(text: str) -> str:
     for old, new in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("\\", "\\\\")):
         text = text.replace(old, new)
@@ -79,6 +143,15 @@ def markdown(
     def bullet(claim: Claim) -> str:
         cited = " ".join(f"[[{numbers[key]}]](#ref-{numbers[key]})" for key in claim.evidence_ids)
         return f"- {escape_markdown(claim.text)} {cited}".rstrip()
+
+    def cell(claim: Claim | None) -> str:
+        if claim is None:
+            return "未找到依据"
+        links = " ".join(
+            f"[[{numbers[key]}] 第 {pages[key]} 页](#ref-{numbers[key]})"
+            for key in claim.evidence_ids
+        )
+        return f"{escape_markdown(claim.text)} {links}"
 
     lines = [
         f"# {report.title}",
@@ -97,6 +170,24 @@ def markdown(
         lines.extend(
             ("**所选 PDF** " + " · ".join(escape_markdown(t) for t in report.library_titles), "")
         )
+    if table := report.comparison:
+        pages = {r.evidence.evidence_id: r.evidence.locator.page for r in report.references}
+        titles = " | ".join(escape_markdown(p.title) for p in table.papers)
+        lines.extend(
+            (
+                "## 跨论文对比",
+                "",
+                f"| 对比项 | {titles} |",
+                "| --- |" + " --- |" * len(table.papers),
+            )
+        )
+        for field, label in DIMENSION_LABELS.items():
+            values = " | ".join(
+                "<br>".join(cell(claim) for claim in p.claims_for(field)) or "未找到依据"
+                for p in table.papers
+            )
+            lines.append(f"| {label} | {values} |")
+        lines.extend(("", "### 实验条件与可比性", "", cell(table.conditions), ""))
     lines.extend(
         (
             "## 材料摘要" if report.mode == "papers" else "## 结论摘要",

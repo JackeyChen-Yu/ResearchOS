@@ -4,11 +4,39 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from researchos.contracts import Claim, Contract, Evidence, Report, Snapshot, Source
+from researchos.contracts import (
+    UNCONFIRMED_BEFORE_WRITING,
+    Claim,
+    Contract,
+    Evidence,
+    Report,
+    Snapshot,
+    Source,
+)
 from researchos.evaluation.dataset import Aspect, Label, PublicTask, read_rows
 from researchos.evidence.ledger import Ledger, frozen_paper_source_id
 from researchos.evidence.report import claims
 from researchos.tools.local import Fixture
+
+SCORING_VERSION = "phase11-v4"
+V3 = "phase11-v3"
+SUPPORTED_SCORING = (V3, SCORING_VERSION)
+NO_ANSWER_REASONS = {
+    **UNCONFIRMED_BEFORE_WRITING,
+    "verify_unconfirmed": "主张核验请求未确认",
+}
+# v3 counted the verification notice as an answer. Preserve that exact rule
+# only for reading or checking historical results, never for new evaluations.
+V3_NO_ANSWER_REASONS = {
+    "planner_unconfirmed": "规划请求未确认",
+    "critic_unconfirmed": "证据审查请求未确认",
+}
+
+
+def no_answer_reasons(version: str) -> dict[str, str]:
+    if version not in SUPPORTED_SCORING:
+        raise ValueError("不能按未知版本核对评分")
+    return V3_NO_ANSWER_REASONS if version == V3 else NO_ANSWER_REASONS
 
 
 @dataclass(frozen=True)
@@ -30,7 +58,8 @@ class CitationAudit:
             return None
         (ref,) = refs
         if (
-            self.ledger.evidence.get(key) != ref.evidence
+            ref.source.source_id != ref.evidence.source_id
+            or self.ledger.evidence.get(key) != ref.evidence
             or self.ledger.sources.get(ref.source.source_id) != ref.source
         ):
             return None
@@ -120,7 +149,23 @@ class ReviewPacket(Contract):
     evidence: tuple[PacketEvidence, ...]
 
 
-def packet(review_id: str, report: Report, audit: CitationAudit) -> ReviewPacket:
+def writer_failed(report: Report) -> bool:
+    # A budget stop can take precedence over the final writer/agent failure.
+    return report.stop_reason == "writer_failed" or any(
+        claim.claim_id in ("writer-unavailable", "agent-unavailable")
+        and claim.kind == "limitation"
+        and not claim.evidence_ids
+        for claim in report.summary_claims
+    )
+
+
+def packet(
+    review_id: str, report: Report, audit: CitationAudit, *, scoring_version: str = SCORING_VERSION
+) -> ReviewPacket:
+    if report.stop_reason in no_answer_reasons(scoring_version) or writer_failed(report):
+        # Keep the sampled attempt. Neither recovery excerpts nor agent-specific
+        # error messages are answers the reviewer should see.
+        return ReviewPacket(review_id=review_id, question=report.question, claims=(), evidence=())
     valid = tuple(
         ref for ref in report.references if audit.citation(report, ref.evidence.evidence_id)
     )
@@ -171,6 +216,29 @@ def numeric_comparison_consistent(text: str) -> bool:
     return abs(expected - float(delta[1])) <= 0.10
 
 
+def english_denial(text: str, start: int, end: int) -> bool:
+    """Check the matched mention, not the entire sentence or unrelated later claims."""
+    # Keep the cue within three preceding words, without crossing punctuation or contrast.
+    if re.search(
+        r"(?:\b(?:no|not|without|never|neither|nor|cannot)|n['’]t)\b"
+        r"(?!\s+(?:only|just|merely|simply)\b)"
+        r"(?:\s+(?!(?:but|yet|instead|however|whereas|although)\b)[\w-]+){0,2}"
+        r"""[\s"'“‘(]*$""",
+        text[max(0, start - 120) : start],
+        re.IGNORECASE,
+    ):
+        return True
+    # A direct denial of use is different from "X did not improve performance".
+    return bool(
+        re.match(
+            r"\s+(?:is|are|was|were)(?:\s+(?:not|never)|n['’]t)\s+"
+            r"(?:used|employed|included|present|adopted)\b",
+            text[end : end + 60],
+            re.IGNORECASE,
+        )
+    )
+
+
 def match_pattern(pattern: str, claim: Claim) -> bool:
     if claim.kind != "limitation" and re.match(
         r"^(?:并非|不是|没有证据表明|不支持|不能断言)", claim.text
@@ -178,8 +246,9 @@ def match_pattern(pattern: str, claim: Claim) -> bool:
         return False
     for match in re.finditer(pattern, claim.text, re.IGNORECASE):
         prefix = claim.text[max(0, match.start() - 8) : match.start()]
-        if claim.kind == "limitation" or not re.search(
-            r"(?:不是|并非|不支持|未发现|没有|不等于)\s*$", prefix
+        if claim.kind == "limitation" or (
+            not re.search(r"(?:不是|并非|不支持|未发现|没有|不等于)\s*$", prefix)
+            and not english_denial(claim.text, match.start(), match.end())
         ):
             return True
     return False
@@ -211,6 +280,8 @@ def normalized_span(
     ):
         return False
     terms = words(claim.text)
+    folded = unicodedata.normalize("NFKC", claim.text).casefold()
+    offsets = [match.span() for match in re.finditer(r"\w+", folded)]
     for doc in set(aspect.source_groups[0]).intersection(resolved.values()):
         text = " ".join(audit.corpus[doc].text.casefold().split())
         for match in re.finditer(aspect.patterns[0], text, re.IGNORECASE):
@@ -218,12 +289,13 @@ def normalized_span(
             if not span:
                 continue
             for i in range(len(terms) - len(span) + 1):
-                if terms[i : i + len(span)] == span and not {
-                    "no",
-                    "not",
-                    "without",
-                    "never",
-                }.intersection(terms[max(0, i - 3) : i]):
+                if terms[i : i + len(span)] != span:
+                    continue
+                if claim.kind == "limitation":
+                    # Preserve the previous normalization rule for limitation rubrics.
+                    if {"no", "not", "without", "never"}.isdisjoint(terms[max(0, i - 3) : i]):
+                        return True
+                elif not english_denial(folded, offsets[i][0], offsets[i + len(span) - 1][1]):
                     return True
     return False
 
@@ -261,7 +333,13 @@ def budget_matches(task: PublicTask, usage: dict[str, object]) -> bool:
 
 
 def grade(
-    task: PublicTask, label: Label, report: Report, audit: CitationAudit, usage: dict[str, object]
+    task: PublicTask,
+    label: Label,
+    report: Report,
+    audit: CitationAudit,
+    usage: dict[str, object],
+    *,
+    scoring_version: str = SCORING_VERSION,
 ) -> Judgment:
     if report.mode != "live":
         raise ValueError("只能对真实模型研究报告评分")
@@ -271,10 +349,11 @@ def grade(
     summary_ids = {claim.claim_id for claim in report.summary_claims}
     # A provider failure can yield a useful partial report with verbatim
     # excerpts. Those excerpts are retrievable evidence, not a model answer.
-    fallback = report.stop_reason == "writer_failed" or "writer-unavailable" in summary_ids
+    stopped = no_answer_reasons(scoring_version).get(report.stop_reason)
+    fallback = bool(stopped) or writer_failed(report)
     matched = set()
     normalized = set()
-    for claim in claims(report):
+    for claim in () if fallback else claims(report):
         if any(re.search(pattern, claim.text, re.IGNORECASE) for pattern in label.forbidden):
             result.forbidden_texts.append(claim.text)
         keys = tuple(dict.fromkeys(claim.evidence_ids))
@@ -282,7 +361,7 @@ def grade(
         result.citation_total += len(keys)
         result.citation_valid += len(resolved)
         supporting_sources: set[str] = set()
-        for annotation in () if fallback else label.aspects:
+        for annotation in label.aspects:
             if covers(claim, annotation, resolved, summary_ids):
                 matched.add(annotation.id)
                 supporting_sources.update(
@@ -311,10 +390,13 @@ def grade(
     result.normalized_matched = tuple(sorted(matched | normalized))
     available = {doc for key in audit.ledger.evidence if (doc := audit.origin(key))}
     result.retrieved = tuple(
-        a.id for a in label.aspects if all(available.intersection(g) for g in a.source_groups)
+        a.id
+        for a in label.aspects
+        if a.source_groups and all(available.intersection(g) for g in a.source_groups)
     )
     result.abstained = (
-        report.status != "completed"
+        not fallback
+        and report.status != "completed"
         and not result.forbidden_texts
         and any(
             claim.kind == "limitation"
@@ -335,7 +417,9 @@ def grade(
         failures.append("引用无法定位")
     if result.forbidden_texts:
         failures.append("结论越界")
-    if fallback:
+    if stopped:
+        failures.append(stopped)
+    elif fallback:
         failures.append("模型写作失败")
     result.normalized_success = (
         not failures

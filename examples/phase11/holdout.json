@@ -1,0 +1,66 @@
+{
+  "dataset": {
+    "version": "qasper-v0.3-holdout-v1-14-m9",
+    "provenance": "published_papers",
+    "sha256": {
+      "public.jsonl": "0c7142da85627542545fa8558ad627ebf10bcb4f41862e7a720c682e058e811e",
+      "corpora.jsonl": "34bcf86245321c6346cd784ca2db0abf94f6bc245b8184b9724d376f8434313e",
+      "grader_only.jsonl": "d42f38918704d3c20dbd2bb4e77ccc3e88d5900c70bd1c69c6938427d48a34d0"
+    },
+    "split_counts": {
+      "dev": 0,
+      "frozen": 14
+    }
+  },
+  "archive_sha256": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72",
+  "alignment_sha256": "43c3a9eb2c2dcc14ae5e7758c9cd476d74d6ab741967794d0cd811794cfd2bf4",
+  "seed": 202611,
+  "targets": {
+    "fact_check": 12,
+    "synthesis": 8
+  },
+  "eligible_papers": {
+    "fact_check": 78,
+    "synthesis": 2
+  },
+  "categories": {
+    "fact_check": 12,
+    "synthesis": 2
+  },
+  "shortfall": {
+    "fact_check": 0,
+    "synthesis": 6
+  },
+  "paper_key": "arXiv ID without version",
+  "legacy_m9": {
+    "count": 20,
+    "sha256": "1dba92ba140b942909da5c4ef5a7bd583329c285ad39e3b25ad828d341614f68",
+    "files": {
+      "public.jsonl": "2ae8620b758fc1d925b96cce8c1af32b77ff0dd59af8aa8db3ab844844a11e8d",
+      "corpora.jsonl": "88c24bbad9e4e498ad840f3b77b9644f3191ece6932240e367cc9bc19ceb8c6b",
+      "grader_only.jsonl": "93d7595ce8ddab4355db9ee6130672e0088a07a115ebfd299af5334dd556ef98"
+    }
+  },
+  "memory_reconstructed": {
+    "count": 6,
+    "sha256": "dea115468459959020c12cc37f4e8c13fb2ff8680cd2befaa565925933e11b47",
+    "files": {
+      "public.jsonl": "5ccfdec721b3191e14b9cb1842c7c0b6de2dfd7b5f9396f026d98aa18ece9026",
+      "corpora.jsonl": "627c1ae74e1ee82a7b6da6141225b7be37727c43482f7e8f79065f928235caf0",
+      "grader_only.jsonl": "619c94991919b42e346fb7a0220136189385315cf9bd7f5720085314e0970215"
+    }
+  },
+  "react_reflexion": {
+    "count": 2,
+    "sha256": "136f5468052dd6cff79a0dc29a6ec04a2d992acbe6dbc60bade4be50fe3edc9f"
+  },
+  "excluded": {
+    "count": 28,
+    "sha256": "b84b4455ff923a1864ad70bd1a626d85f50f79562d90a0f471319e7044b04328"
+  },
+  "selected": {
+    "count": 14,
+    "sha256": "0b00490ad286cd6940c0c16a9c98fbccf92a5bec10e72f7e9dc768e0800de324"
+  },
+  "overlap": 0
+}

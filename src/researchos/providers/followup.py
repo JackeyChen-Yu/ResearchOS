@@ -70,4 +70,6 @@ def model_reply(context: Context, settings: Settings, redactor: Redactor) -> Tur
         citations=citations,
         context_turns=context.context_turns,
         model=redactor.text(settings.llm_model),
+        input_tokens=completion.usage.prompt_tokens if completion.usage else None,
+        output_tokens=completion.usage.completion_tokens if completion.usage else None,
     )

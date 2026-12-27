@@ -1,10 +1,13 @@
+import errno
 import json
-from collections.abc import Iterable
+import os
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
+from sys import platform
 from tempfile import NamedTemporaryFile
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 
 from pydantic import BaseModel
 
@@ -13,15 +16,43 @@ from researchos.persistence.redact import Redactor
 from researchos.persistence.run import RunStore
 
 
+def retry_sharing_violation[T](operation: Callable[[], T]) -> T:
+    # On Windows, concurrent status polling and atomic replacement can
+    # briefly deny each other access. Retry only the conflicting file operation.
+    if platform == "win32":
+        for delay in (0.005, 0.01, 0.02, 0.04):
+            try:
+                return operation()
+            except PermissionError as exc:
+                # CRT open() sometimes reports EACCES without a Win32 code.
+                code = getattr(exc, "winerror", None)
+                if code not in (5, 32, 33) and not (code is None and exc.errno == errno.EACCES):
+                    raise
+                sleep(delay)
+    return operation()
+
+
+def publish_new_file(source: Path, dest: Path) -> None:
+    """Publish a complete same-volume file, refusing an existing destination."""
+    if os.name == "nt":
+        source.rename(dest)
+    else:
+        # POSIX rename would replace an existing result.
+        os.link(source, dest)
+        source.unlink()
+
+
 def write_text(path: Path, text: str) -> None:
-    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
+    stream = NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False
+    )
+    temporary = Path(stream.name)
+    try:
+        with stream:
             stream.write(text)
-            stream.flush()
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        retry_sharing_violation(lambda: temporary.replace(path))
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def write_json(path: Path, value: object) -> None:

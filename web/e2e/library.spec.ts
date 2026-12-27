@@ -29,7 +29,8 @@ test('local reading, selection, scoped explanation, progress, export and removal
   await page.getByText('添加作者', { exact: true }).click()
   await input('作者（每行一位）').fill('李明\nLee, Alex')
   await input('标签').fill('样本, 跨页')
-  await expect(page.getByRole('link', { name: '导出清单' })).toHaveAttribute('aria-disabled', 'true')
+  await expect(button('导出清单')).toBeDisabled()
+  await expect(button('导出笔记')).toBeDisabled()
   await input('阅读状态').selectOption('reading')
   await button('保存修改').click()
   await expect(button('保存修改')).toBeDisabled()
@@ -69,16 +70,31 @@ test('local reading, selection, scoped explanation, progress, export and removal
   await expect(reader.locator('.match').first()).toBeVisible()
   await expect(position).toHaveText('第 2 / 2 页')
   await button('关闭搜索').click()
-  await reader.locator('.textLayer span').filter({ hasText: 'Secondpage' }).first().evaluate(element => {
+  // The PDF renderer may replace spans while Playwright resolves a locator. Find
+  // and select the live text in the same browser task, using the stable sheet.
+  const sheet = reader.locator('[data-page="2"]')
+  await expect(sheet.locator('.textLayer')).toContainText('Secondpage')
+  const selected = await sheet.evaluate(page => {
+    const element = Array.from(page.querySelectorAll('.textLayer span'))
+      .find(span => span.textContent?.startsWith('Secondpage'))
+    if (!element?.firstChild || !element.isConnected) throw new Error('Missing rendered page text')
     const range = document.createRange()
-    range.setStart(element.firstChild!, 0)
-    range.setEnd(element.firstChild!, 10)
+    range.setStart(element.firstChild, 0)
+    range.setEnd(element.firstChild, 10)
     const selection = window.getSelection()!
     selection.removeAllRanges()
     selection.addRange(range)
+    return selection.toString()
   })
+  expect(selected).toBe('Secondpage')
+  await expect(reader.getByText('已选 10 字')).toBeVisible()
   await button('摘录选区').click()
   await expect(input('阅读笔记')).toHaveValue(/第 2 页.*\nSecondpage$/)
+  // A deferred resize must not discard the selected span or switch to whole-page disclosure.
+  const frame = reader.locator('[data-page="2"] .page-frame')
+  const width = await frame.evaluate(element => element.getBoundingClientRect().width)
+  await page.setViewportSize({ width: 1300, height: 920 })
+  await expect.poll(() => frame.evaluate(element => element.getBoundingClientRect().width)).not.toBe(width)
   await button('解读选区').click()
   await expect(button('开始解读')).toBeEnabled()
   expect(explains).toBe(0)
@@ -108,7 +124,9 @@ test('local reading, selection, scoped explanation, progress, export and removal
   expect(await exported.failure()).toBeNull()
   for (const [name, ext] of [['导出清单', 'ris'], ['导出笔记', 'md']]) {
     const event = page.waitForEvent('download')
-    await page.getByRole('link', { name, exact: true }).click()
+    await button(name).click()
+    await expect(page.getByRole('dialog')).toContainText('已保存的阅读笔记')
+    await button('确认导出').click()
     const file = await event
     expect(file.suggestedFilename()).toBe('ResearchOS-library.' + ext)
     expect(await file.failure()).toBeNull()
@@ -168,10 +186,15 @@ test('full text lookup, PDF page preview and a scoped research request', async (
     if (route.request().method() !== 'POST') return route.continue()
     const data = route.request().postDataJSON()
     expect(data.library_ids.sort()).toEqual(ids.slice(0, 2).sort())
+    expect(data.library_titles).toEqual({ [ids[0]]: 'Atlas', [ids[1]]: 'Delta' })
     expect(Object.keys(data.pdf_versions).sort()).toEqual(ids.slice(0, 2).sort())
     expect(data.pdf_versions[ids[0]]).toMatch(/^[a-f0-9]{64}$/)
-    expect(data).toMatchObject({ mode: 'live', allow_external: true, question: 'compare feedback', max_model_calls: 8 })
+    expect(data).toMatchObject({
+      mode: 'live', allow_external: true, question: 'compare feedback',
+      max_model_calls: 8, max_tools: 8, max_rounds: 3,
+    })
     expect(data.paper_sources).toBeUndefined()
+    expect(data.retrieval).toBeUndefined()
     starts++
     // Exercise the launch error state without starting a paid run.
     await route.fulfill({ status: 409, json: { detail: '测试中止提交' } })
@@ -210,7 +233,29 @@ test('full text lookup, PDF page preview and a scoped research request', async (
   await expect(preview.locator('details p')).toContainText('feedback Delta')
   await button('关闭原页').click()
   await page.getByLabel('研究问题', { exact: true }).fill('compare feedback')
+  const review = page.getByRole('dialog', { name: '确认全文研究' })
   await button('开始研究').click()
+  await expect(review).toContainText('最多 8 次模型请求')
+  await expect(review).toContainText('最多 3 轮，最多 8 次本机检索')
+  await expect(review).toContainText('可能产生费用')
+  await expect(review).toContainText('compare feedback')
+  await expect(review.getByRole('listitem')).toHaveCount(2)
+  await expect(review).toContainText('Atlas')
+  await expect(review).toContainText('Delta')
+  await expect(review).not.toContainText('Sigma')
+  const cancel = review.getByRole('button', { name: '取消' })
+  await expect(cancel).toBeFocused()
+  await cancel.click()
+  await expect(button('开始研究')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(review).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(review).not.toBeVisible()
+  await expect(button('开始研究')).toBeFocused()
+  await expect(page.getByLabel('研究问题', { exact: true })).toHaveValue('compare feedback')
+  expect(starts).toBe(0)
+  await button('开始研究').click()
+  await review.getByRole('button', { name: '确认开始研究' }).click()
   await expect(page.getByRole('alert')).toHaveText('测试中止提交')
   expect(starts).toBe(1)
   await button('Delta').click()
@@ -223,4 +268,193 @@ test('full text lookup, PDF page preview and a scoped research request', async (
   await button('返回论文详情').click()
   await expect(page.getByLabel('论文标题', { exact: true })).toHaveValue('Atlas')
   for (const id of ids) await page.request.delete('/api/library/' + id)
+})
+
+test('optional local retrieval applies to PDF requests only and discards late hits', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const mode = page.getByRole('combobox', { name: '检索方式' })
+  const paper = {
+    id: 'abc', title: 'Test PDF', notes: '', tags: [], status: 'unread',
+    has_pdf: true, pdf_sha256: 'a'.repeat(64), page: 1, pdf_bytes: 100,
+  }
+  let available = ['baseline', 'embedding', 'rrf', 'rerank']
+  await page.route('**/api/config', async route => {
+    const config = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...config, retrieval_modes: available } })
+  })
+  await page.route('**/api/preferences', route => route.fulfill({ json: {
+    provider: 'compatible', model: 'test', has_key: true, editable: true, arxiv_enabled: true,
+  } }))
+  await page.route('**/api/library', route => route.fulfill({ json: [paper] }))
+  const searches: (string | undefined)[] = []
+  let aborted = 0
+  page.on('requestfailed', request => {
+    if (request.url().endsWith('/api/library/search') && request.failure()?.errorText === 'net::ERR_ABORTED') aborted++
+  })
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/library/search', async route => {
+    const data = route.request().postDataJSON()
+    expect(data).toMatchObject({ paper_ids: [paper.id], pdf_versions: { abc: paper.pdf_sha256 } })
+    searches.push(data.retrieval)
+    if (data.retrieval === 'embedding') await pending
+    const encoding = data.retrieval === 'rrf' ? { queries: 1, passages: 5, scored_pairs: 0 }
+      : data.retrieval === 'rerank' ? { queries: 1, passages: 0, scored_pairs: 5 } : undefined
+    await route.fulfill({ json: { pages: 1, total_pages: 1, encoding, hits: [{
+      paper_id: paper.id, page: 1, start: 0, title: paper.title, excerpt: data.retrieval ?? 'default',
+    }] } })
+  })
+  const runs: { library_ids?: string[]; retrieval?: string }[] = []
+  await page.route('**/api/runs', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    runs.push(route.request().postDataJSON())
+    await route.fulfill({ status: 409, json: { detail: '测试中止提交' } })
+  })
+  await openLibrary(page)
+  await button('全文研究').click()
+  await expect(mode).toHaveValue('baseline')
+  await page.getByLabel('全文关键词').fill('feedback')
+  await button('查找').click()
+  await expect(page.getByText('default', { exact: true })).toBeVisible()
+  await mode.selectOption('embedding')
+  await expect(page.getByText('default', { exact: true })).toHaveCount(0)
+  await button('查找').click()
+  await expect.poll(() => searches).toEqual([undefined, 'embedding'])
+  await button('取消查找').click()
+  await expect(page.getByLabel('全文关键词')).toHaveValue('feedback')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await button('查找').click()
+  await expect.poll(() => searches).toEqual([undefined, 'embedding', 'embedding'])
+  await mode.selectOption('rrf')
+  await expect(button('取消查找')).toHaveCount(0)
+  await button('查找').click()
+  const current = page.getByText('rrf', { exact: true })
+  await expect(current).toBeVisible()
+  await expect(page.getByText(/本机编码 5 段/)).toBeVisible()
+  release()
+  await expect.poll(() => aborted).toBe(2)
+  await page.getByLabel('研究问题', { exact: true }).fill('PDF feedback')
+  const review = page.getByRole('dialog', { name: '确认全文研究' })
+  await button('开始研究').click()
+  await expect(review).toContainText('混合 · BM25 + 向量（RRF）')
+  await review.getByRole('button', { name: '确认开始研究' }).click()
+  await expect(page.getByRole('alert')).toHaveText('测试中止提交')
+  await expect(current).toBeVisible()
+  expect(runs[0]).toMatchObject({ library_ids: [paper.id], retrieval: 'rrf' })
+  await mode.selectOption({ label: '混合 + 重排序' })
+  await expect(current).toHaveCount(0)
+  await expect(page.getByText(/本机 CPU/)).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await button('查找').click()
+  await expect(page.getByText('rerank', { exact: true })).toBeVisible()
+  await expect(page.getByText(/已复用段落向量.*重排 5 段/)).toBeVisible()
+  expect(searches).toEqual([undefined, 'embedding', 'embedding', 'rrf', 'rerank'])
+  await button('开始研究').click()
+  await expect(review).toContainText('混合 + 重排序')
+  await review.getByRole('button', { name: '确认开始研究' }).click()
+  await expect(page.getByRole('alert')).toHaveText('测试中止提交')
+  expect(runs[1]).toMatchObject({ library_ids: [paper.id], retrieval: 'rerank' })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await button('新建研究').click()
+  await page.getByLabel('研究问题', { exact: true }).fill('general feedback')
+  await button('开始研究').click()
+  await expect(page.getByRole('alert')).toHaveText('测试中止提交')
+  expect(runs).toHaveLength(3)
+  expect(runs[2].retrieval).toBeUndefined()
+  expect(runs[2].library_ids).toBeUndefined()
+
+  available = ['baseline', 'embedding', 'rrf']
+  await openLibrary(page)
+  await button('全文研究').click()
+  await expect(mode).toHaveValue('baseline')
+  await expect(mode.locator('option[value="rerank"]')).toHaveCount(0)
+  available = ['baseline']
+  await openLibrary(page)
+  await button('全文研究').click()
+  await expect(mode).toHaveCount(0)
+  available = ['baseline', 'embedding', 'rrf']
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(mode).toHaveValue('baseline')
+  await mode.selectOption('rrf')
+  await page.getByLabel('研究问题', { exact: true }).fill('Check current mode')
+  await button('开始研究').click()
+  await expect(review).toBeVisible()
+  available = ['baseline']
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(mode).toHaveCount(0)
+  await expect(review).not.toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('重新确认')
+  expect(runs).toHaveLength(3)
+})
+
+test('PDF approval binds the current model and effective limits, and cannot be submitted twice', async ({ page }) => {
+  const paper = {
+    id: 'a'.repeat(32), title: 'Research'.repeat(30), notes: 'private note', tags: [], status: 'unread',
+    has_pdf: true, pdf_sha256: 'b'.repeat(64), page: 1, pdf_bytes: 100,
+  }
+  let limits: Record<string, number> = { max_model_calls: 5, max_tools: 3, max_rounds: 2, round_limit: 6 }
+  let model = 'model-one'
+  const runs: Record<string, unknown>[] = []
+  await page.route('**/api/config', route => route.fulfill({ json: { mode: 'live', ...limits } }))
+  await page.route('**/api/preferences', route => route.fulfill({ json: {
+    provider: 'compatible', base_url: 'https://provider.example/v1', model, has_key: true, editable: true,
+  } }))
+  await page.route('**/api/library', route => route.fulfill({ json: [paper] }))
+  await page.route('**/api/library/search', route => route.fulfill({ json: { pages: 1, total_pages: 1, hits: [] } }))
+  await page.route('**/api/runs', async route => {
+    runs.push(route.request().postDataJSON())
+    await route.fulfill({ status: 409, json: { detail: '测试中止提交' } })
+  })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openLibrary(page)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const review = page.getByRole('dialog', { name: '确认全文研究' })
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await button('全文研究').click()
+  await page.getByLabel('研究问题', { exact: true }).fill('What did the authors find?')
+  await button('开始研究').click()
+  await expect(review).toContainText('model-one')
+  await expect(review).toContainText('provider.example')
+  await expect(review).toContainText('最多 5 次模型请求')
+  await expect(review).toContainText('最多 2 轮，最多 3 次本机检索')
+  await expect(review).toContainText('不发送 PDF 文件和笔记')
+  await expect(review).not.toContainText(paper.notes)
+  expect(await review.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await review.getByRole('button', { name: '确认开始研究' }).evaluate(element => {
+    const button = element as HTMLButtonElement
+    button.click()
+    button.click()
+  })
+  await expect(page.getByRole('alert')).toHaveText('测试中止提交')
+  expect(runs).toEqual([{
+    mode: 'live', question: 'What did the authors find?', library_ids: [paper.id],
+    library_titles: { [paper.id]: paper.title },
+    pdf_versions: { [paper.id]: paper.pdf_sha256 }, allow_external: true,
+    max_model_calls: 5, max_tools: 3, max_rounds: 2,
+  }])
+
+  await button('开始研究').click()
+  model = 'model-two'
+  await refresh()
+  await expect(review).toBeHidden()
+  await expect(page.getByRole('alert')).toContainText('重新确认')
+  await button('开始研究').click()
+  await expect(review).toContainText(model)
+  limits = { round_limit: 1 }
+  await refresh()
+  await expect(review).toBeHidden()
+  await button('开始研究').click()
+  await expect(review).toContainText('最多 8 次模型请求')
+  await expect(review).toContainText('最多 1 轮，最多 8 次本机检索')
+  limits = { max_model_calls: 3 }
+  await refresh()
+  await expect(review).toBeHidden()
+  await expect(button('开始研究')).toBeDisabled()
+  await expect(page.getByText(/至少需要 4 次模型请求额度/)).toBeVisible()
+  await page.getByLabel('全文关键词').fill('evidence')
+  await button('查找').click()
+  await expect(page.getByText(/没有匹配的片段/)).toBeVisible()
+  expect(runs).toHaveLength(1)
 })

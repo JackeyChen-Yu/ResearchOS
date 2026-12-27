@@ -1,18 +1,20 @@
 """Page-local PDF passages. Offsets always refer to the stored extracted page."""
 
-import math
 import re
 import unicodedata
-from collections import Counter, defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from io import BytesIO
 
-from researchos.contracts import SearchArgs
+from researchos.contracts import Evidence, SearchArgs, TaskResult
+from researchos.evidence.ledger import pdf_page_identity, span_evidence_id
 from researchos.tools.fulltext import FullTextError, validate_pdf
-from researchos.tools.local import Fixture, Hit
+from researchos.tools.local import Fixture, Hit, RankedSearch, Ranking
+from researchos.tools.ranking import BM25
 
 EXTRACTION_VERSION = 1
+CONTEXT_POLICY = "pdf-rank-then-coverage-v2"
 MAX_PAGES = 300
 MAX_TEXT = 1_200_000
 WINDOW = 900
@@ -27,29 +29,44 @@ _HEADING = re.compile(
 )
 
 
-def extract_pages(data: bytes) -> list[str]:
-    """Keep empty page slots so that the visible page numbers never shift."""
-    from pypdf import PdfReader
-
-    validate_pdf(data)
+@contextmanager
+def _parsing() -> Iterator[None]:
+    # Keep cancellation checks outside the parser error boundary.
     try:
-        reader = PdfReader(BytesIO(data))
-        if reader.is_encrypted:
-            raise FullTextError("PDF 已加密，请先导入解密后的副本")
-        if len(reader.pages) > MAX_PAGES:
-            raise FullTextError(f"全文研究暂支持每篇最多 {MAX_PAGES} 页，请拆分 PDF")
-        pages: list[str] = []
-        size = 0
-        for page in reader.pages:
-            text = (page.extract_text() or "").replace("\x00", "").strip()
-            size += len(text)
-            if len(text) > 50_000 or size > MAX_TEXT:
-                raise FullTextError("PDF 文字过多，请拆分文件后再试")
-            pages.append(text)
+        yield
     except FullTextError:
         raise
     except Exception:
         raise FullTextError("无法解析 PDF，请确认文件完整且包含可复制的文字") from None
+
+
+def extract_pages(data: bytes, *, check: Callable[[], None] | None = None) -> list[str]:
+    """Keep empty page slots so that the visible page numbers never shift."""
+    from pypdf import PdfReader
+
+    if check:
+        check()
+    validate_pdf(data)
+    with _parsing():
+        reader = PdfReader(BytesIO(data))
+        if reader.is_encrypted:
+            raise FullTextError("PDF 已加密，请先导入解密后的副本")
+        count = len(reader.pages)
+        if count > MAX_PAGES:
+            raise FullTextError(f"全文研究暂支持每篇最多 {MAX_PAGES} 页，请拆分 PDF")
+    pages: list[str] = []
+    size = 0
+    for index in range(count):
+        if check:
+            check()
+        with _parsing():
+            text = (reader.pages[index].extract_text() or "").replace("\x00", "").strip()
+        size += len(text)
+        if len(text) > 50_000 or size > MAX_TEXT:
+            raise FullTextError("PDF 文字过多，请拆分文件后再试")
+        pages.append(text)
+    if check:
+        check()
     if not any(pages):
         raise FullTextError("PDF 没有可提取的文字，扫描件请先进行 OCR")
     return pages
@@ -63,6 +80,11 @@ def terms(text: str) -> Iterator[str]:
             yield from (token[i : i + 2] for i in range(len(token) - 1))
         else:
             yield token
+
+
+def query_terms(text: str) -> tuple[str, ...]:
+    """Use the first 48 distinct PDF terms in their actual scoring order."""
+    return tuple(dict.fromkeys(terms(text)))[:48]
 
 
 def windows(text: str, start: int, stop: int) -> Iterator[tuple[int, int]]:
@@ -94,69 +116,136 @@ class Passage:
     end: int
     section: str | None
     length: int
+    evidence_id: str
+
+
+def cover_papers(order: Sequence[int], passages: Sequence[Passage]) -> list[int]:
+    """Promote the first result of each paper, retaining the order of all others."""
+    first: dict[str, int] = {}
+    others: list[int] = []
+    for i in order:
+        pdf = passages[i].doc.pdf
+        assert pdf
+        if pdf.paper_id in first:
+            others.append(i)
+        else:
+            first[pdf.paper_id] = i
+    return [*first.values(), *others]
+
+
+def pdf_context_limit(paper_count: int) -> int:
+    return 12 if paper_count == 3 else 8
+
+
+def select_pdf_evidence(
+    entries: Sequence[Evidence], results: Sequence[TaskResult], limit: int
+) -> tuple[Evidence, ...]:
+    by_id = {item.evidence_id: item for item in entries}
+    owners = {item.evidence_id: item.source_id for item in entries}
+    return tuple(by_id[key] for key in select_pdf_ids(owners, results, limit))
+
+
+def select_pdf_ids(
+    owners: Mapping[str, str], results: Sequence[TaskResult], limit: int
+) -> tuple[str, ...]:
+    """Interleave by rank across queries, reserving document coverage once per context."""
+    if limit <= 0:
+        return ()
+    active = [result for result in results if result.evidence_ids]
+    # A cached or resumed run can lack pre-promotion ranks. Use its original
+    # interleaving for the entire set instead of mixing two ranking policies.
+    ranked = all(result.relevance_ranks for result in active)
+    positions = []
+    for task, result in enumerate(active):
+        for i, key in enumerate(result.evidence_ids):
+            if key in owners:
+                rank = result.relevance_ranks[i] if ranked else i + 1
+                positions.append((rank, task, key))
+    order = dict.fromkeys(key for _, _, key in sorted(positions))
+    first: dict[str, str] = {}
+    for key in order:
+        first.setdefault(owners[key], key)
+    kept = set(first.values())
+    for key in order:
+        if len(kept) >= limit:
+            break
+        kept.add(key)
+    return tuple(key for key in order if key in kept)[:limit]
 
 
 class PDFIndex:
     """Read-only BM25 index shared by all research workers of one run."""
 
-    def __init__(self, documents: Sequence[Fixture]):
+    def __init__(self, documents: Sequence[Fixture], *, check: Callable[[], None] | None = None):
         self.versions: dict[str, str] = {}
         self.titles: dict[str, str] = {}
         self.passages: list[Passage] = []
-        self.postings: dict[str, list[tuple[int, int]]] = defaultdict(list)
+        self.bm25 = BM25()
+        self.postings = self.bm25.postings
         headings: dict[str, str | None] = {}
         for doc in documents:
+            if check:
+                check()
             if not doc.pdf:
                 raise ValueError("全文检索不能混入其他类型语料")
             key = doc.pdf.paper_id
             if self.versions.setdefault(key, doc.pdf.sha256) != doc.pdf.sha256:
                 raise ValueError("同篇论文有多个 PDF 版本")
             self.titles[key] = doc.title
+            # Windows share one immutable page snapshot, even across concurrent searches.
+            _, _, snapshot_id = pdf_page_identity(doc)
             section = headings.get(key)
             left = 0
             for match in _HEADING.finditer(doc.text):
                 if left < match.start():
-                    self._add(doc, left, match.start(), section)
+                    self._add(doc, snapshot_id, left, match.start(), section, check)
                 left, section = match.start(), match.group()
             headings[key] = section
-            self._add(doc, left, len(doc.text), section)
-        self.average = sum(p.length for p in self.passages) / max(1, len(self.passages))
+            self._add(doc, snapshot_id, left, len(doc.text), section, check)
+        self.average = self.bm25.average
 
-    def _add(self, doc: Fixture, left: int, stop: int, section: str | None) -> None:
+    def _add(
+        self,
+        doc: Fixture,
+        snapshot_id: str,
+        left: int,
+        stop: int,
+        section: str | None,
+        check: Callable[[], None] | None,
+    ) -> None:
         for start, end in windows(doc.text, left, stop):
-            counts = Counter(terms(doc.text[start:end]))
-            if not counts:
+            if check:
+                check()
+            tokens = list(terms(doc.text[start:end]))
+            if not tokens:
                 continue
-            index = len(self.passages)
-            self.passages.append(Passage(doc, start, end, section, counts.total()))
-            for word, freq in counts.items():
-                self.postings[word].append((index, freq))
+            self.bm25.add(tokens)
+            self.passages.append(
+                Passage(
+                    doc,
+                    start,
+                    end,
+                    section,
+                    len(tokens),
+                    span_evidence_id(snapshot_id, start, end),
+                )
+            )
 
     def search(self, query: SearchArgs) -> tuple[Hit, ...]:
-        words = tuple(dict.fromkeys(terms(" ".join(query.terms))))[:48]
-        scores: dict[int, float] = defaultdict(float)
-        matched: dict[int, list[str]] = defaultdict(list)
-        for word in words:
-            postings = self.postings.get(word, ())
-            idf = math.log1p((len(self.passages) - len(postings) + 0.5) / (len(postings) + 0.5))
-            for i, freq in postings:
-                length = self.passages[i].length
-                norm = 1.2 * (0.25 + 0.75 * length / self.average)
-                scores[i] += idf * freq * 2.2 / (freq + norm)
-                matched[i].append(word)
-        # Give every matching paper its best passage before filling by score.
-        first: dict[str, int] = {}
-        others: list[int] = []
-        for i in sorted(scores, key=lambda j: (-scores[j], j)):
-            if query.match == "all" and len(matched[i]) != len(words):
-                continue
-            pdf = self.passages[i].doc.pdf
-            assert pdf
-            if pdf.paper_id in first:
-                others.append(i)
-            else:
-                first[pdf.paper_id] = i
-        return tuple(
+        return self.search_ranked(query).hits
+
+    def search_ranked(
+        self, query: SearchArgs, *, check: Callable[[], None] | None = None
+    ) -> RankedSearch:
+        words = query_terms(" ".join(query.terms))
+        scores, matched = self.bm25.search_with_matches(
+            words, require_all=query.match == "all", check=check
+        )
+        raw = sorted(scores, key=lambda j: (-scores[j], j))
+        ranks = {idx: pos for pos, idx in enumerate(raw, 1)} if len(self.versions) > 1 else {}
+        ordered = cover_papers(raw, self.passages)
+        ids = tuple(self.passages[i].evidence_id for i in ordered)
+        hits = tuple(
             Hit(
                 document=p.doc,
                 start=p.start,
@@ -164,7 +253,18 @@ class PDFIndex:
                 section=p.section,
                 matched_terms=tuple(matched[i]),
                 score=round(scores[i] * 1000),
+                relevance_rank=ranks.get(i),
             )
-            for i in [*first.values(), *others][: query.limit]
+            for i in ordered[: query.limit]
             for p in (self.passages[i],)
+        )
+        return RankedSearch(
+            hits=hits,
+            ranking=Ranking(
+                method="pdf_bm25",
+                candidate_ids=ids,
+                returned_ids=ids[: query.limit],
+                relevance_ranks=tuple(ranks[i] for i in ordered[: query.limit]) if ranks else (),
+                limit=query.limit,
+            ),
         )

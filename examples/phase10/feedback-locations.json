@@ -1,0 +1,185 @@
+{
+  "case": "feedback-regression",
+  "direct_question": true,
+  "paid_requests": 0,
+  "pages": {
+    "2210.03629": 33,
+    "2303.11366": 19
+  },
+  "windows": 254,
+  "historical_citations": [
+    {
+      "number": 1,
+      "excerpt_verified": true,
+      "same_window_today": false
+    },
+    {
+      "number": 2,
+      "excerpt_verified": true,
+      "same_window_today": false
+    },
+    {
+      "number": 3,
+      "excerpt_verified": true,
+      "same_window_today": true
+    },
+    {
+      "number": 4,
+      "excerpt_verified": true,
+      "same_window_today": true
+    },
+    {
+      "number": 5,
+      "excerpt_verified": true,
+      "same_window_today": false
+    },
+    {
+      "number": 6,
+      "excerpt_verified": true,
+      "same_window_today": false
+    },
+    {
+      "number": 7,
+      "excerpt_verified": true,
+      "same_window_today": true
+    }
+  ],
+  "searches": [
+    {
+      "profile": {
+        "mode": "baseline",
+        "version": 1,
+        "channel_depth": null,
+        "embedding": null,
+        "rrf_k": null
+      },
+      "setup_ms": 0.021,
+      "search_ms": 1.197,
+      "rerank_ms": null,
+      "candidates": 130,
+      "verified_spans": [
+        [
+          "2303.11366",
+          7,
+          0,
+          890
+        ],
+        [
+          "2210.03629",
+          5,
+          2075,
+          2929
+        ],
+        [
+          "2303.11366",
+          6,
+          0,
+          869
+        ],
+        [
+          "2303.11366",
+          14,
+          796,
+          1641
+        ],
+        [
+          "2303.11366",
+          5,
+          3566,
+          4463
+        ]
+      ]
+    },
+    {
+      "profile": {
+        "mode": "rrf",
+        "version": 1,
+        "channel_depth": 32,
+        "embedding": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+        "rrf_k": 60
+      },
+      "setup_ms": 1982.417,
+      "search_ms": 12008.831,
+      "rerank_ms": null,
+      "candidates": 52,
+      "verified_spans": [
+        [
+          "2303.11366",
+          5,
+          3566,
+          4463
+        ],
+        [
+          "2210.03629",
+          5,
+          2075,
+          2929
+        ],
+        [
+          "2303.11366",
+          14,
+          796,
+          1641
+        ],
+        [
+          "2303.11366",
+          14,
+          1541,
+          2081
+        ],
+        [
+          "2303.11366",
+          7,
+          0,
+          890
+        ]
+      ]
+    },
+    {
+      "profile": {
+        "mode": "rerank",
+        "version": 1,
+        "channel_depth": 32,
+        "embedding": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+        "rrf_k": 60,
+        "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825/model_quint8_avx2.onnx"
+      },
+      "setup_ms": 1467.358,
+      "search_ms": 18378.409,
+      "rerank_ms": 6066.257,
+      "candidates": 52,
+      "verified_spans": [
+        [
+          "2303.11366",
+          2,
+          0,
+          884
+        ],
+        [
+          "2210.03629",
+          8,
+          3023,
+          3906
+        ],
+        [
+          "2303.11366",
+          6,
+          2441,
+          3272
+        ],
+        [
+          "2303.11366",
+          17,
+          3027,
+          3424
+        ],
+        [
+          "2303.11366",
+          6,
+          3166,
+          3974
+        ]
+      ]
+    }
+  ]
+}

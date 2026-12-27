@@ -1,17 +1,24 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { BookOpen, Download, ExternalLink, FileText, X } from 'lucide-vue-next'
+import { BookOpen, Download, ExternalLink, FileText, TextSearch, X } from 'lucide-vue-next'
 import { api, type Card, type PdfLocation, type Report, type Source } from '../api'
 import { label, modeLabel, safeSourceUrl } from '../display'
+import { matchesReference } from '../reportEvidence'
 import ReportConversation from './ReportConversation.vue'
+import ComparisonTable from './ComparisonTable.vue'
+import ReportClaim from './ReportClaim.vue'
 import SavePaper from './SavePaper.vue'
 import PdfPreview from './PdfPreview.vue'
 
-const props = defineProps<{ runId: string; ready: boolean }>()
-const emit = defineEmits<{ openLibrary: [id: string] }>()
+const props = defineProps<{ runId: string; ready: boolean; model?: string }>()
+const emit = defineEmits<{ openLibrary: [id: string]; started: [id: string] }>()
 const saved = ref(new Map<string, string>())
 const report = ref<Report | null>(null)
-const card = ref<Card | null>(null)
+type EvidenceCard = Card & { context_available?: boolean; context?: { before: string; after: string } }
+const card = ref<EvidenceCard | null>(null)
+const surrounding = ref<EvidenceCard['context']>()
+const loadingContext = ref(false)
+const contextError = ref('')
 const error = ref('')
 const evidenceError = ref('')
 const drawer = ref<HTMLDialogElement>()
@@ -53,8 +60,7 @@ const papers = computed(() => {
 })
 watch(() => [props.runId, props.ready] as const, async ([runId, ready]) => {
   const version = ++loadSequence
-  cardSequence++
-  drawer.value?.close()
+  closeEvidence()
   preview.value = undefined
   report.value = null
   saved.value.clear()
@@ -68,6 +74,42 @@ watch(() => [props.runId, props.ready] as const, async ([runId, ready]) => {
   }
 }, { immediate: true })
 
+const canExpand = computed(() => card.value?.verified && card.value.context_available && !!card.value.source.library_id)
+function resetEvidence() {
+  cardSequence++
+  card.value = null
+  evidenceError.value = contextError.value = ''
+  surrounding.value = undefined
+  loadingContext.value = false
+}
+function closeEvidence() {
+  resetEvidence()
+  drawer.value?.close()
+}
+async function toggleContext() {
+  if (!card.value || !canExpand.value || loadingContext.value) return
+  if (surrounding.value) {
+    surrounding.value = undefined
+    return
+  }
+  const current = card.value
+  const version = cardSequence
+  const id = encodeURIComponent(current.evidence.evidence_id)
+  contextError.value = ''
+  loadingContext.value = true
+  try {
+    const result = await api<EvidenceCard>(`/api/runs/${props.runId}/evidence/${id}?context=true`)
+    if (version !== cardSequence) return
+    if (!result.verified || !result.context_available || !result.context || !matchesReference(result, current)) {
+      throw new Error('原快照缺失或版本不一致，无法查看上下文。')
+    }
+    surrounding.value = result.context
+  } catch (reason) {
+    if (version === cardSequence) contextError.value = (reason as Error).message
+  } finally {
+    if (version === cardSequence) loadingContext.value = false
+  }
+}
 function openPage(value: Card) {
   const { source, evidence } = value
   if (!value.verified || !source.library_id || !source.content_hash || !evidence.locator.page) return false
@@ -78,14 +120,18 @@ function openPage(value: Card) {
   return true
 }
 async function openEvidence(id: string, jump = false) {
-  const version = ++cardSequence
-  card.value = null
-  evidenceError.value = ''
+  resetEvidence()
+  const version = cardSequence
   await nextTick()
+  if (version !== cardSequence) return
   if (!jump && !drawer.value?.open) drawer.value?.showModal()
   try {
-    const value = await api<Card>(`/api/runs/${props.runId}/evidence/${encodeURIComponent(id)}`)
+    const value = await api<EvidenceCard>(`/api/runs/${props.runId}/evidence/${encodeURIComponent(id)}`)
     if (version !== cardSequence) return
+    const references = report.value?.references.filter(item => item.evidence.evidence_id === id)
+    if (!references?.length || !references.every(reference => matchesReference(value, reference))) {
+      throw new Error('证据与报告引用不一致，无法确认原文或页码。')
+    }
     card.value = value
     if (jump && !openPage(value)) drawer.value?.showModal()
   } catch (reason) {
@@ -115,16 +161,15 @@ async function openEvidence(id: string, jump = false) {
       </div>
     </div>
     <ReportConversation :key="runId" :run-id="runId" :report="report" @evidence="openEvidence" />
+    <ComparisonTable v-if="report.comparison" :key="'comparison-' + runId" :run-id="runId"
+      :comparison="report.comparison" :model="model" @started="emit('started', $event)" v-slot="{ claim }">
+      <ReportClaim :claim="claim" :indexes="indexes" :pages="pages" @evidence="openEvidence" />
+    </ComparisonTable>
     <section v-for="section in sections" :key="section.title" class="report-section">
       <h3>{{ section.title }}</h3>
       <ul>
         <li v-for="claim in section.claims" :key="claim.claim_id">
-          <span>{{ claim.text }}</span>
-          <span v-for="id in claim.evidence_ids" :key="id" class="citation">
-            <button class="cite" :aria-label="`查看引用 ${indexes[id] ?? id}`" @click="openEvidence(id)">[{{ indexes[id] ?? '·' }}]</button>
-            <button v-if="pages[id]" class="text-button" :aria-label="'打开引用 ' + indexes[id] + ' 第 ' + pages[id] + ' 页'"
-              @click="openEvidence(id, true)">第 {{ pages[id] }} 页</button>
-          </span>
+          <ReportClaim :claim="claim" :indexes="indexes" :pages="pages" @evidence="openEvidence" />
         </li>
       </ul>
     </section>
@@ -159,8 +204,8 @@ async function openEvidence(id: string, jump = false) {
     <h2>{{ ready ? '正在读取报告' : '尚无可查看的报告' }}</h2>
     <p v-if="!ready">运行完成后，可以在这里查看结论和引用原文。</p>
   </section>
-  <dialog ref="drawer" class="drawer" aria-labelledby="evidence-title" @click.self="drawer?.close()">
-    <div class="drawer-header"><h2 id="evidence-title">引用证据</h2><button class="icon-button" aria-label="关闭证据" @click="drawer?.close()"><X :size="21" /></button></div>
+  <dialog ref="drawer" class="drawer" aria-labelledby="evidence-title" @click.self="closeEvidence" @cancel.prevent="closeEvidence">
+    <div class="drawer-header"><h2 id="evidence-title">引用证据</h2><button class="icon-button" aria-label="关闭证据" @click="closeEvidence"><X :size="21" /></button></div>
     <p v-if="evidenceError" class="notice danger" role="alert">{{ evidenceError }}</p>
     <template v-else-if="card">
       <div class="tag-row"><span class="tag">{{ card.verified ? '原文可定位' : '定位失败' }}</span>
@@ -169,10 +214,21 @@ async function openEvidence(id: string, jump = false) {
       </div>
       <h3>{{ card.source.title }}</h3>
       <p v-if="card.evidence.locator.section" class="muted">{{ card.evidence.locator.section }}</p>
-      <button v-if="card.source.library_id && card.verified" class="button secondary compact" @click="openPage(card)">
-        <BookOpen :size="15" />打开 PDF 第 {{ card.evidence.locator.page }} 页
-      </button>
-      <blockquote>{{ card.evidence.exact_span }}</blockquote>
+      <div class="control-actions">
+        <button v-if="card.source.library_id && card.verified" class="button secondary compact" @click="openPage(card)">
+          <BookOpen :size="15" />打开 PDF 第 {{ card.evidence.locator.page }} 页
+        </button>
+        <button v-if="canExpand" class="button secondary compact" :aria-expanded="!!surrounding"
+          :disabled="loadingContext" @click="toggleContext">
+          <TextSearch :size="15" />{{ loadingContext ? '正在读取…' : surrounding ? '收起上下文' : '查看上下文' }}
+        </button>
+      </div>
+      <p v-if="contextError" class="notice danger" role="alert">{{ contextError }}</p>
+      <template v-if="surrounding">
+        <p class="muted context-note">高亮部分为报告引文，前后文字来自同页快照，仅供核对。</p>
+        <blockquote>{{ surrounding.before }}<mark>{{ card.evidence.exact_span }}</mark>{{ surrounding.after }}</blockquote>
+      </template>
+      <blockquote v-else>{{ card.evidence.exact_span }}</blockquote>
       <dl class="evidence-meta">
         <template v-if="card.source.published_at">
           <dt>发表日期</dt><dd>{{ card.source.published_at.slice(0, 10) }}</dd>
@@ -199,7 +255,10 @@ async function openEvidence(id: string, jump = false) {
 </template>
 
 <style scoped>
-.citation { white-space: nowrap; margin-right: 3px; }
+.context-note { margin-top: 10px; }
+.drawer blockquote { white-space: pre-wrap; }
+.drawer mark { background: var(--warning-bg); color: var(--warning); border-radius: 3px; }
+.report-heading .heading-content { overflow-wrap: anywhere; }
 .paper-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-block: 5px; font-size: 13px; overflow-wrap: anywhere; }
 .paper-row + .paper-row { border-top: 1px solid var(--line); }
 .paper-row a { text-decoration: none; }

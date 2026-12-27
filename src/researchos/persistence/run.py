@@ -1,13 +1,20 @@
 import json
+import os
 import sqlite3
+import sys
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from fcntl import LOCK_EX, LOCK_NB, LOCK_UN, flock
 from pathlib import Path
 from threading import RLock
 from time import monotonic
 from typing import Literal
+
+from researchos.persistence.sqlite_paths import sqlite_path
+from researchos.persistence.usage import usage_totals
+
+if sys.platform != "win32":
+    from fcntl import LOCK_EX, LOCK_NB, LOCK_UN, flock
 
 type Category = Literal["local", "tool", "model"]
 
@@ -18,15 +25,31 @@ class RunLockedError(ValueError):
 
 @contextmanager
 def exclusive_run(directory: Path) -> Iterator[None]:
-    with (directory / ".run.lock").open("a+b") as lock:
+    if sys.platform == "win32":
+        # An open handle inside a run would prevent the API's atomic directory
+        # rename. Windows removes this sibling file when its last handle closes.
+        path = directory.with_name(f".{directory.name}.run.lock")
+        flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_TEMPORARY
         try:
-            flock(lock, LOCK_EX | LOCK_NB)
-        except BlockingIOError:
+            fd = os.open(path, flags)
+        except FileExistsError:
             raise RunLockedError("该运行正在由另一个进程执行") from None
         try:
+            if not directory.is_dir():
+                raise FileNotFoundError("未找到该运行 ID")
             yield
         finally:
-            flock(lock, LOCK_UN)
+            os.close(fd)
+    else:
+        with (directory / ".run.lock").open("a+b") as lock:
+            try:
+                flock(lock, LOCK_EX | LOCK_NB)
+            except BlockingIOError:
+                raise RunLockedError("该运行正在由另一个进程执行") from None
+            try:
+                yield
+            finally:
+                flock(lock, LOCK_UN)
 
 
 @dataclass(frozen=True)
@@ -40,7 +63,7 @@ class RunStore:
 
     def __init__(self, path: Path) -> None:
         self.lock = RLock()
-        self.db = sqlite3.connect(path, timeout=10, check_same_thread=False)
+        self.db = sqlite3.connect(sqlite_path(path), timeout=10, check_same_thread=False)
         self.db.execute("PRAGMA journal_mode = WAL")
         self.db.execute("PRAGMA synchronous = FULL")
         self.db.executescript("""
@@ -99,6 +122,49 @@ class RunStore:
             ).fetchone()
         return Operation(str(row[0]), row[1]) if row else None
 
+    def unconfirmed_request(self, role: Literal["planner", "critic"], version: int) -> bool:
+        """A prompt or schema change must not turn a pending request into a fresh one."""
+        with self.lock:
+            return (
+                self.db.execute(
+                    "SELECT 1 FROM operations WHERE category='model' "
+                    "AND status IN ('unknown','pending') AND key GLOB ? LIMIT 1",
+                    (f"model:v1:{role}:{version}:{role}:-:*",),
+                ).fetchone()
+                is not None
+            )
+
+    def model_attempts(self, node: str, role: str, task_id: str | None = None) -> dict[str, str]:
+        """Physical attempts of this graph step, independent of the prompt digest."""
+        prefix = f"model:v1:{node}:{role}:{task_id or '-'}"
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT key,status FROM operations WHERE category='model' ORDER BY rowid"
+            )
+            # Task IDs can contain colons and LIKE/GLOB wildcards. Only the digest
+            # and physical attempt number are fixed suffixes.
+            return {str(k): str(v) for k, v in rows if str(k).rsplit(":", 2)[0] == prefix}
+
+    def unconfirmed_selection(self, *, include_pending: bool = False) -> bool:
+        """Parallel pending selections may still finish. Only a restart owns stale ones."""
+        with self.lock:
+            return (
+                self.db.execute(
+                    "SELECT 1 FROM operations WHERE category='model' "
+                    "AND key GLOB 'model:v1:task:*' "
+                    "AND (status='unknown' OR (? AND status='pending')) LIMIT 1",
+                    (include_pending,),
+                ).fetchone()
+                is not None
+            )
+
+    def local_results(self) -> Iterator[str]:
+        """Stream completed local searches from old checkpoints without rerunning them."""
+        sql = "SELECT payload FROM operations WHERE category='local' AND status='done'"
+        with self.lock, closing(self.db.execute(sql)) as rows:
+            for (payload,) in rows:
+                yield str(payload)
+
     def reserve(
         self,
         key: str,
@@ -115,6 +181,10 @@ class RunStore:
                 return previous
             if self.cancelled():
                 return Operation("cancelled")
+            # Serialize new spending with finish(status="unknown"). In-flight siblings
+            # keep their reservations and may still contribute search evidence.
+            if category == "model" and self.unconfirmed_selection():
+                return Operation("blocked_by_unconfirmed")
             if self.count(category) >= limit:
                 return Operation("budget")
             if tokens:
@@ -177,30 +247,8 @@ class RunStore:
         return retryable, unknown
 
     def usage(self) -> dict[str, int | float | None]:
-        shared = self.shared_counts()
-        model = self.count("model") - shared.get("model", 0)
         with self.lock:
-            (known, tokens_in, tokens_out, held) = self.db.execute(
-                """SELECT COUNT(input_tokens), COALESCE(SUM(input_tokens),0),
-                          COALESCE(SUM(output_tokens),0), COALESCE(SUM(reserved_tokens),0)
-                   FROM operations WHERE category='model'"""
-            ).fetchone()
-            (unknown,) = self.db.execute(
-                "SELECT COUNT(*) FROM operations WHERE status='unknown'"
-            ).fetchone()
-        return {
-            "local_tool_calls": self.count("local") - shared.get("local", 0),
-            "shared_model_calls": shared.get("model", 0),
-            "shared_local_tool_calls": shared.get("local", 0),
-            "external_tool_calls": self.count("tool"),
-            "model_calls": model,
-            "input_tokens": tokens_in if known == model else None,
-            "output_tokens": tokens_out if known == model else None,
-            "model_calls_without_usage": model - known,
-            "token_budget_accounted": held + shared.get("tokens", 0),
-            "unknown_operations": unknown,
-            "cost": None,
-        }
+            return usage_totals(self.db)
 
     def events(self) -> list[str]:
         with self.lock:

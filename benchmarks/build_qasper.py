@@ -5,18 +5,29 @@ import json
 import re
 import tarfile
 from collections import Counter
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from random import Random
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import HttpUrl
 
-from researchos.evaluation.dataset import Aspect, Corpus, Label, PublicTask, file_hash, freeze
+from researchos.evaluation.dataset import (
+    Aspect,
+    Corpus,
+    FrozenDataset,
+    Label,
+    PublicTask,
+    file_hash,
+    freeze,
+)
 from researchos.storage import write_json
 from researchos.tools.local import Fixture
 
 ARCHIVE_SHA256 = "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
 SEED = 2026
+HOLDOUT_SEED = 202611
 TARGETS = {"fact_check": 12, "synthesis": 8}
 EXCLUDED_TOPIC = re.compile(
     r"\b(?:adversarial|attack|cryptograph\w*|vulnerab\w*|malware|phishing|clinical|biomed\w*)\b",
@@ -100,7 +111,24 @@ def gold_aspects(
     return tuple(aspects)
 
 
-def build(archive: Path, output: Path, max_models: int) -> None:
+def paper_key(paper_id: str) -> str:
+    """Different revisions of the same arXiv paper belong to one group."""
+    return re.sub(r"v\d+$", "", paper_id)
+
+
+@dataclass(frozen=True)
+class Candidate:
+    paper_id: str
+    question_id: str
+    question: str
+    category: Literal["fact_check", "synthesis"]
+    docs: tuple[Fixture, ...]
+    aspects: tuple[Aspect, ...]
+
+
+def candidates(
+    archive: Path, seed: int, excluded: frozenset[str] = frozenset()
+) -> Iterator[Candidate]:
     if file_hash(archive) != ARCHIVE_SHA256:
         raise ValueError("QASPER archive does not match the upstream checksum")
     with tarfile.open(archive, "r:gz") as bundle:
@@ -108,11 +136,11 @@ def build(archive: Path, output: Path, max_models: int) -> None:
         assert member is not None
         papers = json.load(member)
     paper_ids = sorted(papers)
-    random = Random(SEED)
-    random.shuffle(paper_ids)
-    tasks, corpora, labels, mapping = [], [], [], []
-    counts: Counter[str] = Counter()
+    Random(seed).shuffle(paper_ids)
+    omitted = {paper_key(key) for key in excluded}
     for paper_id in paper_ids:
+        if paper_key(paper_id) in omitted:
+            continue
         paper = papers[paper_id]
         if not re.fullmatch(r"\d{4}\.\d{4,5}(v\d+)?", paper_id) or EXCLUDED_TOPIC.search(
             paper["title"]
@@ -132,48 +160,71 @@ def build(archive: Path, output: Path, max_models: int) -> None:
             if not aspects:
                 continue
             common = set.intersection(*(set(aspect.source_groups[0]) for aspect in aspects))
-            category = "fact_check" if common else "synthesis"
-            if counts[category] >= TARGETS[category]:
-                continue
-            task_id = f"qasper-{len(tasks) + 1:02d}"
-            tasks.append(
-                PublicTask(
-                    id=task_id,
-                    topic_group=paper_id,
-                    split="frozen",
-                    category=category,
-                    question="Answer in English with citations to the supplied passages. "
-                    + question_text,
-                    corpus_id=task_id,
-                    report_language="en",
-                    max_models=max_models,
-                    max_rounds=2,
-                    max_tokens=120_000,
-                )
+            yield Candidate(
+                paper_id,
+                question["question_id"],
+                question_text,
+                "fact_check" if common else "synthesis",
+                docs,
+                aspects,
             )
-            corpora.append(Corpus(id=task_id, documents=docs))
-            labels.append(Label(id=task_id, status="draft", aspects=aspects))
-            mapping.append(
-                {
-                    "id": task_id,
-                    "paper_id": paper_id,
-                    "question_id": question["question_id"],
-                    "paragraphs": len(docs),
-                    "category": category,
-                }
-            )
-            counts[category] += 1
-            break
+
+
+def legacy_sample(archive: Path) -> list[Candidate]:
+    selected: dict[str, Candidate] = {}
+    counts: Counter[str] = Counter()
+    for row in candidates(archive, SEED):
+        if row.paper_id in selected or counts[row.category] >= TARGETS[row.category]:
+            continue
+        selected[row.paper_id] = row
+        counts[row.category] += 1
         if counts == TARGETS:
             break
     if counts != TARGETS:
         raise ValueError(f"Not enough eligible tasks: {dict(counts)}")
-    freeze(
+    return list(selected.values())
+
+
+def freeze_sample(
+    sample: list[Candidate], output: Path, max_models: int, *, holdout: bool = False
+) -> FrozenDataset:
+    prefix = "qasper-holdout" if holdout else "qasper"
+    variant = "holdout-v1" if holdout else "extractive"
+    tasks, corpora, labels, mapping = [], [], [], []
+    for index, row in enumerate(sample, 1):
+        task_id = f"{prefix}-{index:02d}"
+        tasks.append(
+            PublicTask(
+                id=task_id,
+                topic_group=row.paper_id,
+                split="frozen",
+                category=row.category,
+                question="Answer in English with citations to the supplied passages. "
+                + row.question,
+                corpus_id=task_id,
+                report_language="en",
+                max_models=max_models,
+                max_rounds=2,
+                max_tokens=120_000,
+            )
+        )
+        corpora.append(Corpus(id=task_id, documents=row.docs))
+        labels.append(Label(id=task_id, status="draft", aspects=row.aspects))
+        mapping.append(
+            {
+                "id": task_id,
+                "paper_id": row.paper_id,
+                "question_id": row.question_id,
+                "paragraphs": len(row.docs),
+                "category": row.category,
+            }
+        )
+    dataset = freeze(
         output,
         tuple(tasks),
         tuple(corpora),
         tuple(labels),
-        version=f"qasper-v0.3-extractive-20-m{max_models}",
+        version=f"qasper-v0.3-{variant}-{len(sample)}-m{max_models}",
         provenance="published_papers",
     )
     write_json(
@@ -182,11 +233,18 @@ def build(archive: Path, output: Path, max_models: int) -> None:
             "source": "https://huggingface.co/datasets/allenai/qasper",
             "archive_sha256": ARCHIVE_SHA256,
             "license": "CC BY 4.0",
-            "seed": SEED,
+            "seed": HOLDOUT_SEED if holdout else SEED,
             "source_paper": "https://aclanthology.org/2021.naacl-main.365/",
             "tasks": mapping,
         },
     )
+    return dataset
+
+
+def build(archive: Path, output: Path, max_models: int) -> None:
+    sample = legacy_sample(archive)
+    freeze_sample(sample, output, max_models)
+    counts = Counter(row.category for row in sample)
     print(json.dumps(dict(counts), sort_keys=True))
 
 

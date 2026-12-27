@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-pyMF/YUfRSWvUK0PMHmIgIacSm1fruS1VGSn8Ka3h0k='; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>ResearchOS · QASPER 标注复核</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f4f7;--ink:#1d1d1f;--dim:#626571;--card:#fff;--line:#dcdfe6;--accent:#0066cd;--tint:#e8f2ff;--ok:#197047;--warn:#9c4610}
+@media(prefers-color-scheme:dark){:root{--bg:#171719;--ink:#ededf1;--dim:#aaaeba;--card:#242427;--line:#414148;--accent:#68afff;--tint:#162f4c;--ok:#68d59e;--warn:#ffb569}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1380px;padding:22px clamp(12px,3vw,44px);background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+p,h1,h2,h3,blockquote{margin:0}
+h1{font-size:20px;line-height:1.5;font-weight:600;white-space:pre-wrap}
+h2,.brand{font-size:16px;font-weight:650;letter-spacing:-.2px;color:var(--ink)}
+h3{font-size:17px;font-weight:550}
+header,nav,.row,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+header,nav,.spread,footer{justify-content:space-between}
+header{margin-bottom:14px;color:var(--dim)}
+small,.muted,summary{font-size:13px;color:var(--dim)}
+nav{border-block:1px solid var(--line);padding:11px 0;margin-bottom:16px;font-variant-numeric:tabular-nums}
+progress{height:7px;width:clamp(75px,10vw,156px)}
+progress,input[type=checkbox]{accent-color:var(--accent)}
+button,textarea,.upload{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 11px;min-width:0}
+button,.upload,label:has(input),summary{cursor:pointer}
+button:disabled,.upload:has(input:disabled){opacity:.5;cursor:default}
+button:hover:enabled,.upload:hover{border-color:var(--accent)}
+button[aria-pressed=true]{background:var(--tint);color:var(--accent);border-color:var(--accent);font-weight:600}
+button:focus-visible,input:focus-visible,textarea:focus-visible,[tabindex]:focus-visible,.upload:focus-within,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.upload input{position:absolute;width:1px;height:1px;opacity:0}
+.primary{background:#076acf;border-color:transparent;color:white;font-weight:550}
+main{display:grid;grid-template-columns:minmax(330px,.9fr) minmax(0,1.25fr);gap:16px;margin:16px 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;min-width:0;box-shadow:0 3px 12px #10172c06;padding:17px;display:flex;flex-direction:column;gap:10px}
+#origin{margin-top:5px}
+#aspects{max-height:40vh;overflow:auto;padding:0 5px 5px}
+article{border-top:1px solid var(--line);display:grid;gap:6px;min-width:0;padding:10px 0}
+article button{font-size:13px;padding:4px 9px}
+code{display:block;white-space:pre-wrap}
+#excerpt{padding:16px;background:var(--bg);border-radius:10px;max-height:48vh;min-height:110px;overflow:auto;white-space:pre-wrap;font:16px/1.7 Georgia,"Songti SC",serif}
+#excerpt::selection{background:#b6d8ff;color:#142435}
+#excerpt.empty{color:var(--dim);font:inherit}
+#editor{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px;align-items:start}
+.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0}
+#confirmed[aria-pressed=true]{color:var(--ok);border-color:var(--ok);background:var(--card)}
+#issue[aria-pressed=true]{color:var(--warn);border-color:var(--warn);background:var(--card)}
+#note{display:block;width:100%;margin-top:5px;min-height:74px;resize:vertical}
+#notice{min-height:1.6em;color:var(--ok);margin-top:6px}
+#dirty,#notice.warning{color:var(--warn)}
+footer{margin:12px 0}
+@media(max-width:860px){main,#editor{grid-template-columns:minmax(0,1fr);gap:12px}section{padding:14px}header{gap:12px}}
+@media(max-width:500px){body{padding-block:14px}button,.upload{font-size:13px;padding:6px 8px}h1{font-size:18px}.row{gap:6px}#excerpt{padding:11px}progress{width:68px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><span class="brand">ResearchOS</span> / QASPER 标注复核 <small id="reviewer"></small></div>
+  <div class="row">
+    <small id="dirty"></small>
+    <label class="upload">导入草稿<input type="file" id="resume" accept=".json,application/json" disabled></label>
+    <button id="draft" disabled>保存草稿</button>
+  </div>
+</header>
+<nav aria-label="浏览题目">
+  <div class="row">
+    <button id="prev" disabled>上一题</button><span id="position"></span><button id="next" disabled>下一题</button>
+    <button id="remaining" disabled>下一道未审题</button>
+  </div>
+  <div class="row">
+    <strong id="progress" aria-live="polite"></strong><progress id="meter" aria-label="复核进度" value="0" max="1"></progress>
+    <span class="muted" id="counts"></span>
+  </div>
+</nav>
+<h1 id="question" aria-live="polite"></h1>
+<p id="origin" class="muted"></p>
+<main>
+  <section aria-labelledby="aspects-title">
+    <div class="row spread"><h2 id="aspects-title">评分方面草稿</h2><span class="muted" id="category"></span></div>
+    <p class="muted">逐项核对答案片段和依据。每项可引用列出的任一原段，整题须覆盖全部方面。片段已归一化大小写和空白。</p>
+    <div id="aspects" tabindex="0" aria-label="各方面及关联段落"></div>
+  </section>
+  <section id="evidence" aria-labelledby="evidence-title">
+    <div class="row spread"><h2 id="evidence-title">证据原段</h2><span id="reference" class="muted"></span></div>
+    <p id="title"></p>
+    <blockquote id="excerpt" tabindex="0" aria-live="polite" class="empty"></blockquote>
+  </section>
+  <section id="editor" aria-labelledby="decision-title">
+    <div>
+      <h2 id="decision-title">本题标注</h2>
+      <div class="choices" role="group" aria-label="本题标注">
+        <button id="pending" disabled>未审</button><button id="confirmed" disabled>确认</button><button id="issue" disabled>有问题</button>
+      </div>
+      <p class="muted">核对问题是否清楚、答案是否完整、各段能否支持对应答案。发现歧义或遗漏时请选择「有问题」。</p>
+    </div>
+    <label>复核备注<textarea id="note" rows="3" placeholder="可填写具体问题、段落编号或修改建议" autocomplete="off" spellcheck="false" disabled></textarea></label>
+  </section>
+</main>
+<footer>
+  <label class="row"><input type="checkbox" id="attest" disabled>我已逐题人工核对全部标注</label>
+  <button class="primary" id="export" disabled>导出复核结果</button>
+</footer>
+<p class="muted" id="hint"></p>
+<p id="notice" role="status"></p>
+<p class="muted">仅在本机处理，关闭前请保存草稿。此页含评分信息，请勿上传或交给答题模型。导出不会修改冻结题集。</p>
+<small>来源为 Dasigi 等，NAACL 2021 · QASPER v0.3 · CC BY 4.0 · huggingface.co/datasets/allenai/qasper</small>
+<script type="application/json" id="payload">__QASPER_LABELS__</script>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const choices = ['pending','confirmed','issue']
+function notify(message = '', warning = false) {
+  $('notice').textContent = message
+  $('notice').classList.toggle('warning', warning)
+}
+function node(tag, text, style = '') {
+  const item = document.createElement(tag)
+  item.textContent = text
+  item.className = style
+  return item
+}
+
+function init({questions, reviewer, batch_sha256, published_holdout}) {
+  const ids = new Set(questions.map(q => q.task_sha256))
+  if (!questions.length || ids.size !== questions.length || !reviewer || !batch_sha256) throw Error()
+  const base = {schema_id:'qasper-labels-v1', batch_sha256}
+  let rows = questions.map(({task_sha256}) => ({task_sha256, decision:'pending', note:''}))
+  let index = 0, dirty = false, ticket = 0
+  $('reviewer').textContent = '评审 ' + reviewer + (published_holdout ? ' · 独立留出集' : ' · 非公布留出集')
+  function protect(event) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+  function unsaved(value) {
+    if (dirty === value) return
+    dirty = value
+    $('dirty').textContent = value ? '有未保存的修改' : ''
+    if (value) window.addEventListener('beforeunload', protect)
+    else window.removeEventListener('beforeunload', protect)
+  }
+  function progress() {
+    const confirmed = rows.filter(r => r.decision === 'confirmed').length
+    const issues = rows.filter(r => r.decision === 'issue').length
+    const done = confirmed + issues
+    const left = rows.length - done
+    $('progress').textContent = '已审 ' + done + ' / ' + rows.length
+    $('counts').textContent = '确认 ' + confirmed + ' · 有问题 ' + issues + ' · 未审 ' + left
+    $('meter').max = rows.length
+    $('meter').value = done
+    $('position').textContent = '第 ' + (index + 1) + ' / ' + rows.length + ' 题'
+    $('prev').disabled = index === 0
+    $('next').disabled = index === rows.length - 1
+    $('remaining').disabled = !rows.some((r,i) => i !== index && r.decision === 'pending')
+    for (const id of choices) $(id).setAttribute('aria-pressed', String(rows[index].decision === id))
+    $('attest').disabled = left > 0
+    $('export').disabled = left > 0 || !$('attest').checked
+    $('hint').textContent = left ? '还剩 ' + left + ' 题未审。可先保存草稿，全部核对后再导出。' :
+      issues ? '有问题的题目需要另行处理。可导出本次记录，暂不能进入正式评测。' :
+      '请核对全部选择并勾选确认，再导出结果交给本机校验命令。'
+  }
+  function changed() {
+    $('attest').checked = false
+    unsaved(true)
+    notify()
+    progress()
+  }
+  function openPassage(button, label, passage) {
+    const active = $('aspects').querySelector('[aria-pressed=true]')
+    if (active) active.setAttribute('aria-pressed','false')
+    button.setAttribute('aria-pressed','true')
+    $('reference').textContent = label
+    $('title').textContent = passage.title
+    $('excerpt').className = ''
+    $('excerpt').textContent = passage.text
+    $('excerpt').scrollTop = 0
+    if (matchMedia('(max-width:860px)').matches) $('evidence').scrollIntoView({block:'nearest'})
+  }
+  function show(i) {
+    if (i < 0 || i >= rows.length) return
+    index = i
+    const q = questions[i], source = q.source
+    $('question').textContent = q.question
+    $('origin').textContent = 'QASPER ' + source.question_id + ' · https://arxiv.org/abs/' + source.paper_id
+    $('category').textContent = source.category === 'synthesis' ? '多段综合' : '单段事实'
+    $('note').value = rows[i].note
+    $('title').textContent = $('reference').textContent = ''
+    $('excerpt').className = 'empty'
+    $('excerpt').textContent = '选择评分方面下的段落编号，查看完整原文。'
+    $('aspects').replaceChildren()
+    q.aspects.forEach((aspect, n) => {
+      const box = document.createElement('article')
+      const heading = '方面 ' + (n + 1)
+      box.append(node('small', heading), node('h3',aspect.span))
+      const rule = document.createElement('details')
+      rule.append(node('summary','查看匹配规则'),node('code',aspect.pattern))
+      const links = node('div','','row')
+      for (const key of aspect.evidence_ids) {
+        const button = node('button','段落 ' + key)
+        button.setAttribute('aria-label', heading + ' 的段落 ' + key)
+        button.setAttribute('aria-pressed','false')
+        button.setAttribute('aria-controls','evidence')
+        button.onclick = () => openPassage(button, heading + ' · ' + key, q.passages[key])
+        links.append(button)
+      }
+      box.append(links,rule)
+      $('aspects').append(box)
+    })
+    $('aspects').scrollTop = 0
+    notify()
+    progress()
+  }
+  $('prev').onclick = () => show(index - 1)
+  $('next').onclick = () => show(index + 1)
+  $('remaining').onclick = () => {
+    for (let n = 1; n < rows.length; n++) {
+      const i = (index + n) % rows.length
+      if (rows[i].decision === 'pending') return show(i)
+    }
+  }
+  for (const id of choices) $(id).onclick = () => {
+    if (rows[index].decision === id) return
+    rows[index].decision = id
+    changed()
+  }
+  $('note').oninput = () => {
+    rows[index].note = $('note').value
+    changed()
+  }
+  $('attest').onchange = progress
+
+  function save(status) {
+    if (status === 'reviewed' && (!$('attest').checked || rows.some(r => r.decision === 'pending'))) return
+    const text = JSON.stringify({...base, status, rows}, null, 2) + '\n'
+    const url = URL.createObjectURL(new Blob([text], {type:'application/json;charset=utf-8'}))
+    const link = document.createElement('a')
+    link.download = 'researchos.labels.' + status + '.json'
+    link.href = url
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+    unsaved(false)
+    notify('已请求下载' + (status === 'draft' ? '草稿' : '复核结果') + '，关闭前请确认文件已保存。')
+  }
+  $('draft').onclick = () => save('draft')
+  $('export').onclick = () => save('reviewed')
+  function fields(value, keys) {
+    return value && typeof value === 'object' && !Array.isArray(value) &&
+      Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value,key))
+  }
+  function validate(doc) {
+    if (!fields(doc,['schema_id','batch_sha256','status','rows']) || doc.status !== 'draft' ||
+        doc.schema_id !== base.schema_id || doc.batch_sha256 !== base.batch_sha256 ||
+        !Array.isArray(doc.rows) || doc.rows.length !== questions.length) throw Error()
+    const byId = new Map()
+    for (const row of doc.rows) {
+      if (!fields(row,['task_sha256','note','decision']) || !ids.has(row.task_sha256) ||
+          byId.has(row.task_sha256) || !choices.includes(row.decision) || typeof row.note !== 'string') throw Error()
+      byId.set(row.task_sha256, row)
+    }
+    return questions.map(q => byId.get(q.task_sha256))
+  }
+  $('resume').onchange = async () => {
+    const file = $('resume').files[0]
+    if (!file) return
+    $('resume').value = ''
+    const request = ++ticket
+    try {
+      const bytes = await file.arrayBuffer()
+      if (request !== ticket) return
+      const restored = validate(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)))
+      if (dirty && !confirm('替换当前复核？未保存的结论和备注将丢失。')) return
+      rows = restored
+      $('attest').checked = false
+      unsaved(false)
+      show(0)
+      notify('草稿已导入，请继续逐题核对。')
+    } catch {
+      if (request === ticket) notify('草稿格式、评审代号或批次不匹配。当前复核已保留。', true)
+    }
+  }
+  $('attest').checked = false
+  show(0)
+  for (const id of ['draft','resume','note',...choices]) $(id).disabled = false
+}
+try {
+  init(JSON.parse($('payload').textContent))
+} catch {
+  notify('工作页数据不完整，请重新生成。', true)
+}
+</script>
+</body>
+</html>

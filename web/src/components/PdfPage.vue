@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { matchingRuns, plainPageText } from '../pdfText'
+import { citationRuns, matchingRuns, plainPageText } from '../pdfText'
 
 const props = defineProps<{
   engine: typeof import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -9,9 +9,11 @@ const props = defineProps<{
   number: number
   width: number
   renderWidth: number
+  selected: boolean
   keyword: string
+  citation?: string
 }>()
-const emit = defineEmits<{ size: [number, number]; ready: [number, string] }>()
+const emit = defineEmits<{ size: [number, number]; ready: [number, string, boolean] }>()
 const frame = ref<HTMLDivElement>()
 const paintedWidth = ref(0)
 const failed = ref(false)
@@ -26,9 +28,31 @@ function highlight() {
   layer.textDivs.forEach((span, index) => span.classList.toggle('match', runs[index]))
 }
 
+function markCitation(content: Awaited<ReturnType<PDFPageProxy['getTextContent']>> | null) {
+  if (!props.citation || !content || !layer) return false
+  const { textDivs, textContentItemsStr } = layer
+  // A truncated PDF.js text layer cannot establish uniqueness across the page.
+  if (textDivs.length !== content.items.filter(item => 'str' in item).length) return false
+  const marked = citationRuns(textContentItemsStr, props.citation)
+  if (!marked) return false
+  textDivs.forEach((span, index) => span.classList.toggle('citation-line', marked[index]))
+  return true
+}
+
+function hasSelection() {
+  if (!frame.value || !paintedWidth.value) return false
+  if (props.selected) return true
+  // A paint can finish before the browser dispatches selectionchange to the reader.
+  // Check the actual range synchronously before removing its nodes.
+  const selection = window.getSelection()
+  return !!selection && !selection.isCollapsed && selection.containsNode(frame.value, true)
+}
+
 async function draw() {
+  if (hasSelection()) return
   const request = ++version
   painting?.cancel()
+  if (paintedWidth.value === props.renderWidth && !failed.value) return
   layer?.cancel()
   failed.value = false
   try {
@@ -56,7 +80,7 @@ async function draw() {
       annotationMode: props.engine.AnnotationMode.DISABLE,
     })
     const [content] = await Promise.all([source.getTextContent().catch(() => null), painting.promise])
-    if (version !== request || !frame.value) return
+    if (version !== request || !frame.value || hasSelection()) return
     frame.value.style.height = height + 'px'
     frame.value.replaceChildren(canvas, overlay)
     paintedWidth.value = width
@@ -68,17 +92,20 @@ async function draw() {
     }
     if (version === request) {
       highlight()
-      emit('ready', props.number, content ? plainPageText(content) : '')
+      emit('ready', props.number, content ? plainPageText(content) : '', markCitation(content))
     }
   } catch {
     if (version === request) {
       failed.value = true
-      emit('ready', props.number, '')
+      emit('ready', props.number, '', false)
     }
   }
 }
 
 watch(() => props.renderWidth, draw)
+watch(() => props.selected, selected => {
+  if (!selected && paintedWidth.value !== props.renderWidth) void draw()
+})
 watch(() => props.keyword, highlight)
 onMounted(() => void draw())
 onBeforeUnmount(() => {
@@ -118,6 +145,7 @@ onBeforeUnmount(() => {
   font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
   transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
 }
+.page-frame :deep(.citation-line) { background: #61b8ff59; box-shadow: inset 0 -1px #1779c9; }
 .page-frame :deep(.match) { background: #ffcb2990; }
 .page-frame :deep(span::selection) { background: #498eff66; }
 </style>

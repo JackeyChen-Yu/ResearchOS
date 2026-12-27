@@ -6,13 +6,13 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 import httpx
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import Field, StrictBool, StrictInt, ValidationError, model_validator
 
-from researchos.api.preferences import Preferences
+from researchos.api.preferences import ConnectionRevision, Preferences
 from researchos.config import ConfigError, Settings
 from researchos.contracts import Contract, Report
-from researchos.conversation import Turn, build_context, offline_reply
+from researchos.conversation import FollowupReceipt, Turn, build_context, offline_reply
 from researchos.persistence.run import RunLockedError, exclusive_run
 from researchos.providers.chat import ModelError
 from researchos.providers.followup import model_reply
@@ -41,6 +41,9 @@ class Conversation(Contract):
 
     @model_validator(mode="after")
     def valid_pin(self) -> "Conversation":
+        receipts = [turn.receipt for turn in self.turns if turn.receipt is not None]
+        if len(set(receipts)) != len(receipts):
+            raise ValueError("对话中有重复的追问回执")
         if self.pinned_turn is not None and not 1 <= self.pinned_turn <= len(self.turns):
             raise ValueError("固定的对话轮次不存在")
         return self
@@ -81,15 +84,15 @@ def answer(report: Report, current: Conversation, data: FollowUp, settings: Sett
     try:
         return model_reply(context, settings, redactor)
     except httpx.TimeoutException:
-        raise HTTPException(504, "追问超时，请检查模型服务后重试") from None
+        raise HTTPException(504, "追问超时，模型请求可能已计费，请核对账单") from None
     except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):
         raise HTTPException(502, "无法连接模型，请检查连接设置") from None
     except ModelError as exc:
         if exc.code == "invalid_citation":
-            raise HTTPException(502, "回答引用了未提供的来源，未写入对话，请重试") from None
+            raise HTTPException(502, "回答引用了未提供的来源，未写入对话，可能已计费") from None
         raise HTTPException(502, f"追问失败（{exc.code}），未写入对话") from None
     except ValidationError:
-        raise HTTPException(502, "模型回答格式无效，未写入对话，请重试") from None
+        raise HTTPException(502, "模型回答格式无效，未写入对话，可能已计费") from None
 
 
 def conversation_routes(lookup: Callable[[str], Path], preferences: Preferences) -> APIRouter:
@@ -100,7 +103,13 @@ def conversation_routes(lookup: Callable[[str], Path], preferences: Preferences)
         response.headers["Cache-Control"] = "no-store"
         return load_conversation(lookup(run_id))
 
-    def update(run_id: str, revision: str, data: FollowUp | Pin | None) -> Conversation:
+    def update(
+        run_id: str,
+        revision: str,
+        data: FollowUp | Pin | None,
+        connection_revision: str | None = None,
+        receipt: FollowupReceipt | None = None,
+    ) -> Conversation:
         directory = lookup(run_id)
         try:
             # Share the run lock with deletion. Check before a potentially billable call.
@@ -111,8 +120,15 @@ def conversation_routes(lookup: Callable[[str], Path], preferences: Preferences)
                 turns = current.turns
                 pin = current.pinned_turn
                 if isinstance(data, FollowUp):
+                    if receipt and any(saved.receipt == receipt for saved in turns):
+                        raise HTTPException(409, "该追问已保存，请重新读取对话")
                     report = Report.model_validate_json((directory / "report.json").read_bytes())
-                    turn = answer(report, current, data, preferences.settings())
+                    settings = preferences.settings(
+                        revision=connection_revision if report.mode != "offline" else None
+                    )
+                    turn = answer(report, current, data, settings)
+                    if receipt:
+                        turn = turn.model_copy(update={"receipt": receipt})
                     turns = (*current.turns, turn)
                 elif isinstance(data, Pin):
                     pin = data.pinned_turn
@@ -134,8 +150,13 @@ def conversation_routes(lookup: Callable[[str], Path], preferences: Preferences)
             raise HTTPException(500, "读写本地对话失败，请检查文件权限与磁盘空间") from None
 
     @router.post("")
-    def send(run_id: str, data: FollowUp) -> Conversation:
-        return update(run_id, data.revision, data)
+    def send(
+        run_id: str,
+        data: FollowUp,
+        connection_revision: ConnectionRevision = None,
+        receipt: Annotated[FollowupReceipt | None, Header(alias="X-ResearchOS-Followup")] = None,
+    ) -> Conversation:
+        return update(run_id, data.revision, data, connection_revision, receipt)
 
     @router.patch("")
     def pin(run_id: str, data: Pin) -> Conversation:

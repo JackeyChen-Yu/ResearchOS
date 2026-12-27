@@ -91,6 +91,7 @@ test('paper research opens the report and exports a cited result', async ({ page
   await expect(page.getByRole('button', { name: '打开报告' })).toBeVisible()
   await page.getByRole('button', { name: '打开报告' }).click()
   await expect(page.getByRole('heading', { name: '离线研究报告' })).toBeVisible()
+  await expect(page.getByRole('table', { name: '跨论文对比' })).toHaveCount(0)
   await page.getByRole('button', { name: '查看引用 1', exact: true }).first().click()
   const dialog = page.getByRole('dialog', { name: '引用证据' })
   await expect(dialog.getByText('原文可定位')).toBeVisible()
@@ -102,6 +103,43 @@ test('paper research opens the report and exports a cited result', async ({ page
   const exported = await download
   expect(exported.suggestedFilename()).toMatch(/researchos-.*\.md$/)
   expect(await exported.failure()).toBeNull()
+})
+
+test('real history filters open the corresponding report and recover an unsent question', async ({ page }) => {
+  await researchFixture(page)
+  await page.goto('/')
+  const subject = 'historydraft54'
+  await page.getByLabel('研究问题').fill(question + ' ' + subject)
+  await page.getByRole('button', { name: '开始研究' }).click()
+  await expect(page.getByRole('button', { name: '打开报告', exact: true })).toBeVisible()
+  const history = () => page.getByRole('navigation', { name: '主导航' }).getByText('研究历史').click()
+  await history()
+  await page.getByLabel('按研究来源筛选').selectOption('offline')
+  const query = page.getByRole('searchbox', { name: '搜索研究问题' })
+  await query.fill(subject.toUpperCase())
+  const row = page.locator('.history-row')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText(subject)
+  const direct = async () => {
+    await row.getByRole('button', { name: '直接打开报告' }).click()
+    await expect(page.getByRole('heading', { name: '离线研究报告' })).toBeVisible()
+    await page.getByRole('button', { name: '追问报告' }).click()
+  }
+  await direct()
+  const field = page.getByLabel('追问内容')
+  const limit = page.getByLabel('对话上下文')
+  await limit.selectOption('0')
+  await field.fill('This followup stays in this window only')
+  await history()
+  await expect(row).toContainText('追问草稿')
+  await expect(query).toHaveValue(subject.toUpperCase())
+  await direct()
+  await expect(field).toHaveValue('This followup stays in this window only')
+  await expect(limit).toHaveValue('0')
+  await field.fill('')
+  await history()
+  await expect(row).toHaveCount(1)
+  await expect(row).not.toContainText('追问草稿')
 })
 
 test('a paper from a report opens in the library and can be found by author', async ({ page }) => {

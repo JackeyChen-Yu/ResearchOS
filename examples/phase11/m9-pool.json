@@ -1,0 +1,2959 @@
+{
+  "schema": "m9-pool-v1",
+  "protocol_sha256": "e12446faceba22df223f3cc81303a2c2d696182c30f62afad504c55744dbe9fe",
+  "dataset": "qasper-v0.3-extractive-20-m9",
+  "dataset_sha256": {
+    "public.jsonl": "2ae8620b758fc1d925b96cce8c1af32b77ff0dd59af8aa8db3ab844844a11e8d",
+    "corpora.jsonl": "88c24bbad9e4e498ad840f3b77b9644f3191ece6932240e367cc9bc19ceb8c6b",
+    "grader_only.jsonl": "93d7595ce8ddab4355db9ee6130672e0088a07a115ebfd299af5334dd556ef98"
+  },
+  "profile": {
+    "mode": "rerank",
+    "version": 1,
+    "channel_depth": 32,
+    "embedding": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+    "rrf_k": 60,
+    "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825/model_quint8_avx2.onnx"
+  },
+  "model_sha256": {
+    "embedding": {
+      "tokenizer.json": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+      "model_quantized.onnx": "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193"
+    },
+    "reranker": {
+      "tokenizer.json": "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626",
+      "model_quint8_avx2.onnx": "6c2513767fb63d008a4377bef7a7a3555433d9436342bb53e35a3a72ffc52d4b"
+    }
+  },
+  "inference": {
+    "engine": "CPUExecutionProvider",
+    "intra_op_num_threads": 4,
+    "runtime": {
+      "onnxruntime": "1.32.0",
+      "tokenizers": "0.23.3",
+      "numpy": "2.5.5"
+    },
+    "embedding": {
+      "length_buckets": "ascending_passage_characters",
+      "max_length": 512,
+      "batch_size": 8
+    },
+    "reranker": {
+      "length_buckets": "ascending_passage_characters",
+      "max_length": 512,
+      "batch_size": 8
+    }
+  },
+  "mode": "development_retrieval_only",
+  "paid_requests": 0,
+  "local_searches": 40,
+  "tasks": [
+    {
+      "number": 1,
+      "members": [
+        1,
+        2,
+        3
+      ],
+      "documents": 123,
+      "targets": 1,
+      "required": 3,
+      "order_sha256": "22d0a80cb2c2167c13c33c3569566a69466adce57d17ed9a2a154cf71c1bc3c0",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 19,
+            "anchor_candidates": 19,
+            "other_top": [],
+            "ranks": [
+              null
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 6,
+            "other_top": [
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 20,
+            "anchor_candidates": 20,
+            "other_top": [],
+            "ranks": [
+              [
+                4,
+                4
+              ]
+            ],
+            "covered": 3
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 9,
+            "other_top": [
+              1,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                9,
+                3
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 20,
+            "anchor_candidates": 20,
+            "other_top": [],
+            "ranks": [
+              [
+                20,
+                20
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 52,
+            "anchor_candidates": 10,
+            "other_top": [
+              1,
+              4
+            ],
+            "ranks": [
+              [
+                23,
+                8
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 20,
+            "anchor_candidates": 20,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 3
+          },
+          "three_papers": {
+            "candidates": 52,
+            "anchor_candidates": 10,
+            "other_top": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                14,
+                2
+              ]
+            ],
+            "covered": 0
+          }
+        }
+      }
+    },
+    {
+      "number": 2,
+      "members": [
+        2,
+        3,
+        4
+      ],
+      "documents": 165,
+      "targets": 3,
+      "required": 3,
+      "order_sha256": "ce04e7eaab39b480ac8efad2253fb8696e4a249c5dff3ecd4316a397ff435eef",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 19,
+            "anchor_candidates": 19,
+            "other_top": [],
+            "ranks": [
+              [
+                5,
+                5
+              ],
+              [
+                4,
+                4
+              ],
+              [
+                7,
+                7
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 6,
+            "other_top": [
+              1,
+              2,
+              3,
+              5
+            ],
+            "ranks": [
+              [
+                28,
+                5
+              ],
+              [
+                19,
+                3
+              ],
+              [
+                29,
+                6
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 26,
+            "anchor_candidates": 26,
+            "other_top": [],
+            "ranks": [
+              [
+                3,
+                3
+              ],
+              [
+                2,
+                2
+              ],
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 3
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 5,
+            "other_top": [
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                3,
+                3
+              ],
+              [
+                2,
+                2
+              ],
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 3
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 26,
+            "anchor_candidates": 26,
+            "other_top": [],
+            "ranks": [
+              [
+                5,
+                5
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                4,
+                4
+              ]
+            ],
+            "covered": 3
+          },
+          "three_papers": {
+            "candidates": 55,
+            "anchor_candidates": 7,
+            "other_top": [
+              1,
+              2,
+              4
+            ],
+            "ranks": [
+              [
+                8,
+                4
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                7,
+                3
+              ]
+            ],
+            "covered": 1
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 26,
+            "anchor_candidates": 26,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ],
+              [
+                6,
+                6
+              ],
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 55,
+            "anchor_candidates": 7,
+            "other_top": [
+              1,
+              5
+            ],
+            "ranks": [
+              [
+                2,
+                1
+              ],
+              [
+                34,
+                4
+              ],
+              [
+                3,
+                2
+              ]
+            ],
+            "covered": 2
+          }
+        }
+      }
+    },
+    {
+      "number": 3,
+      "members": [
+        5,
+        3,
+        4
+      ],
+      "documents": 233,
+      "targets": 2,
+      "required": 1,
+      "order_sha256": "7de098f9799cc10548358c7f32a27e1aba22f4d650823174df0dd08d52cd6164",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                11,
+                11
+              ],
+              [
+                4,
+                4
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 9,
+            "other_top": [
+              1,
+              2,
+              5
+            ],
+            "ranks": [
+              null,
+              [
+                11,
+                3
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                19,
+                19
+              ],
+              [
+                8,
+                8
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 11,
+            "other_top": [
+              5
+            ],
+            "ranks": [
+              null,
+              [
+                9,
+                6
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 43,
+            "anchor_candidates": 43,
+            "other_top": [],
+            "ranks": [
+              [
+                12,
+                12
+              ],
+              [
+                3,
+                3
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 53,
+            "anchor_candidates": 16,
+            "other_top": [
+              2,
+              4,
+              5
+            ],
+            "ranks": [
+              null,
+              [
+                3,
+                2
+              ]
+            ],
+            "covered": 1
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 43,
+            "anchor_candidates": 43,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ],
+              [
+                3,
+                3
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 53,
+            "anchor_candidates": 16,
+            "other_top": [],
+            "ranks": [
+              null,
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 1
+          }
+        }
+      }
+    },
+    {
+      "number": 4,
+      "members": [
+        5,
+        6,
+        4
+      ],
+      "documents": 218,
+      "targets": 1,
+      "required": 2,
+      "order_sha256": "32942a01883131ebe2fa4b90febcdd094e4df583aa10fd5160d541518410afb6",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              null
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 14,
+            "other_top": [
+              1,
+              5
+            ],
+            "ranks": [
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                11,
+                11
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 7,
+            "other_top": [
+              1,
+              3,
+              4
+            ],
+            "ranks": [
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 51,
+            "anchor_candidates": 51,
+            "other_top": [],
+            "ranks": [
+              [
+                27,
+                27
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 57,
+            "anchor_candidates": 19,
+            "other_top": [
+              1,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 51,
+            "anchor_candidates": 51,
+            "other_top": [],
+            "ranks": [
+              [
+                7,
+                7
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 57,
+            "anchor_candidates": 19,
+            "other_top": [
+              1
+            ],
+            "ranks": [
+              null
+            ],
+            "covered": 0
+          }
+        }
+      }
+    },
+    {
+      "number": 5,
+      "members": [
+        5,
+        6,
+        7
+      ],
+      "documents": 173,
+      "targets": 1,
+      "required": 3,
+      "order_sha256": "af34dcd3fc642fee14ec95a3735b290612f165d696f8c77b2a455f2a2131e455",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 3
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 19,
+            "other_top": [
+              2,
+              4
+            ],
+            "ranks": [
+              [
+                3,
+                2
+              ]
+            ],
+            "covered": 3
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 3
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 29,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 3
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 46,
+            "anchor_candidates": 46,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 3
+          },
+          "three_papers": {
+            "candidates": 52,
+            "anchor_candidates": 38,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 3
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 46,
+            "anchor_candidates": 46,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 3
+          },
+          "three_papers": {
+            "candidates": 52,
+            "anchor_candidates": 38,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 3
+          }
+        }
+      }
+    },
+    {
+      "number": 6,
+      "members": [
+        6,
+        7,
+        8
+      ],
+      "documents": 151,
+      "targets": 3,
+      "required": 3,
+      "order_sha256": "516195f93a12077bdbd05d5f7841f23b48db3acd87c74eb45d6ef87d6b82ba45",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 28,
+            "anchor_candidates": 28,
+            "other_top": [],
+            "ranks": [
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 9,
+            "other_top": [
+              2,
+              5
+            ],
+            "ranks": [
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              null,
+              null,
+              [
+                8,
+                8
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 2,
+            "other_top": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 42,
+            "anchor_candidates": 42,
+            "other_top": [],
+            "ranks": [
+              null,
+              null,
+              [
+                24,
+                24
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 52,
+            "anchor_candidates": 10,
+            "other_top": [
+              1,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 42,
+            "anchor_candidates": 42,
+            "other_top": [],
+            "ranks": [
+              null,
+              null,
+              [
+                28,
+                28
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 52,
+            "anchor_candidates": 10,
+            "other_top": [
+              2
+            ],
+            "ranks": [
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        }
+      }
+    },
+    {
+      "number": 7,
+      "members": [
+        9,
+        7,
+        8
+      ],
+      "documents": 127,
+      "targets": 1,
+      "required": 4,
+      "order_sha256": "82334552428e233c1e0341d2a6218858c84b38767c8187a26a305339c5e85ccd",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 16,
+            "anchor_candidates": 16,
+            "other_top": [],
+            "ranks": [
+              [
+                3,
+                3
+              ]
+            ],
+            "covered": 4
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 9,
+            "other_top": [],
+            "ranks": [
+              [
+                3,
+                3
+              ]
+            ],
+            "covered": 4
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 17,
+            "anchor_candidates": 17,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 4
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 6,
+            "other_top": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 4
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 17,
+            "anchor_candidates": 17,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 4
+          },
+          "three_papers": {
+            "candidates": 47,
+            "anchor_candidates": 10,
+            "other_top": [
+              3,
+              5
+            ],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 4
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 17,
+            "anchor_candidates": 17,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 4
+          },
+          "three_papers": {
+            "candidates": 47,
+            "anchor_candidates": 10,
+            "other_top": [
+              5
+            ],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 4
+          }
+        }
+      }
+    },
+    {
+      "number": 8,
+      "members": [
+        9,
+        10,
+        8
+      ],
+      "documents": 191,
+      "targets": 1,
+      "required": 2,
+      "order_sha256": "af2fef9d39ed610ef7ded29b5750d3c6a36362b3dc2a0d1efb734813d15082d3",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 21,
+            "other_top": [
+              5
+            ],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 30,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 48,
+            "anchor_candidates": 48,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 51,
+            "anchor_candidates": 38,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 48,
+            "anchor_candidates": 48,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 51,
+            "anchor_candidates": 38,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          }
+        }
+      }
+    },
+    {
+      "number": 9,
+      "members": [
+        11,
+        9,
+        10
+      ],
+      "documents": 181,
+      "targets": 1,
+      "required": 1,
+      "order_sha256": "93c2db1594b9607867df339eabdfbe5fff7318f8fe082ac5e1a8c4487ec09f9f",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                8,
+                8
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 19,
+            "other_top": [
+              2
+            ],
+            "ranks": [
+              [
+                11,
+                8
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                5,
+                5
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                11,
+                11
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 37,
+            "anchor_candidates": 37,
+            "other_top": [],
+            "ranks": [
+              [
+                6,
+                6
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 47,
+            "anchor_candidates": 34,
+            "other_top": [],
+            "ranks": [
+              [
+                8,
+                8
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 37,
+            "anchor_candidates": 37,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 47,
+            "anchor_candidates": 34,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 1
+          }
+        }
+      }
+    },
+    {
+      "number": 10,
+      "members": [
+        12,
+        11,
+        10
+      ],
+      "documents": 183,
+      "targets": 3,
+      "required": 3,
+      "order_sha256": "9d2d74b82b1a6c7ae0e1455aeca5c84183ea094cb37a45b073e9fb2b468c3a77",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 25,
+            "anchor_candidates": 25,
+            "other_top": [],
+            "ranks": [
+              [
+                8,
+                8
+              ],
+              null,
+              null
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 19,
+            "other_top": [
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                8,
+                5
+              ],
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                3,
+                3
+              ],
+              [
+                11,
+                11
+              ],
+              null
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 9,
+            "other_top": [
+              1,
+              2,
+              3,
+              5
+            ],
+            "ranks": [
+              [
+                8,
+                3
+              ],
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 48,
+            "anchor_candidates": 48,
+            "other_top": [],
+            "ranks": [
+              [
+                4,
+                4
+              ],
+              [
+                20,
+                20
+              ],
+              null
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 56,
+            "anchor_candidates": 25,
+            "other_top": [
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                3,
+                3
+              ],
+              null,
+              null
+            ],
+            "covered": 2
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 48,
+            "anchor_candidates": 48,
+            "other_top": [],
+            "ranks": [
+              [
+                4,
+                4
+              ],
+              [
+                3,
+                3
+              ],
+              null
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 56,
+            "anchor_candidates": 25,
+            "other_top": [
+              1,
+              2,
+              3,
+              5
+            ],
+            "ranks": [
+              [
+                15,
+                2
+              ],
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        }
+      }
+    },
+    {
+      "number": 11,
+      "members": [
+        12,
+        13,
+        11
+      ],
+      "documents": 160,
+      "targets": 1,
+      "required": 2,
+      "order_sha256": "258ae92d2b85fe598c63dbac28bac254554cb10dafd98cbde563e2295be36a12",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 19,
+            "other_top": [
+              4
+            ],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                4,
+                4
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 9,
+            "other_top": [
+              3
+            ],
+            "ranks": [
+              [
+                4,
+                3
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 46,
+            "anchor_candidates": 46,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 55,
+            "anchor_candidates": 24,
+            "other_top": [
+              5
+            ],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 46,
+            "anchor_candidates": 46,
+            "other_top": [],
+            "ranks": [
+              [
+                3,
+                3
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 55,
+            "anchor_candidates": 24,
+            "other_top": [
+              4
+            ],
+            "ranks": [
+              [
+                3,
+                3
+              ]
+            ],
+            "covered": 2
+          }
+        }
+      }
+    },
+    {
+      "number": 12,
+      "members": [
+        12,
+        13,
+        14
+      ],
+      "documents": 185,
+      "targets": 1,
+      "required": 2,
+      "order_sha256": "108f6b67a55966a7765b8b6621cb569177df9a0e6ec60f81213b367d9d70cf0b",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 12,
+            "other_top": [
+              5
+            ],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 20,
+            "other_top": [
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 39,
+            "anchor_candidates": 39,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 49,
+            "anchor_candidates": 24,
+            "other_top": [
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 39,
+            "anchor_candidates": 39,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 49,
+            "anchor_candidates": 24,
+            "other_top": [
+              3,
+              5
+            ],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          }
+        }
+      }
+    },
+    {
+      "number": 13,
+      "members": [
+        13,
+        15,
+        14
+      ],
+      "documents": 204,
+      "targets": 2,
+      "required": 4,
+      "order_sha256": "84ceae5d84b0801b3b7ac1a92a48f6c89c6e30fb99e4c2b2a03064b9d3017be7",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 29,
+            "anchor_candidates": 29,
+            "other_top": [],
+            "ranks": [
+              [
+                7,
+                7
+              ],
+              [
+                16,
+                16
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 8,
+            "other_top": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                29,
+                7
+              ],
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                4,
+                4
+              ],
+              [
+                6,
+                6
+              ]
+            ],
+            "covered": 4
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 3,
+            "other_top": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 40,
+            "anchor_candidates": 40,
+            "other_top": [],
+            "ranks": [
+              [
+                5,
+                5
+              ],
+              [
+                8,
+                8
+              ]
+            ],
+            "covered": 4
+          },
+          "three_papers": {
+            "candidates": 49,
+            "anchor_candidates": 9,
+            "other_top": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                44,
+                8
+              ],
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 40,
+            "anchor_candidates": 40,
+            "other_top": [],
+            "ranks": [
+              [
+                9,
+                9
+              ],
+              [
+                6,
+                6
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 49,
+            "anchor_candidates": 9,
+            "other_top": [
+              2,
+              3,
+              5
+            ],
+            "ranks": [
+              [
+                14,
+                4
+              ],
+              null
+            ],
+            "covered": 0
+          }
+        }
+      }
+    },
+    {
+      "number": 14,
+      "members": [
+        15,
+        14,
+        16
+      ],
+      "documents": 172,
+      "targets": 1,
+      "required": 1,
+      "order_sha256": "dbc6a99af08be7b6b231dcd04233967830c7ece25ddef933050002bfbcca87f4",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                9,
+                9
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 16,
+            "other_top": [
+              2,
+              5
+            ],
+            "ranks": [
+              [
+                20,
+                7
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 2,
+            "other_top": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                32,
+                2
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 49,
+            "anchor_candidates": 49,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 54,
+            "anchor_candidates": 17,
+            "other_top": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                10,
+                1
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 49,
+            "anchor_candidates": 49,
+            "other_top": [],
+            "ranks": [
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 54,
+            "anchor_candidates": 17,
+            "other_top": [
+              1,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                2,
+                1
+              ]
+            ],
+            "covered": 1
+          }
+        }
+      }
+    },
+    {
+      "number": 15,
+      "members": [
+        17,
+        15,
+        16
+      ],
+      "documents": 144,
+      "targets": 4,
+      "required": 4,
+      "order_sha256": "5ff283ac8bcbfde9e6d5857598fe8732ea649f90ce98354c2b0684a40617b47a",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 19,
+            "other_top": [
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                9,
+                9
+              ],
+              [
+                4,
+                4
+              ],
+              [
+                3,
+                3
+              ],
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 3
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 17,
+            "other_top": [
+              1,
+              2,
+              4
+            ],
+            "ranks": [
+              null,
+              [
+                10,
+                4
+              ],
+              [
+                5,
+                2
+              ],
+              [
+                3,
+                1
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 43,
+            "anchor_candidates": 43,
+            "other_top": [],
+            "ranks": [
+              [
+                33,
+                33
+              ],
+              [
+                25,
+                25
+              ],
+              [
+                23,
+                23
+              ],
+              [
+                22,
+                22
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 56,
+            "anchor_candidates": 28,
+            "other_top": [],
+            "ranks": [
+              null,
+              [
+                25,
+                12
+              ],
+              [
+                17,
+                11
+              ],
+              [
+                13,
+                10
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 43,
+            "anchor_candidates": 43,
+            "other_top": [],
+            "ranks": [
+              [
+                9,
+                9
+              ],
+              [
+                10,
+                10
+              ],
+              [
+                4,
+                4
+              ],
+              [
+                5,
+                5
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 56,
+            "anchor_candidates": 28,
+            "other_top": [
+              3
+            ],
+            "ranks": [
+              null,
+              [
+                13,
+                9
+              ],
+              [
+                4,
+                3
+              ],
+              [
+                12,
+                8
+              ]
+            ],
+            "covered": 1
+          }
+        }
+      }
+    },
+    {
+      "number": 16,
+      "members": [
+        17,
+        18,
+        16
+      ],
+      "documents": 155,
+      "targets": 3,
+      "required": 3,
+      "order_sha256": "c311aa2e67448ca9a3ccc3956e884cf7f8bec43fb4c2e107b798a439dc71189e",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 26,
+            "anchor_candidates": 26,
+            "other_top": [],
+            "ranks": [
+              [
+                12,
+                12
+              ],
+              [
+                20,
+                20
+              ],
+              [
+                22,
+                22
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 11,
+            "other_top": [
+              2,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                25,
+                10
+              ],
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 26,
+            "anchor_candidates": 26,
+            "other_top": [],
+            "ranks": [
+              [
+                9,
+                9
+              ],
+              [
+                12,
+                12
+              ],
+              [
+                13,
+                13
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 6,
+            "other_top": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              null,
+              [
+                32,
+                6
+              ],
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 26,
+            "anchor_candidates": 26,
+            "other_top": [],
+            "ranks": [
+              [
+                11,
+                11
+              ],
+              [
+                14,
+                14
+              ],
+              [
+                16,
+                16
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 54,
+            "anchor_candidates": 12,
+            "other_top": [
+              2,
+              5
+            ],
+            "ranks": [
+              [
+                42,
+                11
+              ],
+              [
+                54,
+                12
+              ],
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 26,
+            "anchor_candidates": 26,
+            "other_top": [],
+            "ranks": [
+              [
+                5,
+                5
+              ],
+              [
+                19,
+                19
+              ],
+              [
+                17,
+                17
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 54,
+            "anchor_candidates": 12,
+            "other_top": [
+              1,
+              2,
+              4
+            ],
+            "ranks": [
+              [
+                5,
+                2
+              ],
+              [
+                43,
+                12
+              ],
+              null
+            ],
+            "covered": 1
+          }
+        }
+      }
+    },
+    {
+      "number": 17,
+      "members": [
+        17,
+        19,
+        18
+      ],
+      "documents": 174,
+      "targets": 3,
+      "required": 3,
+      "order_sha256": "08532deed8971af231e83cc44d8704d80ebaaa025d67dc29f84cd60c0351e6f0",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              null,
+              null,
+              [
+                8,
+                8
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 23,
+            "other_top": [
+              5
+            ],
+            "ranks": [
+              null,
+              null,
+              [
+                18,
+                14
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              null,
+              [
+                27,
+                27
+              ],
+              [
+                8,
+                8
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 23,
+            "other_top": [],
+            "ranks": [
+              null,
+              null,
+              [
+                7,
+                7
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 46,
+            "anchor_candidates": 46,
+            "other_top": [],
+            "ranks": [
+              null,
+              [
+                39,
+                39
+              ],
+              [
+                6,
+                6
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 49,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              null,
+              null,
+              [
+                7,
+                7
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 46,
+            "anchor_candidates": 46,
+            "other_top": [],
+            "ranks": [
+              null,
+              [
+                24,
+                24
+              ],
+              [
+                7,
+                7
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 49,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              null,
+              null,
+              [
+                7,
+                7
+              ]
+            ],
+            "covered": 0
+          }
+        }
+      }
+    },
+    {
+      "number": 18,
+      "members": [
+        19,
+        18,
+        20
+      ],
+      "documents": 139,
+      "targets": 3,
+      "required": 3,
+      "order_sha256": "4f84abb492cc3552d194914167681a3417f20d1c677fbb771c1b39f4e31d8c09",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 18,
+            "other_top": [
+              1,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                32,
+                32
+              ],
+              [
+                31,
+                31
+              ],
+              null
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 17,
+            "other_top": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 51,
+            "anchor_candidates": 51,
+            "other_top": [],
+            "ranks": [
+              [
+                50,
+                50
+              ],
+              [
+                49,
+                49
+              ],
+              null
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 53,
+            "anchor_candidates": 32,
+            "other_top": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 51,
+            "anchor_candidates": 51,
+            "other_top": [],
+            "ranks": [
+              [
+                34,
+                34
+              ],
+              [
+                20,
+                20
+              ],
+              null
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 53,
+            "anchor_candidates": 32,
+            "other_top": [
+              2
+            ],
+            "ranks": [
+              null,
+              null,
+              null
+            ],
+            "covered": 0
+          }
+        }
+      }
+    },
+    {
+      "number": 19,
+      "members": [
+        19,
+        1,
+        20
+      ],
+      "documents": 89,
+      "targets": 2,
+      "required": 2,
+      "order_sha256": "9fbfd6712270634a05f58dcd6e27f530666be3b20aef2b47885f0e693685ec26",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                14,
+                14
+              ],
+              [
+                9,
+                9
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 20,
+            "other_top": [],
+            "ranks": [
+              [
+                10,
+                9
+              ],
+              [
+                8,
+                7
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 32,
+            "anchor_candidates": 32,
+            "other_top": [],
+            "ranks": [
+              [
+                3,
+                3
+              ],
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 21,
+            "other_top": [],
+            "ranks": [
+              [
+                3,
+                3
+              ],
+              [
+                1,
+                1
+              ]
+            ],
+            "covered": 2
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 38,
+            "anchor_candidates": 38,
+            "other_top": [],
+            "ranks": [
+              [
+                8,
+                8
+              ],
+              [
+                3,
+                3
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 44,
+            "anchor_candidates": 25,
+            "other_top": [],
+            "ranks": [
+              [
+                7,
+                7
+              ],
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 1
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 38,
+            "anchor_candidates": 38,
+            "other_top": [],
+            "ranks": [
+              [
+                5,
+                5
+              ],
+              [
+                4,
+                4
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 44,
+            "anchor_candidates": 25,
+            "other_top": [],
+            "ranks": [
+              [
+                4,
+                4
+              ],
+              [
+                5,
+                5
+              ]
+            ],
+            "covered": 2
+          }
+        }
+      }
+    },
+    {
+      "number": 20,
+      "members": [
+        1,
+        20,
+        2
+      ],
+      "documents": 70,
+      "targets": 2,
+      "required": 2,
+      "order_sha256": "ffe8204d2d4aebe462b979bef8668b4bfcf8fdddf694a00d4a14ec7bf6f56162",
+      "methods": {
+        "bm25": {
+          "original": {
+            "candidates": 11,
+            "anchor_candidates": 11,
+            "other_top": [],
+            "ranks": [
+              [
+                10,
+                10
+              ],
+              [
+                7,
+                7
+              ]
+            ],
+            "covered": 0
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 11,
+            "other_top": [
+              1,
+              2,
+              3,
+              5
+            ],
+            "ranks": [
+              [
+                20,
+                9
+              ],
+              [
+                16,
+                6
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "embedding": {
+          "original": {
+            "candidates": 24,
+            "anchor_candidates": 24,
+            "other_top": [],
+            "ranks": [
+              [
+                3,
+                3
+              ],
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 32,
+            "anchor_candidates": 18,
+            "other_top": [
+              1,
+              2,
+              4
+            ],
+            "ranks": [
+              [
+                13,
+                7
+              ],
+              [
+                5,
+                2
+              ]
+            ],
+            "covered": 1
+          }
+        },
+        "rrf": {
+          "original": {
+            "candidates": 24,
+            "anchor_candidates": 24,
+            "other_top": [],
+            "ranks": [
+              [
+                4,
+                4
+              ],
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 2
+          },
+          "three_papers": {
+            "candidates": 43,
+            "anchor_candidates": 19,
+            "other_top": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                13,
+                5
+              ],
+              [
+                8,
+                2
+              ]
+            ],
+            "covered": 0
+          }
+        },
+        "rerank": {
+          "original": {
+            "candidates": 24,
+            "anchor_candidates": 24,
+            "other_top": [],
+            "ranks": [
+              [
+                8,
+                8
+              ],
+              [
+                2,
+                2
+              ]
+            ],
+            "covered": 1
+          },
+          "three_papers": {
+            "candidates": 43,
+            "anchor_candidates": 19,
+            "other_top": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "ranks": [
+              [
+                23,
+                8
+              ],
+              [
+                7,
+                2
+              ]
+            ],
+            "covered": 0
+          }
+        }
+      }
+    }
+  ]
+}

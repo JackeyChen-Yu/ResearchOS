@@ -9,12 +9,13 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import ValidationError
+from pydantic import Field, ValidationError, field_validator
 
 from researchos.contracts import Contract, PaperAction, PaperSearchArgs, PaperTool
 from researchos.persistence.retry import backoff, retry_after
 from researchos.storage import Trace
 
+TEMPERATURE = 0
 type Role = Literal["planner", "researcher", "critic", "writer", "verify", "agent", "grader"]
 
 ACTIVE_NODE: ContextVar[str] = ContextVar("researchos_operation_scope", default="default")
@@ -40,8 +41,9 @@ class ModelError(ValueError):
 class Usage(Contract):
     model_config = {"extra": "ignore"}
 
-    prompt_tokens: int = 0
-    completion_tokens: int = 0
+    prompt_tokens: int = Field(strict=True, ge=0)
+    completion_tokens: int = Field(strict=True, ge=0)
+    total_tokens: int | None = Field(None, strict=True, ge=0, exclude_if=lambda v: v is None)
 
 
 class Function(Contract):
@@ -70,6 +72,23 @@ class Completion(Contract):
     model_config = {"extra": "ignore"}
     choices: list[Choice]
     usage: Usage | None = None
+
+    @field_validator("usage", mode="before")
+    @classmethod
+    def measured_usage(cls, raw: object) -> Usage | None:
+        # Invalid accounting must neither discard a valid answer nor release its
+        # token reservation. Cache and reasoning breakdowns are already included.
+        if raw is None:
+            return None
+        try:
+            usage = Usage.model_validate(raw)
+        except ValidationError:
+            return None
+        total = usage.prompt_tokens + usage.completion_tokens
+        if "total_tokens" in usage.model_fields_set and usage.total_tokens != total:
+            return None
+        # SQLite SUM uses signed 64-bit integers across up to 24 model operations.
+        return usage if total <= (2**63 - 1) // 24 else None
 
 
 def request_completion(
@@ -175,16 +194,61 @@ class ChatClient:
                 {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
             ],
             "max_tokens": {"writer": 3600, "agent": 3600, "verify": 2400}.get(role, 1600),
-            "temperature": 0,
+            "temperature": TEMPERATURE,
             **({"thinking": {"type": "disabled"}} if self.deepseek else {}),
         }
 
-    def _post(self, role: Role, data: dict[str, object], task_id: str | None) -> Message:
+    def _operation_stem(
+        self, role: Role, task_id: str | None, fingerprint: str, revision: int
+    ) -> str:
+        node = ACTIVE_NODE.get()
+        stem = f"model:v1:{node}:{role}:{task_id or '-'}:{fingerprint}"
+        if not self.store or node == "default":
+            return stem
+        # Requests are scoped by graph step and, where allowed, a single schema
+        # correction. Physical retries never create another logical request.
+        attempts = self.store.model_attempts(node, role, task_id)
+        if any(state != "done" for state in attempts.values()):
+            raise ModelError("unknown_operation")
+        if role in ("planner", "researcher", "critic"):
+            groups = list(dict.fromkeys(k.rsplit(":", 1)[0] for k in attempts))
+            if len(groups) > 2 or revision > len(groups):
+                raise ModelError("replay_mismatch")
+            if revision < len(groups):
+                if groups[revision] != stem:
+                    raise ModelError("replay_mismatch")
+            elif stem in groups:
+                raise ModelError("replay_mismatch")
+            attempts = {k: v for k, v in attempts.items() if k.rsplit(":", 1)[0] == stem}
+        if role == "writer" and node.endswith(":1") and not attempts:
+            # Through 0.5.13 a repair used the initial draft's scope. The second
+            # distinct request in its journal must still match the exact input.
+            old_node = node.removesuffix(":1") + ":0"
+            prior = self.store.model_attempts(old_node, role, task_id)
+            if any(state != "done" for state in prior.values()):
+                raise ModelError("unknown_operation")
+            groups = list(dict.fromkeys(k.rsplit(":", 1)[0] for k in prior))
+            old_stem = f"model:v1:{old_node}:{role}:{task_id or '-'}:{fingerprint}"
+            if len(groups) > 1:
+                if len(groups) != 2 or groups[1] != old_stem:
+                    raise ModelError("replay_mismatch")
+                stem = old_stem
+                attempts = {key: v for key, v in prior.items() if key.rsplit(":", 1)[0] == stem}
+            elif old_stem in groups:
+                raise ModelError("replay_mismatch")
+        expected = {f"{stem}:{i}" for i in range(1, len(attempts) + 1)}
+        if attempts.keys() != expected or len(attempts) > 3:
+            raise ModelError("replay_mismatch")
+        return stem
+
+    def _post(
+        self, role: Role, data: dict[str, object], task_id: str | None, revision: int
+    ) -> Message:
         cleaned = self.trace.redactor.value(data)
         assert isinstance(cleaned, dict)
         encoded = json.dumps(cleaned, sort_keys=True, ensure_ascii=False).encode()
         fingerprint = sha256(encoded).hexdigest()
-        stem = f"model:v1:{ACTIVE_NODE.get()}:{role}:{task_id or '-'}:{fingerprint}"
+        stem = self._operation_stem(role, task_id, fingerprint, revision)
         # A UTF-8 byte bound and the maximum completion length reserve capacity before sending.
         output_limit = cleaned.get("max_tokens")
         if not isinstance(output_limit, int) or output_limit <= 0:
@@ -329,7 +393,7 @@ class ChatClient:
         data = self.data(role, guidance, context)
         data["response_format"] = {"type": "json_object"}
         for attempt in range(2 if repair else 1):
-            message = self._post(role, data, task_id)
+            message = self._post(role, data, task_id, attempt)
             raw = (message.content or "").strip()
             try:
                 return schema.model_validate_json(raw)
@@ -394,7 +458,7 @@ class ChatClient:
         ]
         data["tool_choice"] = "required"
         for attempt in range(2):
-            message = self._post("researcher", data, task_id)
+            message = self._post("researcher", data, task_id, attempt)
             try:
                 calls = message.tool_calls or []
                 if not calls or any(call.function.name not in tools for call in calls):

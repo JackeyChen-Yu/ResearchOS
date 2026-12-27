@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jkF8fn+al6ZAWmW2e6ByhDGU8F8LGHMenN+LwdJg2hE='; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>ResearchOS · 报告盲审</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f4f7;--ink:#1d1d1f;--dim:#626571;--card:#fff;--line:#dcdfe6;--accent:#0066cd;--tint:#e8f2ff;--ok:#197047;--warn:#9c4610}
+@media(prefers-color-scheme:dark){:root{--bg:#171719;--ink:#ededf1;--dim:#aaaeba;--card:#242427;--line:#414148;--accent:#68afff;--tint:#162f4c;--ok:#68d59e;--warn:#ffb569}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1460px;padding:22px clamp(12px,3vw,44px);background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+h1,h2,p,blockquote{margin:0;overflow-wrap:anywhere}
+h1{font-size:20px;line-height:1.5;font-weight:600;white-space:pre-wrap}
+h2{font-size:16px}
+.row,header,nav{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+header,nav,.spread{justify-content:space-between}
+header{color:var(--dim);margin-bottom:16px}
+.brand{font-size:16px;color:var(--ink);font-weight:650;letter-spacing:-.3px}
+small,.muted{font-size:13px;color:var(--dim)}
+button,textarea,.upload{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 11px;min-width:0}
+button,.upload,label[for=unreviewed]{cursor:pointer}
+button:hover:enabled,.upload:hover{border-color:var(--accent)}
+button:disabled,.upload:has(:disabled){opacity:.48;cursor:default}
+button[aria-pressed=true]{background:var(--tint);color:var(--accent);border-color:var(--accent);font-weight:600}
+button:focus-visible,input:focus-visible,textarea:focus-visible,[tabindex]:focus-visible,.upload:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.primary{background:#076acf;border-color:transparent;color:white;font-weight:550}
+.upload input{position:absolute;opacity:0;width:1px;height:1px}
+nav{margin-bottom:12px;padding:12px 0;border-block:1px solid var(--line);font-variant-numeric:tabular-nums}
+input[type=checkbox],progress{accent-color:var(--accent)}
+label[for=unreviewed]{display:flex;align-items:center;gap:4px}
+#progress{font-weight:600}
+progress{height:7px;width:clamp(80px,10vw,156px)}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(350px,1fr);gap:16px;margin:16px 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;min-width:0;box-shadow:0 3px 12px #10172c06;padding:17px}
+#reader,.side,#editor,#evidence{display:flex;flex-direction:column;gap:12px;min-width:0}
+#claims{overflow:auto;max-height:clamp(360px,61vh,850px);padding:0 5px 4px}
+article{border-top:1px solid var(--line);padding:14px 0;display:grid;gap:8px}
+article p{white-space:pre-wrap;font-size:15px;line-height:1.65}
+article .row button{font-size:13px;padding:4px 9px}
+.missing,#notice.warning,#dirty{color:var(--warn)}
+#source{font-weight:600;overflow-wrap:anywhere}
+#excerpt{background:var(--bg);border-radius:10px;min-height:108px;max-height:clamp(155px,27vh,520px);overflow:auto;padding:14px;white-space:pre-wrap;font:16px/1.68 Georgia,"Songti SC",serif;user-select:text}
+#excerpt::selection{background:#b6d8ff;color:#142435}
+#excerpt.empty{font:inherit;color:var(--dim)}
+#excerpt.missing{font:inherit}
+#editor{flex:1}
+.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#pass[aria-pressed=true]{color:var(--ok);border-color:var(--ok);background:var(--card)}
+#fail[aria-pressed=true]{color:var(--warn);border-color:var(--warn);background:var(--card)}
+#note{display:block;width:100%;margin-top:5px;min-height:84px;resize:vertical}
+#notice{min-height:1.5em;color:var(--ok)}
+[hidden]{display:none!important}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);gap:12px}#claims{max-height:38vh}section{padding:13px}progress{width:82px}}
+@media(max-width:500px){body{padding-block:14px}header .row:last-child{width:100%;justify-content:space-between}button,.upload{padding:6px 8px;font-size:13px}h1{font-size:18px}nav .row{gap:6px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><span class="brand">ResearchOS</span> / 报告盲审 <small>仅在本机处理</small></div>
+  <div class="row">
+    <label class="upload">导入草稿<input type="file" id="resume" accept=".json,application/json" disabled></label>
+    <button id="draft" disabled>保存草稿</button>
+    <button class="primary" id="export" disabled>导出复核结果</button>
+  </div>
+</header>
+<nav aria-label="浏览报告">
+  <div class="row">
+    <button id="prev" disabled>上一份</button><span id="position"></span><button id="next" disabled>下一份</button>
+    <label for="unreviewed"><input type="checkbox" id="unreviewed" disabled>仅看未评</label>
+  </div>
+  <div class="row">
+    <span id="progress" aria-live="polite"></span><progress id="meter" aria-label="复核进度" value="0" max="1"></progress>
+    <span class="muted" id="counts"></span>
+  </div>
+</nav>
+<h1 id="question" aria-live="polite"></h1>
+<main>
+  <section id="reader" aria-labelledby="claims-title">
+    <div class="row spread"><h2 id="claims-title">报告主张</h2><span class="muted" id="claim-count"></span></div>
+    <div id="claims" tabindex="0" aria-label="逐条核对主张"></div>
+  </section>
+  <div class="side">
+    <section id="evidence" aria-labelledby="evidence-title">
+      <div class="row spread"><h2 id="evidence-title">证据原文</h2><span id="origin" class="muted"></span></div>
+      <p id="source" hidden></p>
+      <blockquote id="excerpt" tabindex="0" aria-live="polite" class="empty">点击主张下的证据，查看对应原文。</blockquote>
+    </section>
+    <section id="editor" aria-labelledby="review-title">
+      <div class="row spread"><h2 id="review-title">复核结论</h2><small id="dirty"></small></div>
+      <p class="muted">请判断整份报告是否回答了问题，关键结论是否有原文支持。</p>
+      <div class="choices" role="group" aria-label="整份报告的复核结论">
+        <button id="clear" disabled>未评</button><button id="pass" disabled>通过</button><button id="fail" disabled>未通过</button>
+      </div>
+      <label>复核备注<textarea id="note" rows="3" placeholder="可记录判断理由或还需核对的内容" autocomplete="off" spellcheck="false" disabled></textarea></label>
+      <p id="filter-hint" class="muted" hidden></p>
+    </section>
+  </div>
+</main>
+<p class="muted">修改仅保留在当前页面。保存草稿可保留全部备注和结论，导出复核结果只包含已评报告。</p>
+<p role="status" id="notice"></p>
+<script type="application/json" id="payload">__REVIEW_PAYLOAD__</script>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const choices = new Map([['clear',null],['pass',true],['fail',false]])
+const kinds = new Map([['fact','事实'],['inference','推论'],['proposal','建议'],['limitation','局限']])
+const scopes = new Map([['full_text','全文'],['abstract','摘要'],['snippet','片段']])
+function notify(message = '', warning = false) {
+  $('notice').textContent = message
+  $('notice').classList.toggle('warning', warning)
+}
+function node(tag, text, style = '') {
+  const element = document.createElement(tag)
+  element.textContent = text
+  element.className = style
+  return element
+}
+
+function init({batch_sha256, packets}) {
+  if (typeof batch_sha256 !== 'string' || !batch_sha256 || !Array.isArray(packets)) throw Error()
+  if (!packets.length) return notify('本批次没有可复核的报告。')
+  const ids = new Set()
+  for (const packet of packets) {
+    if (typeof packet.review_id !== 'string' || !packet.review_id || ids.has(packet.review_id) ||
+        typeof packet.question !== 'string' || !Array.isArray(packet.claims) || !Array.isArray(packet.evidence) ||
+        !packet.claims.every(c => typeof c.text === 'string' && Array.isArray(c.evidence_ids)) ||
+        !packet.evidence.every(e => typeof e.text === 'string' && typeof e.title === 'string')) throw Error()
+    ids.add(packet.review_id)
+  }
+  let rows = packets.map(({review_id}) => ({review_id, success:null, note:''}))
+  let index = 0, dirty = false, importTicket = 0
+  function protect(event) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+  function unsaved(value) {
+    if (value === dirty) return
+    dirty = value
+    $('dirty').textContent = dirty ? '有未保存的修改' : ''
+    if (dirty) window.addEventListener('beforeunload', protect)
+    else window.removeEventListener('beforeunload', protect)
+  }
+
+  function neighbor(direction) {
+    for (let i = index + direction; i >= 0 && i < rows.length; i += direction)
+      if (!$('unreviewed').checked || rows[i].success === null) return i
+    return -1
+  }
+  function progress() {
+    const passed = rows.filter(row => row.success === true).length
+    const failed = rows.filter(row => row.success === false).length
+    const done = passed + failed
+    $('progress').textContent = '已评 ' + done + ' / ' + rows.length
+    $('counts').textContent = '通过 ' + passed + ' · 未通过 ' + failed + ' · 未评 ' + (rows.length - done)
+    $('meter').max = rows.length
+    $('meter').value = done
+    $('position').textContent = '第 ' + (index + 1) + ' / ' + rows.length + ' 份'
+    $('prev').disabled = neighbor(-1) < 0
+    $('next').disabled = neighbor(1) < 0
+    $('export').disabled = done === 0
+    for (const [id, value] of choices)
+      $(id).setAttribute('aria-pressed', String(rows[index].success === value))
+    $('filter-hint').hidden = !$('unreviewed').checked || rows[index].success === null
+    $('filter-hint').textContent = done === rows.length ? '已全部复核。取消筛选可回看结论。' :
+      '可继续填写本份备注。上一份和下一份会跳过已评报告。'
+  }
+  function showEvidence(button, item, label) {
+    const previous = $('claims').querySelector('[aria-pressed=true]')
+    if (previous) previous.setAttribute('aria-pressed','false')
+    button.setAttribute('aria-pressed','true')
+    $('origin').textContent = label + (scopes.has(item?.scope) ? ' · ' + scopes.get(item.scope) : '')
+    $('source').hidden = !item?.title
+    $('source').textContent = item?.title || ''
+    $('excerpt').className = item ? '' : 'missing'
+    $('excerpt').textContent = item ? item.text : '未提供这条证据的原文。'
+    $('excerpt').scrollTop = 0
+    if (matchMedia('(max-width:900px)').matches) $('evidence').scrollIntoView({block:'nearest'})
+  }
+  function show(i) {
+    if (i < 0 || i >= rows.length) return
+    index = i
+    const packet = packets[index]
+    $('question').textContent = packet.question
+    $('note').value = rows[index].note
+    $('claim-count').textContent = '共 ' + packet.claims.length + ' 条'
+    $('claims').replaceChildren()
+    $('source').hidden = true
+    $('source').textContent = $('origin').textContent = ''
+    const originals = new Map()
+    for (const item of packet.evidence) {
+      // A duplicate key is ambiguous. Never choose one of the two quotations.
+      originals.set(item.evidence_id, originals.has(item.evidence_id) || !item.text.trim() ? null : item)
+    }
+    let linked = false
+    packet.claims.forEach((claim, n) => {
+      const box = document.createElement('article')
+      const heading = '主张 ' + (n + 1)
+      box.append(node('strong', heading + ' · ' + (kinds.get(claim.kind) || '其他'), 'muted'))
+      box.append(node('p', claim.text))
+      const links = node('div', '', 'row')
+      if (!claim.evidence_ids.length) links.append(node('span','未关联证据','missing'))
+      claim.evidence_ids.forEach((key, j) => {
+        const original = originals.get(key)
+        linked ||= !!original
+        const name = '证据 ' + (j + 1)
+        const button = node('button', name + (original ? '' : ' · 缺失'), original ? '' : 'missing')
+        button.setAttribute('aria-label', heading + ' 的' + name)
+        button.setAttribute('aria-controls','evidence')
+        button.setAttribute('aria-pressed','false')
+        button.onclick = () => showEvidence(button, original, heading + ' · ' + name)
+        links.append(button)
+      })
+      box.append(links)
+      $('claims').append(box)
+    })
+    if (!packet.claims.length) $('claims').append(node('p','本报告没有可复核的主张。','muted'))
+    $('claims').scrollTop = 0
+    $('excerpt').className = 'empty'
+    $('excerpt').textContent = linked ? '点击主张下的证据，查看对应原文。' : '本报告没有可查看的关联原文。'
+    $('excerpt').scrollTop = 0
+    notify()
+    progress()
+  }
+  $('prev').onclick = () => show(neighbor(-1))
+  $('next').onclick = () => show(neighbor(1))
+  $('unreviewed').onchange = () => {
+    const first = rows.findIndex(row => row.success === null)
+    if ($('unreviewed').checked && rows[index].success !== null && first >= 0) show(first)
+    else progress()
+  }
+  for (const [id, value] of choices) {
+    $(id).onclick = () => {
+      if (rows[index].success === value) return
+      rows[index].success = value
+      unsaved(true)
+      notify()
+      progress()
+    }
+  }
+  $('note').oninput = () => {
+    rows[index].note = $('note').value
+    unsaved(true)
+    notify()
+  }
+
+  function save(draft) {
+    const reviewed = rows.filter(row => row.success !== null)
+    if (!draft && !reviewed.length) return
+    const text = draft ? JSON.stringify({batch_sha256, rows}, null, 2) :
+      // Keep exports compatible with older readers that use splitlines().
+      reviewed.map(row => JSON.stringify(row).replace(/[\u0085\u2028\u2029]/g,
+        ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4,'0'))).join('\n')
+    const type = draft ? 'application/json' : 'application/x-ndjson'
+    const url = URL.createObjectURL(new Blob([text + '\n'], {type:type + ';charset=utf-8'}))
+    const link = document.createElement('a')
+    link.download = draft ? 'researchos.draft.json' : 'researchos.reviewed.jsonl'
+    link.href = url
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+    if (draft || reviewed.length === rows.length) unsaved(false)
+    notify(draft ? '已请求下载草稿，关闭前请确认文件已保存。' :
+      '已请求导出 ' + reviewed.length + ' 份复核结果。' +
+      (reviewed.length < rows.length ? '未评备注请另存草稿。' : '关闭前请确认文件已保存。'))
+  }
+  $('draft').onclick = () => save(true)
+  $('export').onclick = () => save(false)
+
+  function fields(value, names) {
+    return !!value && typeof value === 'object' && !Array.isArray(value) &&
+      Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name))
+  }
+  function validate(doc) {
+    if (!fields(doc, ['batch_sha256','rows']) || doc.batch_sha256 !== batch_sha256 ||
+        !Array.isArray(doc.rows) || doc.rows.length !== packets.length) throw Error()
+    const byId = new Map()
+    for (const row of doc.rows) {
+      if (!fields(row, ['review_id','success','note']) || !ids.has(row.review_id) ||
+          byId.has(row.review_id) || typeof row.note !== 'string' ||
+          !(row.success === null || typeof row.success === 'boolean')) throw Error()
+      byId.set(row.review_id, {review_id:row.review_id, success:row.success, note:row.note})
+    }
+    return packets.map(packet => byId.get(packet.review_id))
+  }
+  $('resume').onchange = async () => {
+    const file = $('resume').files[0]
+    if (!file) return
+    $('resume').value = ''
+    const ticket = ++importTicket
+    try {
+      const bytes = await file.arrayBuffer()
+      if (ticket !== importTicket) return
+      const restored = validate(JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes)))
+      if (dirty && !confirm('用草稿替换当前复核？未保存的结论和备注将丢失。')) return
+      rows = restored
+      $('unreviewed').checked = false
+      unsaved(false)
+      show(0)
+      notify('草稿已导入，请继续逐份核对。')
+    } catch {
+      if (ticket === importTicket)
+        notify('无法导入草稿，请检查格式、批次和记录完整性。当前复核已保留。', true)
+    }
+  }
+  for (const id of ['resume','draft','unreviewed','note',...choices.keys()]) $(id).disabled = false
+  show(0)
+}
+try {
+  init(JSON.parse($('payload').textContent))
+} catch {
+  notify('盲审包格式无效，暂时无法复核。', true)
+}
+</script>
+</body>
+</html>

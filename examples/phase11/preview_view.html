@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>PDF 全文查找的向量复用 · ResearchOS</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--ink:#171d29;--sub:#536075;--rule:#e0e5ec;--base:#8095af;--hit:#007565}
+@media(prefers-color-scheme:dark){:root{--bg:#141517;--card:#202329;--ink:#f6f8ff;--sub:#b1bcca;--rule:#38404b;--base:#92adc7;--hit:#62ddc8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:884px;margin:auto;padding:46px 24px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--sub);font-size:13px}
+header b{font-size:16px;color:var(--ink)}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,4vw,37px);line-height:1.3;letter-spacing:-.6px;margin:35px 0 12px}
+h2{font-size:19px;margin:0 0 6px}p{color:var(--sub)}strong{color:var(--hit)}
+section,details{background:var(--card);border:1px solid var(--rule);border-radius:19px;padding:24px 28px;margin-top:18px}
+section{margin-top:26px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:18px 0 13px;color:var(--sub)}
+i{display:inline-block;background:var(--base);width:10px;height:10px;border-radius:3px;margin-right:6px}
+.repeat{background:var(--hit)}
+.line{display:grid;grid-template-columns:8em 1fr 6em;align-items:center;gap:10px;margin:14px 0}
+.track{height:16px;border-radius:4px;overflow:hidden;display:flex;background:var(--rule)}
+.track span:first-child{background:var(--base)}
+.line b{text-align:right}
+small{font-size:13px;color:var(--sub)}
+summary{cursor:pointer;font-weight:600}
+details[open] summary{margin-bottom:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid var(--rule);padding:9px 5px;text-align:right}
+th{font-weight:500;color:var(--sub)}td:first-child,th:first-child{text-align:left}
+details p,footer{margin-top:16px}footer{padding:6px;font-size:13px;color:var(--sub)}
+code{overflow-wrap:anywhere}button:focus-visible,summary:focus-visible{outline:3px solid var(--hit);outline-offset:4px}
+@media(max-width:620px){main{padding:20px 12px}section,details{padding:18px 14px}.line{grid-template-columns:1fr auto;gap:4px 8px}.track{grid-column:1/-1;grid-row:2;height:12px}table{font-size:12px}td,th{padding:8px 1px}header{font-size:12px}td span{display:block}.legend{gap:8px 14px}}
+@media print{main{padding:0}section,details{break-inside:avoid}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header><b>ResearchOS</b><span>本机检索实验　/　两篇公开论文</span></header>
+<h1>切回刚读过的论文，能省下多少编码？</h1>
+<p>依次查找 ReAct、Reflexion 和两篇合选，再切回这三组。每轮 7 次查询，保留完整选择组后，段落编码从 <strong>1,016 次降到 508 次</strong>。四轮对应的候选、排序、分数和返回片段摘要均一致。</p>
+<section>
+<h2>四轮查找的实际耗时</h2>
+<p>前三次建立三组索引。后四次仍需处理每条新查询。</p>
+<div class="legend"><span><i></i>首次查找各组</span><span><i class="repeat"></i>再次查找</span></div>
+<!--bars-->
+<small>横条按同一时间尺度绘制。只保留上组时，切回更早的论文组需要重新编码。</small>
+</section>
+<details open>
+<summary>逐次查找 · 实际编码的段落数</summary>
+<table aria-label="各次查找的段落编码量">
+<thead><tr><th>所选论文</th><th>方式</th><th>仅上组</th><th>多组</th></tr></thead>
+<tbody><!--steps--></tbody>
+</table>
+<p>A 为 ReAct，B 为 Reflexion。0 表示复用了全部段落向量。每次仍重新编码查询。多组策略优先保留近期使用的组，最多 4 组，合计不超过 1,024 段。</p>
+</details>
+<details>
+<summary>比较每轮首次与再次查找的时间</summary>
+<table aria-label="各阶段实测耗时">
+<thead><tr><th>轮次</th><th>首次 3 次</th><th>再次 4 次</th><th>合计</th></tr></thead>
+<tbody><!--times--></tbody>
+</table>
+<p>使用同一批公开 PDF 页和检索条件，各轮从空缓存开始。计时包含从已提取的页构建索引及查找，不含模型加载、PDF 解析、HTTP 或界面渲染。仅有两次重复，机器负载未隔离。</p>
+</details>
+<footer>数据来自 28 次本机 E5 查找，没有模型 API 请求。只测重复查找的性能及输出一致性，不能推断回答准确率。源码内运行 <code>python examples/phase11/preview_report.py</code> 可核对记录。</footer>
+</main>
+</body>
+</html>

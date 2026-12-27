@@ -9,6 +9,7 @@ from time import time
 from pydantic import BaseModel, ConfigDict, Field
 
 from researchos.config import Mode
+from researchos.persistence.sqlite_paths import sqlite_path
 
 PREFERENCE_LIMITS = {"max_tools": (1, 18), "max_rounds": (1, 3), "max_model_calls": (1, 24)}
 DAY = 86_400
@@ -46,9 +47,9 @@ def keywords(text: str) -> set[str]:
 
 class Memory:
     def __init__(self, path: Path) -> None:
-        self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with closing(sqlite3.connect(path)) as db, db:
+        self.path = sqlite_path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS preferences (
                     user_id TEXT, project_id TEXT, name TEXT, value INTEGER,

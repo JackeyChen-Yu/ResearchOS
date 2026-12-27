@@ -1,0 +1,1943 @@
+{
+  "schema": "pdf-coverage-v1",
+  "scope": "one_public_regression",
+  "post_hoc": true,
+  "formal_evaluation": false,
+  "generation_repeated": false,
+  "paid_requests": 0,
+  "papers": 2,
+  "queries": 4,
+  "k": 5,
+  "anchors": [
+    {
+      "paper": 1,
+      "page": 3,
+      "start": 2543,
+      "end": 2830
+    },
+    {
+      "paper": 1,
+      "page": 3,
+      "start": 3327,
+      "end": 3800
+    },
+    {
+      "paper": 2,
+      "page": 5,
+      "start": 99,
+      "end": 501
+    },
+    {
+      "paper": 2,
+      "page": 5,
+      "start": 3237,
+      "end": 3668
+    }
+  ],
+  "runs": {
+    "bm25": {
+      "searches": [
+        {
+          "number": 1,
+          "k": 5,
+          "candidates": 200,
+          "candidate_paper_counts": [
+            131,
+            69
+          ],
+          "candidate_contained": 4,
+          "relevance": {
+            "paper_counts": [
+              5,
+              0
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 1,
+                "page": 3,
+                "start": 3222,
+                "end": 4019,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 1,
+                "start": 372,
+                "end": 1265,
+                "rank": 2
+              },
+              {
+                "paper": 1,
+                "page": 2,
+                "start": 4693,
+                "end": 5567,
+                "rank": 3
+              },
+              {
+                "paper": 1,
+                "page": 2,
+                "start": 5468,
+                "end": 5759,
+                "rank": 4
+              },
+              {
+                "paper": 1,
+                "page": 3,
+                "start": 4687,
+                "end": 5195,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              4,
+              1
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 1,
+                "page": 3,
+                "start": 3222,
+                "end": 4019,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 0,
+                "end": 832,
+                "rank": 18
+              },
+              {
+                "paper": 1,
+                "page": 1,
+                "start": 372,
+                "end": 1265,
+                "rank": 2
+              },
+              {
+                "paper": 1,
+                "page": 2,
+                "start": 4693,
+                "end": 5567,
+                "rank": 3
+              },
+              {
+                "paper": 1,
+                "page": 2,
+                "start": 5468,
+                "end": 5759,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            18
+          ],
+          "removed_ranks": [
+            5
+          ]
+        },
+        {
+          "number": 2,
+          "k": 5,
+          "candidates": 116,
+          "candidate_paper_counts": [
+            36,
+            80
+          ],
+          "candidate_contained": 3,
+          "relevance": {
+            "paper_counts": [
+              0,
+              5
+            ],
+            "papers": 1,
+            "contained": 0,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3724,
+                "end": 4123,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 7,
+                "start": 791,
+                "end": 1564,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 0,
+                "end": 832,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 15,
+                "start": 1585,
+                "end": 2158,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 0,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 1,
+                "start": 1927,
+                "end": 2786,
+                "rank": 32
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3724,
+                "end": 4123,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 7,
+                "start": 791,
+                "end": 1564,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 0,
+                "end": 832,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            32
+          ],
+          "removed_ranks": [
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "k": 5,
+          "candidates": 80,
+          "candidate_paper_counts": [
+            35,
+            45
+          ],
+          "candidate_contained": 3,
+          "relevance": {
+            "paper_counts": [
+              0,
+              5
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 1,
+                "start": 438,
+                "end": 1335,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 0,
+                "end": 848,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 2233,
+                "end": 3114,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 1,
+                "start": 1236,
+                "end": 1889,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3005,
+                "end": 3838,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 1,
+                "start": 438,
+                "end": 1335,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 8,
+                "start": 731,
+                "end": 1617,
+                "rank": 14
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 0,
+                "end": 848,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 2233,
+                "end": 3114,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 1,
+                "start": 1236,
+                "end": 1889,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            14
+          ],
+          "removed_ranks": [
+            5
+          ]
+        },
+        {
+          "number": 4,
+          "k": 5,
+          "candidates": 99,
+          "candidate_paper_counts": [
+            43,
+            56
+          ],
+          "candidate_contained": 4,
+          "relevance": {
+            "paper_counts": [
+              0,
+              5
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 3,
+                "start": 3020,
+                "end": 3613,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 2793,
+                "end": 3668,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 784,
+                "end": 1671,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 3802,
+                "end": 4684,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 3,
+                "start": 2319,
+                "end": 3130,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 3,
+                "start": 3020,
+                "end": 3613,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 7,
+                "start": 1845,
+                "end": 2723,
+                "rank": 12
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 2793,
+                "end": 3668,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 784,
+                "end": 1671,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 3802,
+                "end": 4684,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            12
+          ],
+          "removed_ranks": [
+            5
+          ]
+        }
+      ],
+      "summary": {
+        "relevance": {
+          "paper_counts": [
+            5,
+            15
+          ],
+          "both_papers": 0,
+          "unique_windows": 20,
+          "contained": 3
+        },
+        "display": {
+          "paper_counts": [
+            7,
+            13
+          ],
+          "both_papers": 4,
+          "unique_windows": 19,
+          "contained": 3
+        },
+        "changes": {
+          "unchanged": 0,
+          "reorder_only": 0,
+          "replacement": 4
+        },
+        "overlap": 16,
+        "changed_positions": 16,
+        "promoted_ranks": [
+          18,
+          32,
+          14,
+          12
+        ],
+        "removed_ranks": [
+          5,
+          5,
+          5,
+          5
+        ]
+      }
+    },
+    "embedding": {
+      "searches": [
+        {
+          "number": 1,
+          "k": 5,
+          "candidates": 32,
+          "candidate_paper_counts": [
+            31,
+            1
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              5,
+              0
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 1,
+                "page": 6,
+                "start": 1525,
+                "end": 2412,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 8,
+                "start": 2305,
+                "end": 3126,
+                "rank": 2
+              },
+              {
+                "paper": 1,
+                "page": 3,
+                "start": 3222,
+                "end": 4019,
+                "rank": 3
+              },
+              {
+                "paper": 1,
+                "page": 4,
+                "start": 0,
+                "end": 896,
+                "rank": 4
+              },
+              {
+                "paper": 1,
+                "page": 15,
+                "start": 2272,
+                "end": 3160,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              4,
+              1
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 1,
+                "page": 6,
+                "start": 1525,
+                "end": 2412,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 3566,
+                "end": 4463,
+                "rank": 18
+              },
+              {
+                "paper": 1,
+                "page": 8,
+                "start": 2305,
+                "end": 3126,
+                "rank": 2
+              },
+              {
+                "paper": 1,
+                "page": 3,
+                "start": 3222,
+                "end": 4019,
+                "rank": 3
+              },
+              {
+                "paper": 1,
+                "page": 4,
+                "start": 0,
+                "end": 896,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            18
+          ],
+          "removed_ranks": [
+            5
+          ]
+        },
+        {
+          "number": 2,
+          "k": 5,
+          "candidates": 32,
+          "candidate_paper_counts": [
+            1,
+            31
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              0,
+              5
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3724,
+                "end": 4123,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 0,
+                "end": 848,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 0,
+                "end": 832,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3005,
+                "end": 3838,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 5,
+                "start": 2075,
+                "end": 2929,
+                "rank": 32
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3724,
+                "end": 4123,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 0,
+                "end": 848,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 0,
+                "end": 832,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            32
+          ],
+          "removed_ranks": [
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "k": 5,
+          "candidates": 32,
+          "candidate_paper_counts": [
+            17,
+            15
+          ],
+          "candidate_contained": 1,
+          "relevance": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 0,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3005,
+                "end": 3838,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 14,
+                "start": 789,
+                "end": 1667,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 6,
+                "start": 3166,
+                "end": 3974,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 3566,
+                "end": 4463,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 0,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3005,
+                "end": 3838,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 14,
+                "start": 789,
+                "end": 1667,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 6,
+                "start": 3166,
+                "end": 3974,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 3566,
+                "end": 4463,
+                "rank": 5
+              }
+            ]
+          },
+          "overlap": 5,
+          "changed_positions": 0,
+          "change": "unchanged",
+          "promoted_ranks": [],
+          "removed_ranks": []
+        },
+        {
+          "number": 4,
+          "k": 5,
+          "candidates": 32,
+          "candidate_paper_counts": [
+            4,
+            28
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              0,
+              5
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 784,
+                "end": 1671,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 2793,
+                "end": 3668,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 2233,
+                "end": 3114,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 6,
+                "start": 0,
+                "end": 869,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 3802,
+                "end": 4684,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 784,
+                "end": 1671,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 10,
+                "start": 0,
+                "end": 877,
+                "rank": 17
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 2793,
+                "end": 3668,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 2233,
+                "end": 3114,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 6,
+                "start": 0,
+                "end": 869,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            17
+          ],
+          "removed_ranks": [
+            5
+          ]
+        }
+      ],
+      "summary": {
+        "relevance": {
+          "paper_counts": [
+            6,
+            14
+          ],
+          "both_papers": 1,
+          "unique_windows": 18,
+          "contained": 3
+        },
+        "display": {
+          "paper_counts": [
+            7,
+            13
+          ],
+          "both_papers": 4,
+          "unique_windows": 18,
+          "contained": 3
+        },
+        "changes": {
+          "unchanged": 1,
+          "reorder_only": 0,
+          "replacement": 3
+        },
+        "overlap": 17,
+        "changed_positions": 12,
+        "promoted_ranks": [
+          18,
+          32,
+          17
+        ],
+        "removed_ranks": [
+          5,
+          5,
+          5
+        ]
+      }
+    },
+    "rrf": {
+      "searches": [
+        {
+          "number": 1,
+          "k": 5,
+          "candidates": 43,
+          "candidate_paper_counts": [
+            40,
+            3
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              5,
+              0
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 1,
+                "page": 3,
+                "start": 3222,
+                "end": 4019,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 8,
+                "start": 2305,
+                "end": 3126,
+                "rank": 2
+              },
+              {
+                "paper": 1,
+                "page": 2,
+                "start": 4693,
+                "end": 5567,
+                "rank": 3
+              },
+              {
+                "paper": 1,
+                "page": 2,
+                "start": 5468,
+                "end": 5759,
+                "rank": 4
+              },
+              {
+                "paper": 1,
+                "page": 3,
+                "start": 1427,
+                "end": 2324,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              4,
+              1
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 1,
+                "page": 3,
+                "start": 3222,
+                "end": 4019,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 0,
+                "end": 832,
+                "rank": 28
+              },
+              {
+                "paper": 1,
+                "page": 8,
+                "start": 2305,
+                "end": 3126,
+                "rank": 2
+              },
+              {
+                "paper": 1,
+                "page": 2,
+                "start": 4693,
+                "end": 5567,
+                "rank": 3
+              },
+              {
+                "paper": 1,
+                "page": 2,
+                "start": 5468,
+                "end": 5759,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            28
+          ],
+          "removed_ranks": [
+            5
+          ]
+        },
+        {
+          "number": 2,
+          "k": 5,
+          "candidates": 40,
+          "candidate_paper_counts": [
+            2,
+            38
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              0,
+              5
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3724,
+                "end": 4123,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 0,
+                "end": 832,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 0,
+                "end": 848,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 3,
+                "start": 3614,
+                "end": 4160,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 1,
+                "start": 1927,
+                "end": 2786,
+                "rank": 39
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3724,
+                "end": 4123,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 0,
+                "end": 832,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 0,
+                "end": 848,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            39
+          ],
+          "removed_ranks": [
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "k": 5,
+          "candidates": 54,
+          "candidate_paper_counts": [
+            18,
+            36
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              0,
+              5
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3005,
+                "end": 3838,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 0,
+                "end": 848,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 6,
+                "start": 3166,
+                "end": 3974,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 3566,
+                "end": 4463,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3005,
+                "end": 3838,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 8,
+                "start": 731,
+                "end": 1617,
+                "rank": 6
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 0,
+                "end": 848,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 6,
+                "start": 3166,
+                "end": 3974,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            6
+          ],
+          "removed_ranks": [
+            5
+          ]
+        },
+        {
+          "number": 4,
+          "k": 5,
+          "candidates": 44,
+          "candidate_paper_counts": [
+            8,
+            36
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              0,
+              5
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 784,
+                "end": 1671,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 2793,
+                "end": 3668,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 2233,
+                "end": 3114,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 3802,
+                "end": 4684,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 3,
+                "start": 3020,
+                "end": 3613,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 784,
+                "end": 1671,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 7,
+                "start": 1845,
+                "end": 2723,
+                "rank": 23
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 2793,
+                "end": 3668,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 2233,
+                "end": 3114,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 3802,
+                "end": 4684,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            23
+          ],
+          "removed_ranks": [
+            5
+          ]
+        }
+      ],
+      "summary": {
+        "relevance": {
+          "paper_counts": [
+            5,
+            15
+          ],
+          "both_papers": 0,
+          "unique_windows": 18,
+          "contained": 3
+        },
+        "display": {
+          "paper_counts": [
+            7,
+            13
+          ],
+          "both_papers": 4,
+          "unique_windows": 17,
+          "contained": 3
+        },
+        "changes": {
+          "unchanged": 0,
+          "reorder_only": 0,
+          "replacement": 4
+        },
+        "overlap": 16,
+        "changed_positions": 16,
+        "promoted_ranks": [
+          28,
+          39,
+          6,
+          23
+        ],
+        "removed_ranks": [
+          5,
+          5,
+          5,
+          5
+        ]
+      }
+    },
+    "rerank": {
+      "searches": [
+        {
+          "number": 1,
+          "k": 5,
+          "candidates": 43,
+          "candidate_paper_counts": [
+            40,
+            3
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              5,
+              0
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 1,
+                "page": 6,
+                "start": 1525,
+                "end": 2412,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 8,
+                "start": 2305,
+                "end": 3126,
+                "rank": 2
+              },
+              {
+                "paper": 1,
+                "page": 15,
+                "start": 3821,
+                "end": 4267,
+                "rank": 3
+              },
+              {
+                "paper": 1,
+                "page": 3,
+                "start": 2501,
+                "end": 3326,
+                "rank": 4
+              },
+              {
+                "paper": 1,
+                "page": 8,
+                "start": 1517,
+                "end": 2407,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              4,
+              1
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 1,
+                "page": 6,
+                "start": 1525,
+                "end": 2412,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 731,
+                "end": 1580,
+                "rank": 17
+              },
+              {
+                "paper": 1,
+                "page": 8,
+                "start": 2305,
+                "end": 3126,
+                "rank": 2
+              },
+              {
+                "paper": 1,
+                "page": 15,
+                "start": 3821,
+                "end": 4267,
+                "rank": 3
+              },
+              {
+                "paper": 1,
+                "page": 3,
+                "start": 2501,
+                "end": 3326,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            17
+          ],
+          "removed_ranks": [
+            5
+          ]
+        },
+        {
+          "number": 2,
+          "k": 5,
+          "candidates": 40,
+          "candidate_paper_counts": [
+            2,
+            38
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              0,
+              5
+            ],
+            "papers": 1,
+            "contained": 0,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 0,
+                "end": 884,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 0,
+                "end": 832,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3724,
+                "end": 4123,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 7,
+                "start": 791,
+                "end": 1564,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 0,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 1,
+                "start": 1927,
+                "end": 2786,
+                "rank": 36
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 0,
+                "end": 884,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 0,
+                "end": 832,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3724,
+                "end": 4123,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            36
+          ],
+          "removed_ranks": [
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "k": 5,
+          "candidates": 54,
+          "candidate_paper_counts": [
+            18,
+            36
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 0,
+            "windows": [
+              {
+                "paper": 1,
+                "page": 14,
+                "start": 789,
+                "end": 1667,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3724,
+                "end": 4123,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3005,
+                "end": 3838,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 1,
+                "start": 438,
+                "end": 1335,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 7,
+                "start": 0,
+                "end": 890,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 0,
+            "windows": [
+              {
+                "paper": 1,
+                "page": 14,
+                "start": 789,
+                "end": 1667,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3724,
+                "end": 4123,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 4,
+                "start": 3005,
+                "end": 3838,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 1,
+                "start": 438,
+                "end": 1335,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 7,
+                "start": 0,
+                "end": 890,
+                "rank": 5
+              }
+            ]
+          },
+          "overlap": 5,
+          "changed_positions": 0,
+          "change": "unchanged",
+          "promoted_ranks": [],
+          "removed_ranks": []
+        },
+        {
+          "number": 4,
+          "k": 5,
+          "candidates": 44,
+          "candidate_paper_counts": [
+            8,
+            36
+          ],
+          "candidate_contained": 2,
+          "relevance": {
+            "paper_counts": [
+              0,
+              5
+            ],
+            "papers": 1,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 784,
+                "end": 1671,
+                "rank": 1
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 2793,
+                "end": 3668,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 1566,
+                "end": 2374,
+                "rank": 4
+              },
+              {
+                "paper": 2,
+                "page": 6,
+                "start": 0,
+                "end": 869,
+                "rank": 5
+              }
+            ]
+          },
+          "display": {
+            "paper_counts": [
+              1,
+              4
+            ],
+            "papers": 2,
+            "contained": 1,
+            "windows": [
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 784,
+                "end": 1671,
+                "rank": 1
+              },
+              {
+                "paper": 1,
+                "page": 15,
+                "start": 3821,
+                "end": 4267,
+                "rank": 8
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 2793,
+                "end": 3668,
+                "rank": 2
+              },
+              {
+                "paper": 2,
+                "page": 5,
+                "start": 748,
+                "end": 1506,
+                "rank": 3
+              },
+              {
+                "paper": 2,
+                "page": 2,
+                "start": 1566,
+                "end": 2374,
+                "rank": 4
+              }
+            ]
+          },
+          "overlap": 4,
+          "changed_positions": 4,
+          "change": "replacement",
+          "promoted_ranks": [
+            8
+          ],
+          "removed_ranks": [
+            5
+          ]
+        }
+      ],
+      "summary": {
+        "relevance": {
+          "paper_counts": [
+            6,
+            14
+          ],
+          "both_papers": 1,
+          "unique_windows": 18,
+          "contained": 2
+        },
+        "display": {
+          "paper_counts": [
+            7,
+            13
+          ],
+          "both_papers": 4,
+          "unique_windows": 17,
+          "contained": 2
+        },
+        "changes": {
+          "unchanged": 1,
+          "reorder_only": 0,
+          "replacement": 3
+        },
+        "overlap": 17,
+        "changed_positions": 12,
+        "promoted_ranks": [
+          17,
+          36,
+          8
+        ],
+        "removed_ranks": [
+          5,
+          5,
+          5
+        ]
+      }
+    }
+  }
+}

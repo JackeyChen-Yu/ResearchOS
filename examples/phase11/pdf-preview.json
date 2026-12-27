@@ -1,0 +1,380 @@
+{
+  "sessions": [
+    {
+      "schema": "pdf-preview-v1",
+      "protocol_sha256": "30b5d3de438a7a6b0b4ed481795115ede8b4f789d2d8c28fab82ae202a1de1eb",
+      "policy": "latest",
+      "model": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+      "inference": {
+        "engine": "CPUExecutionProvider",
+        "intra_op_num_threads": 4,
+        "runtime": {
+          "onnxruntime": "1.32.0",
+          "tokenizers": "0.23.3",
+          "numpy": "2.5.5"
+        },
+        "embedding": {
+          "length_buckets": "ascending_passage_characters",
+          "max_length": 512,
+          "batch_size": 8
+        }
+      },
+      "formal_evaluation": false,
+      "paid_requests": 0,
+      "searches": [
+        {
+          "selection": "A",
+          "query_number": 1,
+          "method": "rrf",
+          "windows": 163,
+          "elapsed_ms": 8632.816,
+          "encoded_passages": 163,
+          "encoded_queries": 1,
+          "results_sha256": "44ca8c3e96f15c03d729792934af8d59d23f4796114a38e679e04f6482bfdada"
+        },
+        {
+          "selection": "B",
+          "query_number": 2,
+          "method": "rrf",
+          "windows": 91,
+          "elapsed_ms": 4598.115,
+          "encoded_passages": 91,
+          "encoded_queries": 1,
+          "results_sha256": "8a528de14e358838be2e6857757fe48ed5af7596b4f574a2c1ed33e57f2dbf86"
+        },
+        {
+          "selection": "AB",
+          "query_number": 3,
+          "method": "rrf",
+          "windows": 254,
+          "elapsed_ms": 13715.043,
+          "encoded_passages": 254,
+          "encoded_queries": 1,
+          "results_sha256": "4a9ff7ffb366f54b06bbf3766d2a36d06d6789f4860db10603bbbc236fcb7fca"
+        },
+        {
+          "selection": "A",
+          "query_number": 4,
+          "method": "embedding",
+          "windows": 163,
+          "elapsed_ms": 8707.285,
+          "encoded_passages": 163,
+          "encoded_queries": 1,
+          "results_sha256": "07667fd0d5785564534ab9f6ce674feeb68a02d909fbac6ff210b0c220340c69"
+        },
+        {
+          "selection": "B",
+          "query_number": 3,
+          "method": "embedding",
+          "windows": 91,
+          "elapsed_ms": 4580.169,
+          "encoded_passages": 91,
+          "encoded_queries": 1,
+          "results_sha256": "08fb03987090ba0d70a37bb945d8a4f36451f6808afe865b9deeba09f2188c9c"
+        },
+        {
+          "selection": "AB",
+          "query_number": 4,
+          "method": "embedding",
+          "windows": 254,
+          "elapsed_ms": 12631.627,
+          "encoded_passages": 254,
+          "encoded_queries": 1,
+          "results_sha256": "ee2f7231e17e1242ac455ab007fd101d206c419a5978a8c22327ec098d6259d9"
+        },
+        {
+          "selection": "AB",
+          "query_number": 1,
+          "method": "rrf",
+          "windows": 254,
+          "elapsed_ms": 42.45,
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "results_sha256": "377f9d8d6cf033a95011458491aeb30ff40d55d9ea1fb20c896baaf5b51fdc1c"
+        }
+      ]
+    },
+    {
+      "schema": "pdf-preview-v1",
+      "protocol_sha256": "30b5d3de438a7a6b0b4ed481795115ede8b4f789d2d8c28fab82ae202a1de1eb",
+      "policy": "bounded",
+      "model": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+      "inference": {
+        "engine": "CPUExecutionProvider",
+        "intra_op_num_threads": 4,
+        "runtime": {
+          "onnxruntime": "1.32.0",
+          "tokenizers": "0.23.3",
+          "numpy": "2.5.5"
+        },
+        "embedding": {
+          "length_buckets": "ascending_passage_characters",
+          "max_length": 512,
+          "batch_size": 8
+        }
+      },
+      "formal_evaluation": false,
+      "paid_requests": 0,
+      "searches": [
+        {
+          "selection": "A",
+          "query_number": 1,
+          "method": "rrf",
+          "windows": 163,
+          "elapsed_ms": 8804.816,
+          "encoded_passages": 163,
+          "encoded_queries": 1,
+          "results_sha256": "44ca8c3e96f15c03d729792934af8d59d23f4796114a38e679e04f6482bfdada"
+        },
+        {
+          "selection": "B",
+          "query_number": 2,
+          "method": "rrf",
+          "windows": 91,
+          "elapsed_ms": 4456.168,
+          "encoded_passages": 91,
+          "encoded_queries": 1,
+          "results_sha256": "8a528de14e358838be2e6857757fe48ed5af7596b4f574a2c1ed33e57f2dbf86"
+        },
+        {
+          "selection": "AB",
+          "query_number": 3,
+          "method": "rrf",
+          "windows": 254,
+          "elapsed_ms": 12341.0,
+          "encoded_passages": 254,
+          "encoded_queries": 1,
+          "results_sha256": "4a9ff7ffb366f54b06bbf3766d2a36d06d6789f4860db10603bbbc236fcb7fca"
+        },
+        {
+          "selection": "A",
+          "query_number": 4,
+          "method": "embedding",
+          "windows": 163,
+          "elapsed_ms": 51.226,
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "results_sha256": "07667fd0d5785564534ab9f6ce674feeb68a02d909fbac6ff210b0c220340c69"
+        },
+        {
+          "selection": "B",
+          "query_number": 3,
+          "method": "embedding",
+          "windows": 91,
+          "elapsed_ms": 34.896,
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "results_sha256": "08fb03987090ba0d70a37bb945d8a4f36451f6808afe865b9deeba09f2188c9c"
+        },
+        {
+          "selection": "AB",
+          "query_number": 4,
+          "method": "embedding",
+          "windows": 254,
+          "elapsed_ms": 51.699,
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "results_sha256": "ee2f7231e17e1242ac455ab007fd101d206c419a5978a8c22327ec098d6259d9"
+        },
+        {
+          "selection": "AB",
+          "query_number": 1,
+          "method": "rrf",
+          "windows": 254,
+          "elapsed_ms": 61.6,
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "results_sha256": "377f9d8d6cf033a95011458491aeb30ff40d55d9ea1fb20c896baaf5b51fdc1c"
+        }
+      ]
+    },
+    {
+      "schema": "pdf-preview-v1",
+      "protocol_sha256": "30b5d3de438a7a6b0b4ed481795115ede8b4f789d2d8c28fab82ae202a1de1eb",
+      "policy": "bounded",
+      "model": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+      "inference": {
+        "engine": "CPUExecutionProvider",
+        "intra_op_num_threads": 4,
+        "runtime": {
+          "onnxruntime": "1.32.0",
+          "tokenizers": "0.23.3",
+          "numpy": "2.5.5"
+        },
+        "embedding": {
+          "length_buckets": "ascending_passage_characters",
+          "max_length": 512,
+          "batch_size": 8
+        }
+      },
+      "formal_evaluation": false,
+      "paid_requests": 0,
+      "searches": [
+        {
+          "selection": "A",
+          "query_number": 1,
+          "method": "rrf",
+          "windows": 163,
+          "elapsed_ms": 8249.081,
+          "encoded_passages": 163,
+          "encoded_queries": 1,
+          "results_sha256": "44ca8c3e96f15c03d729792934af8d59d23f4796114a38e679e04f6482bfdada"
+        },
+        {
+          "selection": "B",
+          "query_number": 2,
+          "method": "rrf",
+          "windows": 91,
+          "elapsed_ms": 4398.362,
+          "encoded_passages": 91,
+          "encoded_queries": 1,
+          "results_sha256": "8a528de14e358838be2e6857757fe48ed5af7596b4f574a2c1ed33e57f2dbf86"
+        },
+        {
+          "selection": "AB",
+          "query_number": 3,
+          "method": "rrf",
+          "windows": 254,
+          "elapsed_ms": 12221.795,
+          "encoded_passages": 254,
+          "encoded_queries": 1,
+          "results_sha256": "4a9ff7ffb366f54b06bbf3766d2a36d06d6789f4860db10603bbbc236fcb7fca"
+        },
+        {
+          "selection": "A",
+          "query_number": 4,
+          "method": "embedding",
+          "windows": 163,
+          "elapsed_ms": 34.538,
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "results_sha256": "07667fd0d5785564534ab9f6ce674feeb68a02d909fbac6ff210b0c220340c69"
+        },
+        {
+          "selection": "B",
+          "query_number": 3,
+          "method": "embedding",
+          "windows": 91,
+          "elapsed_ms": 20.774,
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "results_sha256": "08fb03987090ba0d70a37bb945d8a4f36451f6808afe865b9deeba09f2188c9c"
+        },
+        {
+          "selection": "AB",
+          "query_number": 4,
+          "method": "embedding",
+          "windows": 254,
+          "elapsed_ms": 46.405,
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "results_sha256": "ee2f7231e17e1242ac455ab007fd101d206c419a5978a8c22327ec098d6259d9"
+        },
+        {
+          "selection": "AB",
+          "query_number": 1,
+          "method": "rrf",
+          "windows": 254,
+          "elapsed_ms": 49.388,
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "results_sha256": "377f9d8d6cf033a95011458491aeb30ff40d55d9ea1fb20c896baaf5b51fdc1c"
+        }
+      ]
+    },
+    {
+      "schema": "pdf-preview-v1",
+      "protocol_sha256": "30b5d3de438a7a6b0b4ed481795115ede8b4f789d2d8c28fab82ae202a1de1eb",
+      "policy": "latest",
+      "model": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+      "inference": {
+        "engine": "CPUExecutionProvider",
+        "intra_op_num_threads": 4,
+        "runtime": {
+          "onnxruntime": "1.32.0",
+          "tokenizers": "0.23.3",
+          "numpy": "2.5.5"
+        },
+        "embedding": {
+          "length_buckets": "ascending_passage_characters",
+          "max_length": 512,
+          "batch_size": 8
+        }
+      },
+      "formal_evaluation": false,
+      "paid_requests": 0,
+      "searches": [
+        {
+          "selection": "A",
+          "query_number": 1,
+          "method": "rrf",
+          "windows": 163,
+          "elapsed_ms": 7190.193,
+          "encoded_passages": 163,
+          "encoded_queries": 1,
+          "results_sha256": "44ca8c3e96f15c03d729792934af8d59d23f4796114a38e679e04f6482bfdada"
+        },
+        {
+          "selection": "B",
+          "query_number": 2,
+          "method": "rrf",
+          "windows": 91,
+          "elapsed_ms": 4039.741,
+          "encoded_passages": 91,
+          "encoded_queries": 1,
+          "results_sha256": "8a528de14e358838be2e6857757fe48ed5af7596b4f574a2c1ed33e57f2dbf86"
+        },
+        {
+          "selection": "AB",
+          "query_number": 3,
+          "method": "rrf",
+          "windows": 254,
+          "elapsed_ms": 11357.228,
+          "encoded_passages": 254,
+          "encoded_queries": 1,
+          "results_sha256": "4a9ff7ffb366f54b06bbf3766d2a36d06d6789f4860db10603bbbc236fcb7fca"
+        },
+        {
+          "selection": "A",
+          "query_number": 4,
+          "method": "embedding",
+          "windows": 163,
+          "elapsed_ms": 7902.901,
+          "encoded_passages": 163,
+          "encoded_queries": 1,
+          "results_sha256": "07667fd0d5785564534ab9f6ce674feeb68a02d909fbac6ff210b0c220340c69"
+        },
+        {
+          "selection": "B",
+          "query_number": 3,
+          "method": "embedding",
+          "windows": 91,
+          "elapsed_ms": 4414.921,
+          "encoded_passages": 91,
+          "encoded_queries": 1,
+          "results_sha256": "08fb03987090ba0d70a37bb945d8a4f36451f6808afe865b9deeba09f2188c9c"
+        },
+        {
+          "selection": "AB",
+          "query_number": 4,
+          "method": "embedding",
+          "windows": 254,
+          "elapsed_ms": 12837.494,
+          "encoded_passages": 254,
+          "encoded_queries": 1,
+          "results_sha256": "ee2f7231e17e1242ac455ab007fd101d206c419a5978a8c22327ec098d6259d9"
+        },
+        {
+          "selection": "AB",
+          "query_number": 1,
+          "method": "rrf",
+          "windows": 254,
+          "elapsed_ms": 61.098,
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "results_sha256": "377f9d8d6cf033a95011458491aeb30ff40d55d9ea1fb20c896baaf5b51fdc1c"
+        }
+      ]
+    }
+  ]
+}

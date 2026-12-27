@@ -1,15 +1,26 @@
 import json
+import os
 import re
 import sqlite3
-from collections.abc import Iterator
-from contextlib import closing
+import stat
+import sys
+from collections.abc import Callable, Iterator
+from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args
+from unicodedata import normalize
 
+from researchos.api.usage import public_usage, remaining_budget
 from researchos.contracts import Event, Request
 from researchos.evidence.ledger import Ledger
+from researchos.persistence.model_audit import audit_model_calls
+from researchos.persistence.redact import Redactor
 from researchos.persistence.run import exclusive_run
+from researchos.persistence.sqlite_paths import sqlite_path
+from researchos.persistence.usage import readonly_ledger, recorded_usage
 from researchos.service import read_manifest, run_directory
+from researchos.storage import retry_sharing_violation
+from researchos.tools.pdf_index import WINDOW
 
 TERMINAL = frozenset(
     {
@@ -21,6 +32,17 @@ TERMINAL = frozenset(
         "incomplete",
     }
 )
+HistoryStatus = Literal[
+    "queued",
+    "running",
+    "completed",
+    "partial",
+    "insufficient_evidence",
+    "awaiting_approval",
+    "failed",
+    "incomplete",
+]
+HistorySource = Literal["library", "online", "offline"]
 
 
 def user_run(root: Path, run_id: str) -> Path:
@@ -31,25 +53,26 @@ def user_run(root: Path, run_id: str) -> Path:
 
 
 def select(directory: Path, sql: str, values: tuple[int, ...] = ()) -> list[tuple[Any, ...]]:
-    db = directory / "run.sqlite3"
-    if not db.is_file():
-        return []
     try:
-        with closing(sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)) as conn:
+        with readonly_ledger(directory) as conn:
             return conn.execute(sql, values).fetchall()
-    except sqlite3.OperationalError:
+    except (FileNotFoundError, sqlite3.OperationalError):
         # During the queue-to-running handoff the schema can still be initializing.
         return []
 
 
 def events_after(directory: Path, after: int = 0) -> list[Event]:
-    if (directory / "run.sqlite3").is_file():
-        return [
-            Event.model_validate_json(raw)
-            for (raw,) in select(
-                directory, "SELECT value FROM events WHERE id > ? ORDER BY id", (after,)
-            )
-        ]
+    if sqlite_path(directory / "run.sqlite3").is_file():
+        try:
+            return [
+                Event.model_validate_json(raw)
+                for (raw,) in select(
+                    directory, "SELECT value FROM events WHERE id > ? ORDER BY id", (after,)
+                )
+            ]
+        except (OSError, sqlite3.DatabaseError, ValueError):
+            # An exported timeline may still be intact after a ledger failure.
+            pass
     events = directory / "events.jsonl"
     if not events.is_file():
         return []
@@ -62,7 +85,7 @@ def events_after(directory: Path, after: int = 0) -> list[Event]:
 
 def read_json(path: Path, fallback: Any = None) -> Any:
     try:
-        return json.loads(path.read_bytes())
+        return json.loads(retry_sharing_violation(path.read_bytes))
     except FileNotFoundError:
         return fallback
 
@@ -128,22 +151,31 @@ def run_view(directory: Path, active: bool) -> dict[str, object]:
                 if event.event_type == "task_skipped"
                 else (event.details.get("error_code")),
             }
-    usage = read_json(directory / "usage.json")
-    if usage is None:
-        counts = dict(
-            select(directory, "SELECT category, COUNT(*) FROM operations GROUP BY category")
+    exported = {}
+    if header["status"] not in ("queued", "running", "awaiting_approval", "incomplete"):
+        try:
+            exported = _history_record(directory / "usage.json", directory.lstat()) or {}
+        except (OSError, ValueError, RecursionError):
+            pass
+    ledger = recorded_usage(directory)
+    usage = public_usage(ledger, exported)
+    audit = None
+    if header["mode"] == "live" and header["status"] not in ("queued", "running") and ledger:
+        audit = audit_model_calls(directory, ledger, exported, rows)
+    try:
+        cancelled = bool(
+            select(directory, "SELECT value FROM state WHERE key='cancelled' AND value='true'")
         )
-        usage = {
-            "local_tool_calls": counts.get("local", 0),
-            "external_tool_calls": counts.get("tool", 0),
-            "model_calls": counts.get("model", 0),
-        }
+    except (OSError, sqlite3.DatabaseError, ValueError):
+        cancelled = False
     return {
         **header,
+        **({"parent_run_id": request.parent_run_id} if request and request.parent_run_id else {}),
         "plans": plans,
         "tasks": read_json(directory / "task_results.json", latest),
         "gap": gap,
         "usage": usage,
+        "model_audit": audit,
         "source_count": source_count,
         "library_count": len(request.library_ids) if request and request.library_ids else 0,
         "publication_years": request.publication_years if request else None,
@@ -151,39 +183,192 @@ def run_view(directory: Path, active: bool) -> dict[str, object]:
         "research_date": request.research_date if request else None,
         "paper_sort": request.paper_sort if request else None,
         "paper_sources": request.paper_sources if request else None,
-        "remaining": {
-            "rounds": request.max_rounds,
-            "tools": max(
-                0,
-                request.max_tools
-                - sum(
-                    int(usage.get(name, 0)) for name in ("external_tool_calls", "local_tool_calls")
-                ),
-            ),
-            "models": max(0, request.max_model_calls - int(usage.get("model_calls", 0))),
-        }
-        if request
-        else None,
+        "remaining": remaining_budget(request, usage) if request else None,
         "error": read_json(directory / "api_error.json"),
-        "cancel_requested": bool(
-            select(directory, "SELECT value FROM state WHERE key='cancelled' AND value='true'")
-        ),
+        "cancel_requested": cancelled,
     }
 
 
 def recent_runs(root: Path) -> Iterator[Path]:
-    if not root.is_dir():
+    folders = []
+    try:
+        root_info = root.lstat()
+        if not stat.S_ISDIR(root_info.st_mode) or _reparse(root_info):
+            return
+        with os.scandir(root) as entries:
+            for entry in entries:
+                if not re.fullmatch("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", entry.name):
+                    continue
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue  # A concurrent deletion can move a folder during the scan.
+                if stat.S_ISDIR(info.st_mode) and not _reparse(info):
+                    folders.append((info.st_mtime_ns, entry.name))
+    except (FileNotFoundError, NotADirectoryError):
         return
-    for directory in sorted(root.iterdir(), key=lambda item: item.stat().st_mtime, reverse=True):
+    folders.sort(reverse=True)
+    for _, name in folders:
+        yield root / name
+
+
+def history_source(request: Request | None, retrieval: object) -> HistorySource | None:
+    if not request or "mode" not in request.model_fields_set:
+        return None  # The Request default is not evidence of a legacy run's origin.
+    if request.library_ids:
+        return "library"
+    if request.mode == "offline":
+        return "offline"
+    if retrieval not in (None, "online_papers"):
+        return None
+    return "online"
+
+
+def _reparse(info: os.stat_result) -> bool:
+    return bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _regular(info: os.stat_result) -> bool:
+    return stat.S_ISREG(info.st_mode) and not _reparse(info) and info.st_nlink == 1
+
+
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("历史记录字段重复")
+    return fields
+
+
+def _history_record(path: Path, parent: os.stat_result) -> dict[str, object] | None:
+    """Read only the checked metadata file, even across concurrent replacement."""
+    try:
+        before = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not _regular(before) or before.st_size > 256 * 1024:
+        raise ValueError("历史文件不可用")
+    if sys.platform == "win32":
+        flags = os.O_BINARY
+    else:
+        flags = os.O_NOFOLLOW | os.O_NONBLOCK
+    fd = retry_sharing_violation(lambda: os.open(path, os.O_RDONLY | flags))
+    with os.fdopen(fd, "rb") as stream:
+        current = os.fstat(fd)
         if (
-            directory.is_dir()
-            and re.fullmatch("[0-9a-f-]{36}", directory.name)
-            and not directory.is_symlink()
+            not _regular(current)
+            or not os.path.samestat(before, current)
+            or not os.path.samestat(parent, path.parent.lstat())
+            or current.st_size != before.st_size
         ):
-            yield directory
+            raise ValueError("历史文件已更改")
+        payload = stream.read(current.st_size + 1)
+    if len(payload) != current.st_size:
+        raise ValueError("历史文件写入未完成")
+    record = json.loads(payload, object_pairs_hook=_unique_fields)
+    if not isinstance(record, dict):
+        raise ValueError("历史记录格式错误")
+    return record
 
 
-def evidence_view(directory: Path, identifier: str) -> dict[str, object]:
+def _report_ready(folder: Path, status: str) -> bool:
+    if status in ("running", "queued"):
+        return False
+    try:
+        return _regular((folder / "report.json").lstat())
+    except OSError:
+        return False
+
+
+def _history_status(
+    folder: Path, parent: os.stat_result, active: bool, header: dict[str, object]
+) -> str:
+    """Avoid creating or following an archive's .run.lock on POSIX during listing."""
+    if active or header.get("status") not in ("queued", "running"):
+        return run_status(folder, active, header)
+    if sys.platform == "win32":
+        return run_status(folder, active, header)
+    else:
+        from fcntl import LOCK_NB, LOCK_SH, flock
+
+        try:
+            fd = os.open(folder / ".run.lock", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            return "incomplete"
+        with os.fdopen(fd, "rb"):
+            if not _regular(os.fstat(fd)) or not os.path.samestat(parent, folder.lstat()):
+                raise ValueError("历史运行锁不可用")
+            try:
+                flock(fd, LOCK_SH | LOCK_NB)
+            except BlockingIOError:
+                return "running"
+        return "incomplete"
+
+
+def history_items(
+    root: Path,
+    active: Callable[[str], bool],
+    scrub: Redactor,
+    query: str,
+    status: HistoryStatus | None,
+    source: HistorySource | None,
+) -> Iterator[dict[str, object]]:
+    terms = set(normalize("NFKC", query).casefold().split())
+    for folder in recent_runs(root):
+        try:
+            parent = folder.lstat()
+            if not stat.S_ISDIR(parent.st_mode) or _reparse(parent):
+                continue
+            header = _history_record(folder / "manifest.json", parent) or {}
+            if header.get("run_id", folder.name) != folder.name:
+                continue
+            if header.get("status", "incomplete") not in get_args(HistoryStatus):
+                continue
+            state = _history_status(folder, parent, active(folder.name), header)
+            if status and status != state:
+                continue
+            raw_request = _history_record(folder / "request.json", parent)
+            if (not header and raw_request is None) or not os.path.samestat(parent, folder.lstat()):
+                continue
+            request = Request.model_validate(raw_request) if raw_request is not None else None
+        except (OSError, ValueError, RecursionError):
+            continue  # A damaged archive must not hide the rest of the history.
+        origin = history_source(request, header.get("retrieval"))
+        if source and source != origin:
+            continue
+        question = scrub.text(request.question) if request else ""
+        raw = header.get("model")
+        model = scrub.text(raw) if isinstance(raw, str) and len(raw) <= 240 else None
+        if model and (
+            not model.isprintable() or "://" in model or model.startswith(("/", "~", "\\"))
+        ):
+            model = None
+        if terms:
+            text = normalize("NFKC", question + " " + (model or "")).casefold()
+            if not all(term in text for term in terms):
+                continue
+        finished = header.get("finished_at")
+        try:
+            if isinstance(finished, str):
+                datetime.fromisoformat(finished)
+            else:
+                finished = None
+        except ValueError:
+            finished = None
+        mode = request.mode if request else header.get("mode", "offline")
+        yield {
+            "run_id": folder.name,
+            "status": state,
+            "mode": mode if mode in ("offline", "live", "papers") else None,
+            "question": question,
+            "report_ready": _report_ready(folder, state),
+            "finished_at": finished,
+            "model": model,
+            "source": origin,
+            "library_count": len(request.library_ids) if request and request.library_ids else 0,
+        }
+
+
+def evidence_view(directory: Path, identifier: str, *, context: bool = False) -> dict[str, object]:
     ledger = Ledger()
     rows = select(directory, "SELECT value FROM state WHERE key='ledger'")
     if rows:
@@ -200,14 +385,29 @@ def evidence_view(directory: Path, identifier: str) -> dict[str, object]:
         ledger.sources.update(
             (v.source_id, v) for v in read_rows(directory / "sources.jsonl", Source)
         )
-        ledger.snapshots.update(
-            (v.snapshot_id, v) for v in read_rows(directory / "snapshots.jsonl", Snapshot)
-        )
+        if (directory / "snapshots.jsonl").is_file():
+            ledger.snapshots.update(
+                (v.snapshot_id, v) for v in read_rows(directory / "snapshots.jsonl", Snapshot)
+            )
     evidence = ledger.evidence.get(identifier)
     if evidence is None or evidence.source_id not in ledger.sources:
         raise FileNotFoundError("未找到该证据")
-    return {
+    source = ledger.sources[evidence.source_id]
+    verified = ledger.verifies(identifier)
+    result: dict[str, object] = {
         "evidence": evidence.model_dump(mode="json"),
-        "source": ledger.sources[evidence.source_id].model_dump(mode="json"),
-        "verified": ledger.verifies(identifier),
+        "source": source.model_dump(mode="json"),
+        "verified": verified,
     }
+    # Use only the ledger's verified physical page, even if the library PDF has changed.
+    if verified and source.library_id and evidence.locator.page is not None:
+        page = ledger.snapshots[evidence.snapshot_id].text
+        start, end = evidence.locator.start, evidence.locator.end
+        if start > 0 or end < len(page):
+            result["context_available"] = True
+            if context:
+                result["context"] = {
+                    "before": page[max(0, start - WINDOW) : start],
+                    "after": page[end : end + WINDOW],
+                }
+    return result

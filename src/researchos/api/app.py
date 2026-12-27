@@ -1,31 +1,41 @@
 import asyncio
+import mimetypes
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
 from itertools import islice
 from pathlib import Path
+from sys import maxsize
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi import Request as HTTPRequest
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import Field
+from pydantic import Field, ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from researchos.api.conversation import conversation_routes
 from researchos.api.jobs import BusyError, Jobs
-from researchos.api.library import PDFVersions, library_routes, selected_pdfs
-from researchos.api.preferences import ConnectionStore, Preferences, connection_routes
+from researchos.api.library import PDFVersions, library_errors, library_routes, selected_pdfs
+from researchos.api.preferences import (
+    ConnectionRevision,
+    ConnectionStore,
+    Preferences,
+    connection_routes,
+)
+from researchos.api.submissions import SubmissionKey, Submissions
+from researchos.api.supplement import Supplement, supplement_target
 from researchos.api.views import (
     TERMINAL,
+    HistorySource,
+    HistoryStatus,
     events_after,
     evidence_view,
-    recent_runs,
-    run_header,
+    history_items,
     run_status,
     run_view,
     user_run,
@@ -38,18 +48,23 @@ from researchos.config import (
     Settings,
 )
 from researchos.contracts import (
+    ComparisonPaper,
     Contract,
+    LibraryID,
     LibraryIDs,
     PaperSort,
     PaperTool,
     Report,
     Request,
     ResearchOutput,
+    Retriever,
 )
 from researchos.persistence.library import Library
 from researchos.persistence.memory import Memory, Scope
 from researchos.publication_dates import DateRange, relative_publication_dates, validate_date_range
-from researchos.service import Decision, cancel_run
+from researchos.service import Decision, cancel_run, redactor_for
+from researchos.tools import embedding, reranker
+from researchos.tools.local import LocalCorpus
 
 LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
 DESKTOP_HEADER = "x-researchos-desktop"
@@ -75,6 +90,10 @@ class CreateRun(Contract):
     report_language: Literal["zh", "en"] = "zh"
     library_ids: LibraryIDs | None = None
     pdf_versions: PDFVersions | None = None
+    library_titles: dict[LibraryID, Annotated[str, Field(min_length=1, max_length=500)]] | None = (
+        Field(None, min_length=1, max_length=3)
+    )
+    retrieval: Retriever = "baseline"
 
 
 class ResumeRun(Contract):
@@ -100,6 +119,7 @@ def create_app(
 ) -> FastAPI:
     runs_dir = runs_dir.resolve()
     jobs = Jobs(runs_dir)
+    submissions = Submissions()
     preferences = Preferences(settings, connection_store)
 
     @asynccontextmanager
@@ -165,11 +185,23 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
+    @app.get("/api/activity")
+    def activity() -> Response:
+        return JSONResponse(
+            {"pending_runs": jobs.pending_count()}, headers={"Cache-Control": "no-store"}
+        )
+
     @app.get("/api/config")
     def config() -> dict[str, object]:
+        modes = ["baseline"]
+        if embedding.available(settings.embedding_model_dir):
+            modes.extend(["embedding", "rrf"])
+            if reranker.available(settings.reranker_model_dir):
+                modes.append("rerank")
         return {
             "mode": "live",
             "desktop": desktop_token is not None,
+            "retrieval_modes": modes,
             "max_tools": settings.max_tool_calls,
             "max_rounds": settings.max_rounds,
             "max_model_calls": settings.max_model_calls,
@@ -179,37 +211,108 @@ def create_app(
             "default_tools": min(DEFAULT_DESKTOP_SEARCHES, settings.max_tool_calls),
         }
 
+    def check_retriever(mode: Retriever, current: Settings) -> None:
+        if mode in ("embedding", "rrf", "rerank"):
+            try:
+                embedding.local_encoder(current.embedding_model_dir)
+                if mode == "rerank":
+                    reranker.local_reranker(current.reranker_model_dir)
+            except embedding.EmbeddingError as exc:
+                raise HTTPException(422, str(exc)) from None
+
     @app.get("/api/runs")
     def list_runs(
         q: Annotated[str, Query(max_length=4000)] = "",
+        status: HistoryStatus | None = None,
+        source: HistorySource | None = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> list[dict[str, object]]:
-        items = []
-        keys = ("run_id", "status", "mode", "question", "report_ready", "finished_at", "model")
-        headers = (
-            run_header(folder, jobs.active(folder.name))[0] for folder in recent_runs(runs_dir)
+        if offset > maxsize - limit:
+            return []
+        matches = history_items(
+            runs_dir, jobs.active, redactor_for(preferences.settings()), q, status, source
         )
-        matches = (
-            view
-            for view in headers
-            if q.strip().casefold() in str(view.get("question", "")).casefold()
-        )
-        for view in islice(matches, offset, offset + limit):
-            items.append({key: view.get(key) for key in keys})
-        return items
+        return list(islice(matches, offset, offset + limit))
+
+    @app.get("/api/submission")
+    def receipt(submission: SubmissionKey = None) -> Response:
+        if not submission:
+            raise HTTPException(400, "缺少提交编号")
+        result = submissions.receipt(submission)
+        if result["status"] == "accepted":
+            try:
+                user_run(runs_dir, result["run_id"])
+            except (ValueError, OSError):
+                result = {"status": "unavailable"}
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
     @app.post("/api/runs", status_code=202)
-    def start(data: CreateRun) -> dict[str, str]:
-        profile = preferences.current()
-        current = preferences.settings(profile)
+    def start(
+        data: CreateRun,
+        connection_revision: ConnectionRevision = None,
+        submission: SubmissionKey = None,
+    ) -> dict[str, str]:
+        return submissions.submit(
+            submission, lambda: enqueue(data, connection_revision=connection_revision)
+        )
+
+    @app.post(
+        "/api/runs/{run_id}/supplement", status_code=202, dependencies=[Depends(library_errors)]
+    )
+    def supplement(
+        run_id: str,
+        data: Supplement,
+        connection_revision: ConnectionRevision = None,
+        submission: SubmissionKey = None,
+    ) -> dict[str, str]:
+        return submissions.submit(
+            submission, lambda: add_supplement(run_id, data, connection_revision)
+        )
+
+    def add_supplement(
+        run_id: str, data: Supplement, connection_revision: str | None
+    ) -> dict[str, str]:
+        directory = lookup(run_id)
+        if jobs.active(directory.name):
+            raise HTTPException(409, "请等待原研究结束后再补查")
+        parent, target = supplement_target(directory, data)
+        return enqueue(
+            CreateRun(
+                question=data.question(parent.question),
+                mode="live",
+                library_ids=(data.library_id,),
+                pdf_versions={data.library_id: target.sha256},
+                retrieval=parent.retrieval,
+                report_language=parent.report_language,
+                require_approval=parent.require_approval,
+                allow_external=data.allow_external,
+                max_model_calls=4,
+                max_tools=2,
+                max_rounds=1,
+            ),
+            connection_revision=connection_revision,
+            origin=(directory.name, target),
+        )
+
+    def enqueue(
+        data: CreateRun,
+        *,
+        connection_revision: str | None,
+        origin: tuple[str, ComparisonPaper] | None = None,
+    ) -> dict[str, str]:
         mode: Mode = "offline" if data.mode == "offline" else "live"
+        # Use the same checked snapshot for the model, credentials and paper sources.
+        profile = preferences.current(revision=connection_revision if mode != "offline" else None)
+        current = preferences.settings(profile)
         access(mode, data.allow_external, current)
         cap = min(data.max_model_calls or settings.max_model_calls, settings.max_model_calls)
         if mode == "live" and cap < 4:
             raise HTTPException(422, "模型研究至少需要 4 次模型请求额度")
-        if data.pdf_versions and not data.library_ids:
+        if (data.pdf_versions or data.library_titles) and not data.library_ids:
             raise HTTPException(422, "请同时指定要研究的 PDF")
+        if data.retrieval != "baseline" and not data.library_ids:
+            raise HTTPException(422, "请选择全文 PDF 后使用检索策略")
         if data.library_ids:
             if (
                 data.mode != "live"
@@ -220,13 +323,35 @@ def create_app(
                 or data.paper_sort
             ):
                 raise HTTPException(422, "所选 PDF 仅支持全文研究，不可混用外部检索条件")
-            corpus = selected_pdfs(
-                Library(settings.researchos_data_dir), data.library_ids, data.pdf_versions
-            )
+            titles = data.library_titles
+            if titles is not None and titles.keys() != set(data.library_ids):
+                raise HTTPException(409, "确认的论文与所选 PDF 不一致，请重新确认")
+            library = Library(settings.researchos_data_dir)
+            if origin:
+                # Verify the bytes even on a parsed-page cache hit. A replacement may
+                # itself be unreadable, so check the digest before extracting text.
+                library.pdf(origin[1].library_id, origin[1].sha256)
+            corpus = selected_pdfs(library, data.library_ids, data.pdf_versions)
+            # The file hash survives a rename. Check the same frozen corpus that
+            # jobs.start receives, without re-reading the library or storing another copy.
+            if titles is not None and (
+                corpus.pdf_index is None or corpus.pdf_index.titles != titles
+            ):
+                raise HTTPException(409, "论文标题已变化，请刷新论文库并重新确认所选论文")
+            if origin:
+                # Only the title shown in the confirmation dialog was approved for sending.
+                title = origin[1].title
+                if any(doc.title != title for doc in corpus.documents):
+                    corpus = LocalCorpus(
+                        [doc.model_copy(update={"title": title}) for doc in corpus.documents]
+                    )
+            check_retriever(data.retrieval, current)
             request = Request(
                 question=data.question,
                 mode="live",
                 library_ids=data.library_ids,
+                parent_run_id=origin[0] if origin else None,
+                retrieval=data.retrieval,
                 max_tools=min(data.max_tools or 8, settings.max_tool_calls),
                 max_rounds=data.max_rounds or 3,
                 max_model_calls=min(cap, 8) if data.max_model_calls is None else cap,
@@ -308,6 +433,26 @@ def create_app(
         directory = lookup(run_id)
         return run_view(directory, jobs.active(directory.name))
 
+    @app.get("/api/pending-deletions")
+    def pending_deletions() -> Response:
+        try:
+            keys = jobs.pending_deletions()
+        except OSError:
+            raise HTTPException(500, "无法检查待清理的研究文件") from None
+        return JSONResponse(keys, headers={"Cache-Control": "no-store"})
+
+    @app.delete("/api/pending-deletions/{run_id}", status_code=204)
+    def retry_deletion(run_id: str) -> Response:
+        try:
+            jobs.retry_deletion(run_id)
+        except FileNotFoundError:
+            raise HTTPException(404, "未找到待清理的文件，请刷新历史记录") from None
+        except ValueError:
+            raise HTTPException(409, "当前无法清理这项记录，请刷新后重试") from None
+        except OSError:
+            raise HTTPException(500, "本地文件仍未清理完成，请检查文件占用和权限") from None
+        return Response(status_code=204)
+
     @app.delete("/api/runs/{run_id}", status_code=204)
     def delete(run_id: str) -> Response:
         directory = lookup(run_id)
@@ -318,7 +463,9 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         except OSError:
-            raise HTTPException(500, "清理本地研究文件失败，请刷新历史记录") from None
+            raise HTTPException(
+                500, "清理未完成。请关闭此对话框，在研究历史中检查待清理文件。"
+            ) from None
         return Response(status_code=204)
 
     @app.get("/api/runs/{run_id}/events")
@@ -366,7 +513,9 @@ def create_app(
         )
 
     @app.post("/api/runs/{run_id}/resume", status_code=202)
-    def resume(run_id: str, data: ResumeRun) -> dict[str, str]:
+    def resume(
+        run_id: str, data: ResumeRun, connection_revision: ConnectionRevision = None
+    ) -> dict[str, str]:
         directory = lookup(run_id)
         active = jobs.active(directory.name)
         view = run_view(directory, active)
@@ -375,8 +524,11 @@ def create_app(
         if view["report_ready"] or not (directory / "run.sqlite3").is_file():
             raise HTTPException(409, "该运行当前没有可恢复的检查点")
         saved = Request.model_validate_json((directory / "request.json").read_bytes())
-        current = preferences.settings()
+        current = preferences.settings(
+            revision=connection_revision if saved.mode != "offline" else None
+        )
         access(saved.mode, data.allow_external, current)
+        check_retriever(saved.retrieval, current)
         if view["status"] == "awaiting_approval" and not (
             data.decision or view["cancel_requested"]
         ):
@@ -408,7 +560,10 @@ def create_app(
         if not path.is_file():
             raise HTTPException(409, "报告尚未生成")
         if format == "json" and not download:
-            return Report.model_validate_json(path.read_bytes())
+            try:
+                return Report.model_validate_json(path.read_bytes())
+            except ValidationError:
+                raise HTTPException(409, "报告结构或引用不一致，请检查原始运行记录") from None
         return FileResponse(
             path,
             media_type="application/json" if format == "json" else "text/markdown",
@@ -416,11 +571,21 @@ def create_app(
         )
 
     @app.get("/api/runs/{run_id}/evidence/{identifier}")
-    def evidence(run_id: str, identifier: str) -> dict[str, object]:
+    def evidence(
+        run_id: str, identifier: str, response: Response, context: bool = False
+    ) -> dict[str, object]:
+        response.headers["Cache-Control"] = "no-store"
         try:
-            return evidence_view(lookup(run_id), identifier)
+            return evidence_view(lookup(run_id), identifier, context=context)
         except FileNotFoundError as exc:
-            raise HTTPException(404, str(exc)) from None
+            # A legacy archive may have only some of its JSONL files. Filesystem
+            # exceptions include the local account and full path by default.
+            message = "证据来源文件缺失，请检查原始运行记录" if exc.filename else str(exc)
+            raise HTTPException(404, message) from None
+        except OSError:
+            raise HTTPException(409, "无法读取证据文件，请检查原始运行记录") from None
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(409, "证据记录不完整或格式不一致") from None
 
     @app.get("/api/memory")
     def memory() -> dict[str, object]:
@@ -451,6 +616,8 @@ def create_app(
 
     index = web_dir / "index.html" if web_dir else None
     if web_dir and index and index.is_file():
+        # Some Windows registries map .mjs to text/plain, blocking the PDF.js module worker.
+        mimetypes.add_type("text/javascript", ".mjs")
         app.mount("/assets", StaticFiles(directory=web_dir / "assets"), name="workbench-assets")
 
         @app.get("/", include_in_schema=False)

@@ -34,7 +34,8 @@ def build(archive: Path, output: Path) -> None:
 
     paper_ids = sorted(papers)
     Random(SEED).shuffle(paper_ids)
-    tasks, corpora, labels, mapping = [], [], [], []
+    tasks, corpora, labels = [], [], []
+    mapping: list[dict[str, object]] = []
     for paper_id in paper_ids:
         paper = papers[paper_id]
         if not re.fullmatch(r"\d{4}\.\d{4,5}(v\d+)?", paper_id) or EXCLUDED_TOPIC.search(

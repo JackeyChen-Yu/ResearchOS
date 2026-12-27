@@ -1,12 +1,43 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
-import { cpSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { cpSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // PDF.js resolves these resources by filename, including CJK character maps.
 const pdfjs = fileURLToPath(new URL('./node_modules/pdfjs-dist/', import.meta.url))
 const resources = ['cmaps', 'standard_fonts', 'wasm', 'iccs']
+
+const root = fileURLToPath(new URL('./', import.meta.url))
+const stamp = 'workbench-build.json'
+
+// Match scripts/audit_package.py byte for byte, including across OS line endings.
+// Hash paths as well as bytes, and keep local paths and source text out of the build.
+function files(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const path = resolve(dir, entry.name)
+    if (entry.isDirectory()) return files(path)
+    if (!entry.isFile()) throw new Error('Unexpected link or special file in workbench')
+    return [path]
+  })
+}
+function fingerprint(base: string, paths: string[], source = false) {
+  const rows = paths.map(path => {
+    if (!lstatSync(path).isFile()) throw new Error('Expected regular workbench input')
+    const name = relative(base, path).split(sep).join('/')
+    const data = source ? readFileSync(path, 'utf8').replaceAll('\r\n', '\n') : readFileSync(path)
+    const hash = createHash('sha256').update(data).digest('hex')
+    return Buffer.from(name + '\0' + hash + '\n')
+  }).sort(Buffer.compare)
+  return createHash('sha256').update(Buffer.concat(rows)).digest('hex')
+}
+function sourceHash() {
+  const fixed = ['package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts', 'index.html']
+  const inputs = files(resolve(root, 'src')).filter(p => /\.(?:vue|ts|css)$/.test(p) && !p.endsWith('.test.ts'))
+  return fingerprint(root, [...fixed.map(name => resolve(root, name)), ...inputs], true)
+}
+let started = ''
 
 export default defineConfig({
   plugins: [vue(), {
@@ -19,10 +50,26 @@ export default defineConfig({
         next()
       })
     },
-    writeBundle(options) {
-      for (const dir of resources) {
-        cpSync(resolve(pdfjs, dir), resolve(options.dir!, 'assets/pdfjs', dir), { recursive: true })
-      }
+  }, {
+    name: 'verified-workbench',
+    apply: 'build',
+    enforce: 'post',
+    buildStart() { started = sourceHash() },
+    writeBundle: {
+      order: 'post',
+      sequential: true,
+      handler(options) {
+        const dist = options.dir!
+        for (const dir of resources) {
+          cpSync(resolve(pdfjs, dir), resolve(dist, 'assets/pdfjs', dir), { recursive: true })
+        }
+        if (started !== sourceHash()) throw new Error('Workbench inputs changed during build')
+        const assets = files(dist).filter(p => p !== resolve(dist, stamp))
+        const version = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).version
+        const record = { schema: 1, version, inputs_sha256: started,
+          files: assets.length, assets_sha256: fingerprint(dist, assets) }
+        writeFileSync(resolve(dist, stamp), JSON.stringify(record) + '\n', { flag: 'wx' })
+      },
     },
   }],
   server: {

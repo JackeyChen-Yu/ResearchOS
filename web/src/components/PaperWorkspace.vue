@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, reactive, ref } from 'vue'
 import { ArrowLeft, BookOpen, Download, ExternalLink, FileDown, Paperclip, Trash2 } from 'lucide-vue-next'
-import { api, post, uploadPdf, type LibraryPaper } from '../api'
+import { api, ApiError, connectionLoaded, pdfHeaders, revisionHeaders, uploadPdf, type LibraryPaper } from '../api'
+import { changes, paperFields as fields, paperLabels, reconcile, validateDraft, type Field } from '../paperEdits'
 import { safeSourceUrl } from '../display'
+import { forgetExplanations, hasExplanation } from '../pdfExplanation'
 
 const PdfReader = defineAsyncComponent(() => import('./PdfReader.vue'))
 const props = defineProps<{ paper: LibraryPaper; statuses: Record<LibraryPaper['status'], string> }>()
@@ -18,13 +20,22 @@ const busy = ref<'download' | 'upload' | 'save' | 'remove' | null>(null)
 const error = ref('')
 const message = ref('')
 const notes = ref<HTMLTextAreaElement>()
+const openReader = ref<HTMLButtonElement>()
+const backToList = ref<HTMLButtonElement>()
 
-function fields(paper: LibraryPaper) {
-  return {
-    title: paper.title, authors: (paper.authors ?? []).join('\n'), status: paper.status,
-    tags: paper.tags.join('，'), notes: paper.notes,
-  }
+async function setReading(value: boolean, event: MouseEvent) {
+  reading.value = value
+  if (event.detail !== 0) return
+  // Both keyboard-activated controls are replaced when switching views.
+  await nextTick()
+  const target = value ? backToList.value : openReader.value
+  target?.focus()
 }
+
+const conflicts = ref<Field[]>([])
+const fileChanged = ref(false)
+const missing = ref(false)
+const conflictPanel = ref<HTMLElement>()
 const draft = reactive(fields(props.paper))
 const dirty = computed(() => {
   const saved = fields(props.paper)
@@ -32,43 +43,47 @@ const dirty = computed(() => {
     draft.status !== saved.status || draft.notes !== saved.notes
 })
 function reset() {
+  conflicts.value = []
+  fileChanged.value = false
   Object.assign(draft, fields(props.paper))
   error.value = message.value = ''
 }
-function warnOnExit(event: BeforeUnloadEvent) {
-  if (dirty.value) event.preventDefault()
-}
-onMounted(() => window.addEventListener('beforeunload', warnOnExit))
-onUnmounted(() => window.removeEventListener('beforeunload', warnOnExit))
 
-function patch(changes: Partial<LibraryPaper>) {
+function patch(updates: Partial<LibraryPaper>, base: LibraryPaper) {
+  const guard = updates.page !== undefined ? pdfHeaders(base.pdf_sha256) : revisionHeaders(base.revision)
   return api<LibraryPaper>(path, {
-    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', ...guard }, body: JSON.stringify(updates),
   })
 }
 
 // Coalesce rapid scrolling and serialize writes so an older position cannot finish last.
 let pageWrites = Promise.resolve()
-let latestPage = props.paper.page
+const pendingPage = ref<number>()
+// A reader can remount while the latest position still waits for the disk.
+const resumePage = computed(() => pendingPage.value ?? props.paper.page)
 function savePage(page: number) {
-  if (page === latestPage || busy.value === 'remove') return
-  latestPage = page
+  if (page === resumePage.value || busy.value === 'remove' || missing.value) return
+  const base = props.paper
+  pendingPage.value = page
   pageWrites = pageWrites.then(async () => {
-    if (page !== latestPage) return
+    if (page !== pendingPage.value || base.pdf_sha256 !== props.paper.pdf_sha256) return
     try {
-      const result = await patch({ page })
+      const result = await patch({ page }, base)
+      if (base.pdf_sha256 !== props.paper.pdf_sha256) return
+      // Do not adopt a newer metadata revision without showing its edits.
       emit('update', { ...props.paper, page: result.page, updated_at: result.updated_at })
     } catch (reason) {
-      if (latestPage === page) latestPage = props.paper.page
       error.value = '阅读进度未保存。' + (reason as Error).message
+    } finally {
+      if (pendingPage.value === page) pendingPage.value = undefined
     }
   })
 }
-function appendNote(text: string) {
+function appendNote(text: string): boolean {
   const value = [draft.notes.trimEnd(), text.trim()].filter(Boolean).join('\n\n')
   if (value.length > 20000) {
     error.value = '摘录后将超过 20000 字，未添加。请缩短笔记或选择更短的原文。'
-    return
+    return false
   }
   draft.notes = value
   error.value = ''
@@ -76,60 +91,103 @@ function appendNote(text: string) {
   void nextTick(() => {
     if (notes.value) notes.value.scrollTop = notes.value.scrollHeight
   })
+  return true
 }
-async function savePending() {
+function showError(reason: unknown) {
+  if (reason instanceof ApiError && reason.status === 404) {
+    missing.value = true
+    reading.value = false
+    error.value = '这篇论文已在其他窗口删除。修改仍保留在下方，请复制需要的笔记后再离开。'
+  } else error.value = (reason as Error).message
+}
+async function reconcileCurrent() {
+  const current = await api<LibraryPaper>(path, { cache: 'no-store' })
+  const result = reconcile(props.paper, draft, current)
+  if (result.fileChanged) {
+    reading.value = false
+    pendingPage.value = undefined
+  }
+  fileChanged.value = result.fileChanged
+  conflicts.value = result.conflicts
+  Object.assign(draft, result.merged)
+  emit('update', current)
+  await nextTick()
+  if (conflicts.value.length) conflictPanel.value?.focus()
+}
+function resolve(field: Field, useSaved: boolean) {
+  if (useSaved) Object.assign(draft, { [field]: fields(props.paper)[field] })
+  conflicts.value = conflicts.value.filter(key => key !== field)
+  if (!conflicts.value.length) {
+    message.value = dirty.value ? '已合并，请保存修改' : '已采用已保存的版本'
+    fileChanged.value = false
+  }
+}
+async function savePending(): Promise<boolean> {
   if (busy.value) return false
+  if (conflicts.value.length) {
+    conflictPanel.value?.focus()
+    return false
+  }
   if (!dirty.value) {
     await pageWrites
-    return true
+    return !dirty.value
   }
-  const tags = [...new Set(draft.tags.split(/[,，]/).map(value => value.trim()).filter(Boolean))]
-  const authors = draft.authors.split('\n').map(value => value.trim()).filter(Boolean)
-  if (authors.length > 100 || authors.some(name => Array.from(name).length > 200)) {
-    error.value = '最多可录入 100 位作者，每位不超过 200 字。'
-    return false
-  }
-  if (!draft.title.trim() || tags.length > 20 || tags.some(value => value.length > 40)) {
-    error.value = '标题不能为空。最多可设置 20 个标签，每个不超过 40 字。'
-    return false
-  }
+  if (missing.value) return false
+  error.value = validateDraft(draft)
+  if (error.value) return false
   busy.value = 'save'
-  error.value = message.value = ''
+  message.value = ''
   try {
     await pageWrites
-    const previous = fields(props.paper)
-    const saved = await patch({
-      title: draft.title !== previous.title ? draft.title : undefined,
-      authors: draft.authors !== previous.authors ? authors : undefined,
-      tags: draft.tags !== previous.tags ? tags : undefined,
-      notes: draft.notes !== previous.notes ? draft.notes : undefined,
-      status: draft.status !== previous.status ? draft.status : undefined,
-    })
-    Object.assign(draft, fields(saved))
-    emit('update', saved)
-    message.value = '已保存'
-    return true
-  } catch (reason) {
-    error.value = (reason as Error).message
-    return false
-  } finally { busy.value = null }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const saved = await patch(changes(fields(props.paper), draft), props.paper)
+        Object.assign(draft, fields(saved))
+        emit('update', saved)
+        message.value = attempt === 0 ? '已保存' : '已合并其他窗口的修改并保存'
+        return true
+      } catch (reason) {
+        if (!(reason instanceof ApiError) || reason.status !== 409 || attempt > 0) throw reason
+        await reconcileCurrent()
+        if (conflicts.value.length) return false
+        if (!dirty.value) {
+          message.value = '已与最新版本同步'
+          return true
+        }
+      }
+    }
+  } catch (reason) { showError(reason) }
+  finally { busy.value = null }
+  return false
 }
-defineExpose({ savePending, editing: computed(() => dirty.value || !!busy.value) })
+function recoveryText() {
+  if (!dirty.value && !conflicts.value.length) return []
+  const base = fields(props.paper)
+  const order: Field[] = ['notes', 'title', 'authors', 'tags', 'status']
+  return order.filter(key => draft[key] !== base[key]).map(key => ({
+    label: paperLabels[key] + ' · ' + base.title,
+    text: key === 'status' ? props.statuses[draft.status] : draft[key],
+  }))
+}
+defineExpose({ savePending, recoveryText, editing: computed(() => dirty.value || !!busy.value || !!conflicts.value.length) })
 
 async function obtain(file?: File) {
-  if (busy.value) return
+  if (busy.value || conflicts.value.length || missing.value || (!file && !connectionLoaded.value)) return
   busy.value = file ? 'upload' : 'download'
   error.value = message.value = ''
   try {
     const updated = file
-      ? await uploadPdf(file, props.paper.id)
-      : await post<LibraryPaper>(`${path}/download`, { allow_external: true })
+      ? await uploadPdf(file, props.paper.id, props.paper.revision)
+      : await api<LibraryPaper>(`${path}/download`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...revisionHeaders(props.paper.revision) },
+        body: JSON.stringify({ allow_external: true }),
+      })
     if (!dirty.value) Object.assign(draft, fields(updated))
     emit('update', updated)
-    latestPage = updated.page
+    pendingPage.value = undefined
     message.value = 'PDF 已保存到本机'
   } catch (reason) {
-    error.value = (reason as Error).message
+    showError(reason)
   } finally { busy.value = null }
 }
 function attach() {
@@ -138,6 +196,7 @@ function attach() {
   if (picker.value) picker.value.value = ''
 }
 function askToRemove(fileOnly: boolean) {
+  if (conflicts.value.length || missing.value) return
   removeFile.value = fileOnly
   confirmation.value?.showModal()
 }
@@ -148,16 +207,24 @@ async function remove() {
   try {
     await pageWrites
     if (removeFile.value) {
-      const result = await api<LibraryPaper>(`${path}/pdf`, { method: 'DELETE' })
+      const result = await api<LibraryPaper>(`${path}/pdf`, {
+        method: 'DELETE', headers: revisionHeaders(props.paper.revision),
+      })
       reading.value = false
       emit('update', result)
       message.value = '已移除 PDF'
     } else {
-      await api<void>(path, { method: 'DELETE' })
+      await api<void>(path, { method: 'DELETE', headers: revisionHeaders(props.paper.revision) })
       emit('removed', props.paper.id)
     }
+    forgetExplanations(props.paper.id)
   } catch (reason) {
-    error.value = (reason as Error).message
+    if (reason instanceof ApiError && reason.status === 409) {
+      try {
+        await reconcileCurrent()
+        error.value = '论文已在其他窗口更新，未删除。请核对后再决定。'
+      } catch (refreshError) { showError(refreshError) }
+    } else showError(reason)
   } finally {
     confirmation.value?.close()
     busy.value = null
@@ -169,11 +236,12 @@ async function remove() {
   <section class="workspace-paper" :class="{ reading }" aria-label="论文详情">
     <div v-if="reading && paper.has_pdf" class="reader-pane">
       <div class="reader-header">
-        <button class="button compact secondary" @click="reading = false"><ArrowLeft :size="15" />返回列表</button>
+        <button ref="backToList" class="button compact secondary" @click="setReading(false, $event)"><ArrowLeft :size="15" />返回列表</button>
         <strong>{{ paper.title }}</strong>
       </div>
-      <PdfReader :key="paper.id" :paper-id="paper.id" :initial-page="paper.page" :inert="!!busy"
-        @page="savePage" @note="appendNote" />
+      <PdfReader :key="paper.pdf_sha256 ?? paper.id" :paper-id="paper.id" :library-digest="paper.pdf_sha256"
+        :initial-page="resumePage" :paper-title="paper.title" :inert="!!busy"
+        :append-note="appendNote" @page="savePage" @edit-notes="notes?.focus()" />
     </div>
     <div class="card editor">
       <template v-if="!reading">
@@ -200,15 +268,16 @@ async function remove() {
         </div>
         <div v-if="paper.has_pdf" class="files">
           <div class="control-actions">
-            <button class="button compact primary" @click="reading = true"><BookOpen :size="15" />阅读 PDF</button>
-            <a class="button compact secondary" :href="`${path}/pdf?download=true`"><FileDown :size="15" />导出 PDF</a>
+            <button ref="openReader" class="button compact primary" @click="setReading(true, $event)"><BookOpen :size="15" />阅读 PDF</button>
+            <a class="button compact secondary" :href="`${path}/pdf?download=true` + (paper.pdf_sha256 ? '&sha256=' + paper.pdf_sha256 : '')"><FileDown :size="15" />导出 PDF</a>
             <button class="text-button cancel" :disabled="!!busy" @click="askToRemove(true)">移除 PDF</button>
           </div>
-          <span class="muted">本地 PDF · {{ (paper.pdf_bytes / 1048576).toFixed(2) }} MiB · 第 {{ paper.page }} 页</span>
+          <span class="muted">本地 PDF · {{ (paper.pdf_bytes / 1048576).toFixed(2) }} MiB · 第 {{ resumePage }} 页<template v-if="pendingPage"> · 正在保存进度…</template></span>
         </div>
         <div v-else class="files">
           <div class="control-actions">
-            <button v-if="paper.arxiv_id || paper.doi || source" class="button compact primary" :disabled="!!busy" @click="obtain()">
+            <button v-if="paper.arxiv_id || paper.doi || source" class="button compact primary"
+              :disabled="!!busy || !connectionLoaded" @click="obtain()">
               <Download :size="15" />联网下载 PDF
             </button>
             <button class="button compact secondary" :disabled="!!busy" @click="picker?.click()">
@@ -222,6 +291,22 @@ async function remove() {
       <form @submit.prevent="savePending" @input="message = ''">
         <h2 v-if="reading">精读笔记</h2>
         <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
+        <section v-if="conflicts.length" ref="conflictPanel" class="conflict" role="region"
+          tabindex="-1" aria-label="核对修改">
+          <h2>核对修改</h2>
+          <p>{{ fileChanged ? '原 PDF 已更换或移除，请确认笔记是否仍适用。' : '另一窗口也修改了以下内容。未冲突的字段已合并。' }}</p>
+          <div v-for="key in conflicts" :key="key" class="difference">
+            <strong>{{ paperLabels[key] }}</strong>
+            <small>当前草稿</small>
+            <p>{{ key === 'status' ? statuses[draft.status] : draft[key] || '（空白）' }}</p>
+            <small>已保存的版本</small>
+            <p>{{ key === 'status' ? statuses[paper.status] : fields(paper)[key] || '（空白）' }}</p>
+            <div class="control-actions">
+              <button type="button" class="button compact secondary" @click="resolve(key, false)">保留我的修改</button>
+              <button type="button" class="button compact secondary" @click="resolve(key, true)">采用已存版本</button>
+            </div>
+          </div>
+        </section>
         <fieldset :disabled="!!busy">
           <label>论文标题<input v-model="draft.title" required maxlength="500"></label>
           <details v-if="!reading" class="byline">
@@ -249,7 +334,7 @@ async function remove() {
           </span>
           <div class="control-actions">
             <button v-if="dirty" type="button" class="text-button" :disabled="!!busy" @click="reset">撤销修改</button>
-            <button class="button compact primary" type="submit" :disabled="!!busy || !dirty">保存修改</button>
+            <button class="button compact primary" type="submit" :disabled="!!busy || !dirty || !!conflicts.length || missing">保存修改</button>
           </div>
         </div>
       </form>
@@ -262,6 +347,7 @@ async function remove() {
       <p class="delete-question">{{ paper.title }}</p>
       <p v-if="removeFile">移除论文库中的 PDF 副本，保留论文信息、标签和笔记。</p>
       <p v-else>将永久删除论文库中的记录、PDF 副本和全部笔记。研究报告和原始文件会保留。</p>
+      <p v-if="hasExplanation(paper.id)" class="notice">本窗口中这篇论文的解读记录也会清除。已经发出的请求仍可能计费。</p>
       <div class="control-actions">
         <button class="button secondary" autofocus :disabled="!!busy" @click="confirmation?.close()">取消</button>
         <button class="button danger" :disabled="!!busy" @click="remove">{{ removeFile ? '确认移除' : '确认删除' }}</button>
@@ -278,6 +364,11 @@ async function remove() {
 .reader-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .reader-header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .editor, form, fieldset, label, .identity, .files { display: grid; gap: 12px; min-width: 0; }
+.conflict, .difference { display: grid; min-width: 0; gap: 8px; }
+.conflict { padding: 12px; background: var(--tint); border-radius: 12px; font-size: 13px; }
+.difference { border-top: 1px solid var(--line); padding-top: 12px; }
+.difference small { color: var(--muted); }
+.difference p { margin: 0; padding: 8px; background: var(--surface); max-height: 12em; overflow: auto; white-space: pre-wrap; border-radius: 7px; }
 .editor { padding: clamp(14px, 2vw, 22px); overflow-wrap: anywhere; gap: 16px; }
 .identity, label, .files { gap: 7px; }
 .identity h2 { line-height: 1.55; }

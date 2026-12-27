@@ -14,6 +14,7 @@ from researchos.service import cancel_run, resume_run, run_offline
 from researchos.tools.local import LocalCorpus, default_corpus
 
 QUESTION = "甲和乙哪个更好？请检查实验条件是否一致。"
+CRASH_CODE = 137 if sys.platform == "win32" else -signal.SIGKILL
 
 CRASH_LOCAL = r"""
 import os, signal, sys
@@ -32,6 +33,8 @@ def tracked(self, query):
 def kill(self, node, event_type, summary, **kwargs):
     original(self, node, event_type, summary, **kwargs)
     if event_type == "tool_finished" and kwargs["task_id"] == "initial-1":
+        if sys.platform == "win32":
+            os._exit(137)
         os.kill(os.getpid(), signal.SIGKILL)
 LocalCorpus.search = tracked
 Trace.emit = kill
@@ -67,6 +70,8 @@ root = Path(sys.argv[1])
 def handler(request):
     with (root / "outbound.log").open("a") as stream:
         stream.write(request.url.host + "\n")
+    if sys.platform == "win32":
+        os._exit(137)
     os.kill(os.getpid(), signal.SIGKILL)
 with httpx.Client(transport=httpx.MockTransport(handler)) as client:
     run_online(Request(question="controlled experiment", mode="papers"),
@@ -112,7 +117,7 @@ def initial_thread(directory: Path):
 
 def test_s09_sigkill_after_tool_commit_and_resume_in_a_new_process(tmp_path):
     killed = child(CRASH_LOCAL, tmp_path, QUESTION)
-    assert killed.returncode == -signal.SIGKILL, killed.stderr
+    assert killed.returncode == CRASH_CODE, killed.stderr
     (directory,) = (tmp_path / "runs").iterdir()
     thread = initial_thread(directory)
     assert (tmp_path / "calls.log").read_text().splitlines() == ["方法甲 初始实验"]
@@ -135,7 +140,7 @@ def test_s09_sigkill_after_tool_commit_and_resume_in_a_new_process(tmp_path):
 
 def test_s09_uncertain_external_request_is_not_repeated_after_sigkill(tmp_path):
     killed = child(CRASH_EXTERNAL, tmp_path)
-    assert killed.returncode == -signal.SIGKILL, killed.stderr
+    assert killed.returncode == CRASH_CODE, killed.stderr
     (directory,) = (tmp_path / "runs").iterdir()
     resumed = child(RESUME_EXTERNAL, tmp_path, directory.name)
     assert resumed.returncode == 0, resumed.stderr

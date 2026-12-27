@@ -15,13 +15,15 @@ from pydantic import TypeAdapter
 
 from researchos.config import Settings, load_settings
 from researchos.contracts import Plan, Strategy
+from researchos.evaluation.batch import check_frozen_inputs
 from researchos.evaluation.dataset import FrozenDataset, PublicTask
+from researchos.evaluation.formal import requires_review
 from researchos.evaluation.judge import stratify
 from researchos.evaluation.quality import Attempt, export_quality, public_request, score
 from researchos.evaluation.scoring import load_usage
 from researchos.persistence.run import RunStore
 from researchos.providers.strategies import fixed_query
-from researchos.service import Run, execute
+from researchos.service import Run, execute, redactor_for
 from researchos.storage import write_json, write_text
 
 SEED = 2026
@@ -131,29 +133,42 @@ def frozen_hint_count(attempt: Attempt) -> int | None:
     return len(json.loads(raw)) if raw else None
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--qasper", type=Path, required=True)
     parser.add_argument("--schedule", type=Path, required=True)
     parser.add_argument("--memory", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--allow-paid", action="store_true")
-    args = parser.parse_args()
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--allow-paid", action="store_true")
+    args = parser.parse_args(argv)
     main_set = FrozenDataset.load(args.qasper)
     schedule = FrozenDataset.load(args.schedule)
     memory = FrozenDataset.load(args.memory)
+    if args.allow_paid and any(requires_review(d) for d in (main_set, schedule, memory)):
+        parser.error("独立留出集不用于旧版扩展实验，请通过带复核凭据的 eval 入口运行")
     plans = TypeAdapter(dict[str, Plan]).validate_json(
         (args.schedule / "initial_plans.json").read_bytes()
     )
-    assert set(plans) == {task.id for task in schedule.tasks}
-    assert {task.id: (task.question, task.corpus_id) for task in main_set.tasks} == {
-        task.id: (task.question, task.corpus_id) for task in schedule.tasks
-    }
-    assert schedule.corpora == main_set.corpora and schedule.labels() == main_set.labels()
+    if (
+        set(plans) != {task.id for task in schedule.tasks}
+        or {task.id: (task.question, task.corpus_id) for task in main_set.tasks}
+        != {task.id: (task.question, task.corpus_id) for task in schedule.tasks}
+        or schedule.corpora != main_set.corpora
+        or schedule.labels() != main_set.labels()
+        or any(not task.question.startswith(PREFIX) for task in main_set.tasks)
+    ):
+        parser.error("调度计划、原题或冻结语料与主实验不一致")
     first_tasks = tuple(task for task in memory.tasks if task.id.endswith("-t1"))
     second_tasks = {task.topic_group: task for task in memory.tasks if task.id.endswith("-t2")}
-    assert len(first_tasks) == len(second_tasks) == 6
+    if (
+        len(memory.tasks) != 12
+        or len(first_tasks) != 6
+        or len(second_tasks) != 6
+        or {task.topic_group for task in first_tasks} != set(second_tasks)
+    ):
+        parser.error("记忆实验需要六组一一对应的双轮问题")
     bounds = {
         "b0": sum(task.max_models for task in main_set.tasks),
         "schedule": 2 * sum(task.max_models for task in schedule.tasks),
@@ -162,7 +177,24 @@ def main() -> None:
         ),
     }
     budget = sum(bounds.values())
-    assert budget <= APPROVED_LIMIT
+    if budget > APPROVED_LIMIT:
+        parser.error(f"模型请求预算超过 {APPROVED_LIMIT} 次上限")
+    settings = (
+        None
+        if args.dry_run
+        else load_settings().model_copy(update={"enable_long_term_memory": False})
+    )
+    try:
+        # The schedule and main suite have identical questions and corpora by construction.
+        for data in (main_set, memory):
+            check_frozen_inputs(data, data.tasks, settings)
+        safe = redactor_for(settings)
+        for plan in plans.values():
+            content = plan.model_dump(mode="json")
+            if safe.value(content) != content:
+                raise ValueError("脱敏会改变冻结调度计划，请核对后重新预览")
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.dry_run:
         print(
             json.dumps(
@@ -170,9 +202,8 @@ def main() -> None:
             )
         )
         return
-    if not args.allow_paid:
-        parser.error("需要 --allow-paid。先用 --dry-run 查看预算")
-    settings = load_settings().model_copy(update={"enable_long_term_memory": False})
+    if settings is None:
+        parser.error("缺少模型配置")
     settings.check_mode("live")
     output = args.output.resolve()
     output.mkdir(parents=True)
@@ -181,7 +212,6 @@ def main() -> None:
 
     def b0(task: PublicTask) -> tuple[Suite, tuple[Attempt, ...]]:
         raw = task.question.removeprefix(PREFIX)
-        assert raw != task.question
         plan = Plan(version=1, tasks=(fixed_query(raw),))
         attempt = run_candidate(
             main_set,

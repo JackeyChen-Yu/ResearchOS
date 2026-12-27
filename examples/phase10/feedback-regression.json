@@ -1,0 +1,322 @@
+{
+  "case": "feedback-regression",
+  "live": {
+    "purpose": "regression",
+    "retrieval": "baseline",
+    "writer_failed": false,
+    "case_sha256": "14c093da84f0b7013dbac62f39397169a9cad7b0130bee2278c47049f369c08f",
+    "annotations_sha256": null,
+    "report_sha256": "c74c75fb88f74862723a3f6c187aada6791c2dc096e0a3383173a527e1b48809",
+    "status": "partial",
+    "stop_reason": "incomplete_comparison",
+    "comparison": true,
+    "grounded_cells_per_paper": [
+      4,
+      2
+    ],
+    "grounded_facts_per_paper": [
+      3,
+      2
+    ],
+    "has_conditions": true,
+    "structure_complete": false,
+    "corpus_matches": true,
+    "audit_complete": true,
+    "report_status": "verified",
+    "events_status": "verified",
+    "usage_status": "verified",
+    "retrieval_status": "verified",
+    "context_status": "verified",
+    "ledger_status": "verified",
+    "candidate_windows": 218,
+    "returned_windows": 19,
+    "selected_windows": 8,
+    "coverage": null,
+    "by_paper": null,
+    "citation_valid": 7,
+    "citation_total": 7,
+    "human_success": null,
+    "rounds": 1,
+    "local_tool_calls": 4,
+    "shared_local_tool_calls": 0,
+    "external_tool_calls": 0,
+    "model_calls": 6,
+    "shared_model_calls": 0,
+    "model_calls_without_usage": 0,
+    "unknown_operations": 0,
+    "input_tokens": 18381,
+    "output_tokens": 7468,
+    "token_budget_accounted": 25849,
+    "active_seconds": 26.078,
+    "budget_ok": true,
+    "budget_issues": [],
+    "model": "deepseek-flash",
+    "prompt_version": "phase7-roles-v1",
+    "calls": [
+      {
+        "role": "planner",
+        "input_tokens": 365,
+        "output_tokens": 192,
+        "duration_ms": 1531.0
+      },
+      {
+        "role": "critic",
+        "input_tokens": 2801,
+        "output_tokens": 212,
+        "duration_ms": 1360.0
+      },
+      {
+        "role": "writer",
+        "input_tokens": 3145,
+        "output_tokens": 2094,
+        "duration_ms": 6922.0
+      },
+      {
+        "role": "verify",
+        "input_tokens": 4277,
+        "output_tokens": 944,
+        "duration_ms": 3109.0
+      },
+      {
+        "role": "writer",
+        "input_tokens": 3179,
+        "output_tokens": 2782,
+        "duration_ms": 8812.0
+      },
+      {
+        "role": "verify",
+        "input_tokens": 4614,
+        "output_tokens": 1244,
+        "duration_ms": 4016.0
+      }
+    ],
+    "citation_spans": [
+      [
+        "2210.03629",
+        3,
+        3222,
+        4019
+      ],
+      [
+        "2303.11366",
+        5,
+        748,
+        1506
+      ],
+      [
+        "2303.11366",
+        1,
+        438,
+        1335
+      ],
+      [
+        "2303.11366",
+        4,
+        0,
+        832
+      ],
+      [
+        "2210.03629",
+        1,
+        1927,
+        2786
+      ],
+      [
+        "2210.03629",
+        8,
+        731,
+        1617
+      ],
+      [
+        "2210.03629",
+        7,
+        1845,
+        2723
+      ]
+    ]
+  },
+  "local_check": {
+    "new_model_requests": 0,
+    "generation_repeated": false,
+    "context_policy": "pdf-rank-then-coverage-v2",
+    "candidate_order_reproduced": true,
+    "searches": [
+      {
+        "task": 1,
+        "candidates": 200,
+        "ranks_before_promotion": [
+          1,
+          18,
+          2,
+          3,
+          4
+        ]
+      },
+      {
+        "task": 2,
+        "candidates": 116,
+        "ranks_before_promotion": [
+          1,
+          32,
+          2,
+          3,
+          4
+        ]
+      },
+      {
+        "task": 3,
+        "candidates": 80,
+        "ranks_before_promotion": [
+          1,
+          14,
+          2,
+          3,
+          4
+        ]
+      },
+      {
+        "task": 4,
+        "candidates": 99,
+        "ranks_before_promotion": [
+          1,
+          12,
+          2,
+          3,
+          4
+        ]
+      }
+    ],
+    "original_writer_spans": [
+      [
+        "2210.03629",
+        3,
+        3222,
+        4019
+      ],
+      [
+        "2303.11366",
+        5,
+        748,
+        1506
+      ],
+      [
+        "2303.11366",
+        1,
+        438,
+        1335
+      ],
+      [
+        "2303.11366",
+        3,
+        3020,
+        3613
+      ],
+      [
+        "2303.11366",
+        4,
+        0,
+        832
+      ],
+      [
+        "2210.03629",
+        1,
+        1927,
+        2786
+      ],
+      [
+        "2210.03629",
+        8,
+        731,
+        1617
+      ],
+      [
+        "2210.03629",
+        7,
+        1845,
+        2723
+      ]
+    ],
+    "reselected_spans": [
+      [
+        "2210.03629",
+        3,
+        3222,
+        4019
+      ],
+      [
+        "2303.11366",
+        5,
+        748,
+        1506
+      ],
+      [
+        "2303.11366",
+        1,
+        438,
+        1335
+      ],
+      [
+        "2303.11366",
+        3,
+        3020,
+        3613
+      ],
+      [
+        "2210.03629",
+        1,
+        372,
+        1265
+      ],
+      [
+        "2303.11366",
+        4,
+        3724,
+        4123
+      ],
+      [
+        "2303.11366",
+        5,
+        0,
+        848
+      ],
+      [
+        "2303.11366",
+        5,
+        2793,
+        3668
+      ]
+    ],
+    "same_draft_projections": [
+      {
+        "attempt": 1,
+        "cited": 8,
+        "model_supported": 16,
+        "single_paper_facts": 8,
+        "first_claim_only": 5,
+        "grouped": 8,
+        "recovered_claim_ids": [
+          "C2",
+          "C6",
+          "C7"
+        ],
+        "has_conditions": false
+      },
+      {
+        "attempt": 2,
+        "cited": 7,
+        "model_supported": 21,
+        "single_paper_facts": 10,
+        "first_claim_only": 5,
+        "grouped": 10,
+        "recovered_claim_ids": [
+          "C10",
+          "C2",
+          "C6",
+          "C8",
+          "C9"
+        ],
+        "has_conditions": true
+      }
+    ]
+  }
+}

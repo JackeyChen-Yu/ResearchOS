@@ -1,0 +1,61 @@
+[
+  {
+    "terms": [
+      "ReAct",
+      "reasoning",
+      "acting",
+      "observation",
+      "environment feedback",
+      "interleaved",
+      "thought",
+      "action",
+      "trajectory"
+    ],
+    "match": "any",
+    "limit": 5
+  },
+  {
+    "terms": [
+      "Reflexion",
+      "self-reflection",
+      "verbal feedback",
+      "episodic memory",
+      "reflection",
+      "trial",
+      "attempt",
+      "memory",
+      "actor"
+    ],
+    "match": "any",
+    "limit": 5
+  },
+  {
+    "terms": [
+      "across trials",
+      "previous attempts",
+      "retain",
+      "persist",
+      "memory",
+      "buffer",
+      "history",
+      "feedback",
+      "reuse"
+    ],
+    "match": "any",
+    "limit": 5
+  },
+  {
+    "terms": [
+      "limitation",
+      "feedback",
+      "environment",
+      "self-evaluation",
+      "heuristic",
+      "error",
+      "improve",
+      "comparison"
+    ],
+    "match": "any",
+    "limit": 5
+  }
+]

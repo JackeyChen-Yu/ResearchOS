@@ -17,6 +17,30 @@ def frozen_paper_source_id(document: Fixture) -> str:
     return f"src-{digest(f'{document.canonical_url}:{document.id}')[:16]}"
 
 
+def span_evidence_id(snapshot_id: str, start: int, end: int) -> str:
+    return f"ev-{digest(f'{snapshot_id}:{start}:{end}')[:16]}"
+
+
+def passage_evidence_id(document: Fixture) -> str:
+    """Identify a frozen corpus passage without adding it to the evidence ledger."""
+    if document.source_type != "paper" or document.pdf:
+        raise ValueError("仅支持冻结的论文段落")
+    snapshot = paper_snapshot_id(
+        frozen_paper_source_id(document), digest(document.text), None, None
+    )
+    return span_evidence_id(snapshot, 0, len(document.text))
+
+
+def pdf_page_identity(document: Fixture) -> tuple[str, str, str]:
+    pdf = document.pdf
+    if pdf is None:
+        raise ValueError("缺少 PDF 定位信息")
+    source_id = pdf_source_id(pdf.paper_id, pdf.sha256)
+    page_hash = digest(document.text)
+    snapshot = paper_snapshot_id(source_id, page_hash, None, f"pdf-page-{pdf.page}")
+    return source_id, page_hash, snapshot
+
+
 class Ledger:
     def __init__(self) -> None:
         self.sources: dict[str, Source] = {}
@@ -56,7 +80,7 @@ class Ledger:
             if is_paper
             else f"snap-{digest(source_id + content_hash)[:16]}"
         )
-        evidence_id = f"ev-{digest(snapshot_id + ':0:' + str(len(document.text)))[:16]}"
+        evidence_id = span_evidence_id(snapshot_id, 0, len(document.text))
         self.sources.setdefault(
             source_id,
             Source(
@@ -99,7 +123,7 @@ class Ledger:
         start, end = hit.start, hit.end if hit.end is not None else len(doc.text)
         if not 0 <= start < end <= len(doc.text):
             raise ValueError("PDF 片段超出页内范围")
-        source_id = pdf_source_id(pdf.paper_id, pdf.sha256)
+        source_id, page_hash, snapshot_id = pdf_page_identity(doc)
         self.sources.setdefault(
             source_id,
             Source(
@@ -114,9 +138,7 @@ class Ledger:
             ),
         )
         self.work_by_source[source_id] = source_id
-        page_hash = digest(doc.text)
         version = f"pdf-page-{pdf.page}"
-        snapshot_id = paper_snapshot_id(source_id, page_hash, None, version)
         self.snapshots.setdefault(
             snapshot_id,
             Snapshot(
@@ -127,7 +149,7 @@ class Ledger:
                 version=version,
             ),
         )
-        evidence_id = f"ev-{digest(f'{snapshot_id}:{start}:{end}')[:16]}"
+        evidence_id = span_evidence_id(snapshot_id, start, end)
         self.evidence.setdefault(
             evidence_id,
             Evidence(
@@ -210,7 +232,7 @@ class Ledger:
             ),
         )
         excerpt = paper.abstract[:1800].rstrip()
-        evidence_id = f"ev-{digest(f'{snapshot_id}:0:{len(excerpt)}')[:16]}"
+        evidence_id = span_evidence_id(snapshot_id, 0, len(excerpt))
         self.evidence.setdefault(
             evidence_id,
             Evidence(
@@ -273,7 +295,7 @@ class Ledger:
                 or evidence.scope != "full_text"
                 or source.source_id != pdf_source_id(source.library_id, source.content_hash)
                 or snapshot.version != f"pdf-page-{evidence.locator.page}"
-                or evidence_id != f"ev-{digest(f'{snapshot.snapshot_id}:{start}:{end}')[:16]}"
+                or evidence_id != span_evidence_id(snapshot.snapshot_id, start, end)
             ):
                 return False
         if source.source_type == "paper":

@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>相同的命中数，同一批证据吗？ · ResearchOS</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f6f8;--surface:#fff;--ink:#172234;--muted:#59677b;--line:#dfe4eb;--soft:#edf1f6;--blue:#2059b5;--tint:#eef4ff;--green:#006c59;--mint:#e0f4ed;--active:#23334b;--accent:#2166c9;--white:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#101419;--surface:#1c222b;--ink:#ecf1f7;--muted:#b1bdcd;--line:#374251;--soft:#283240;--blue:#a5c8ff;--tint:#1e3352;--green:#87e2c5;--mint:#133b35;--active:#d2e6ff;--accent:#78aff8;--white:#17253b}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;background:var(--bg);color:var(--ink)}main{width:min(100% - 40px,1050px);margin:30px auto 52px}
+header,.toolbar,.heading,nav,.metrics,#questions,.tags{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{font-size:13px;color:var(--muted);margin:0 0 22px}header strong{font-size:16px;color:var(--ink);padding-right:14px;border-right:1px solid var(--line)}header span{margin-left:auto}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,36px);letter-spacing:-.04em;line-height:1.25}h2{font-size:19px;letter-spacing:-.02em}h3{font-size:15px}p,small,footer,details{color:var(--muted)}p{font-size:14px}small{font-size:12px}button{font:inherit;color:inherit;border:0;cursor:pointer;background:transparent}button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.toolbar,.heading{justify-content:space-between}.toolbar{margin:22px 0 16px}nav,.metrics{gap:2px;padding:3px;border-radius:11px;background:var(--soft)}nav button,.metrics button{font-size:13px;border-radius:8px;padding:6px 12px}button[aria-pressed=true]{background:var(--active);color:var(--white);font-weight:600}button:hover{box-shadow:inset 0 0 0 1px var(--blue)}
+.intro{margin-top:10px}.stagegrid{display:grid;gap:12px;grid-template-columns:repeat(3,1fr)}.stagegrid div,section{border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:19px 21px;min-width:0}.stagegrid span{font-size:14px}.stagegrid b{font-size:32px;letter-spacing:-1px;line-height:1.3}.stagegrid strong{font-weight:500;color:var(--muted)}.stagegrid small{display:block}
+.track{display:block;border-radius:10px;background:var(--soft);height:6px;overflow:hidden;margin:12px 0 8px}.track i{display:block;background:var(--accent);height:100%;border-radius:inherit}.caption{margin:12px 2px 19px;font-size:14px}
+.grid{display:grid;grid-template-columns:1.13fr 1fr;gap:14px}section{margin-bottom:14px}section>p{margin-top:7px}#paths{display:grid;gap:3px;margin-top:13px}.path,.labels{display:grid;align-items:center;gap:6px;grid-template-columns:repeat(3,46px) minmax(90px,1fr) 25% 23px;font-size:13px;padding:7px 8px;text-align:left;width:100%;border:1px solid transparent;border-radius:9px}
+.labels{text-align:center;color:var(--muted);font-size:12px;padding-bottom:0}.path .track{height:9px;margin:0}.path strong{text-align:right}.path[aria-pressed=true]{background:var(--tint);border-color:var(--blue);color:var(--blue)}.cell{text-align:center;padding:4px 0;background:var(--soft);color:var(--muted);border-radius:6px;font-size:12px}.cell.yes{background:var(--mint);color:var(--green);font-weight:600}
+#detail-note,.note{border-radius:10px;padding:12px 14px;background:var(--soft);font-size:13px;line-height:1.65;margin-top:14px}#questions{gap:6px;margin:12px 0 18px}#questions button{border:1px solid var(--line);border-radius:8px;font-size:13px;min-width:35px;min-height:32px}#questions button:hover{border-color:var(--blue)}#category{font-size:12px;color:var(--muted)}.tags{gap:5px;margin-top:9px}
+table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed;text-align:center;margin-top:10px}th,td{padding:9px 3px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{font-weight:500;color:var(--muted)}th:first-child,td:first-child{text-align:left}.hit{color:var(--green);font-weight:600;background:var(--mint);border-radius:6px;display:inline-block;min-width:26px}.selected{background:var(--tint)}#events{font-size:13px;color:var(--muted);margin-top:12px}#events strong{display:block;margin-top:8px;color:var(--ink)}
+#pairs th:first-child{width:28%}#pairs th:last-child{width:32%}footer,details{font-size:13px;line-height:1.85;padding:5px 2px}summary{cursor:pointer;color:var(--ink);font-weight:600}details p{margin:8px 0;font-size:13px}[hidden]{display:none!important}
+@media(max-width:980px){.grid{grid-template-columns:1fr}.path,.labels{grid-template-columns:repeat(3,50px) minmax(110px,1fr) 35% 30px}.stagegrid div{padding:14px}}
+@media(max-width:660px){main{width:calc(100% - 24px);margin:20px auto}header{margin-bottom:14px}header span{display:none}.toolbar{align-items:stretch;flex-direction:column;margin:16px 0 12px;gap:7px}nav,.metrics{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}nav button,.metrics button{padding:6px 3px}.stagegrid{gap:6px}.stagegrid div{padding:10px;border-radius:12px}.stagegrid span{font-size:12px}.stagegrid b{font-size:22px}.stagegrid strong,.stagegrid small{font-size:11px}.stagegrid small{line-height:1.5}.track{margin:7px 0}.grid{gap:0}section{padding:14px}h2{font-size:17px}.path,.labels{grid-template-columns:repeat(3,32px) 1fr 15% 20px;gap:4px;padding:7px 3px;font-size:12px}.cell{font-size:11px}.path span:nth-child(4){padding-left:1px}table{font-size:12px}#pairs th:first-child{width:26%}#pairs th:last-child{width:35%}.note,#detail-note{padding:10px}}
+@media(max-width:370px){.path,.labels{grid-template-columns:repeat(3,30px) 1fr 22px}.path .track,.labels span:nth-child(5){display:none}.stagegrid div{padding:7px}.stagegrid strong{display:block}}
+@media print{section,.stagegrid{break-inside:avoid}body{background:white}main{width:100%;margin:0}button[aria-pressed=true]{outline:1px solid currentColor}}
+h1{text-wrap:balance}
+.path .cell{display:block}
+@media(min-width:981px) and (max-width:1060px){.path,.labels{grid-template-columns:repeat(3,39px) minmax(98px,1fr) 20% 23px}}
+</style>
+</head>
+<body>
+<main>
+<header><strong>ResearchOS</strong>证据去向 · 开发回归<span>QASPER &nbsp; / &nbsp; m9 &nbsp; / &nbsp; Top 5</span></header>
+<h1>命中数相同，找到的是同一批证据吗？</h1>
+<p class="intro">对同一次检索，逐一追踪向量候选、混合排序和交叉编码器重排的前五名。切换指标可以看到，命中段落和覆盖必答点会得出不同结论。</p>
+<div class="toolbar">
+<nav id="groups" aria-label="题型"><button data-key="all">全部 20</button><button data-key="fact_check">单段 12</button><button data-key="synthesis">综合 8</button></nav>
+<div class="metrics" role="group" aria-label="度量"><button data-key="targets">目标段落</button><button data-key="aspects">必答点</button></div>
+</div>
+<div class="stagegrid" id="stages"></div>
+<p class="caption" id="summary" aria-live="polite"></p>
+<div class="grid">
+<section>
+<h2>从向量到重排</h2>
+<p>选择一行，查看哪些题目经历了这条路径。</p>
+<div id="paths" role="group" aria-label="命中路径"></div>
+<p class="note" id="flow"></p>
+</section>
+<section>
+<h2 id="case-title">逐题核对</h2>
+<p id="case-count"></p>
+<div id="questions" role="group" aria-label="开发题序"></div>
+<div id="detail">
+<div class="heading"><h3 id="case"></h3><span id="category"></span></div>
+<p id="detail-note"></p>
+<table aria-label="该题目标段落在各候选列表的名次"><thead><tr><th>目标段</th><th>BM25</th><th>E5</th><th>RRF</th><th>重排</th></tr></thead><tbody id="ranks"></tbody></table>
+<div id="events"></div>
+</div>
+</section>
+</div>
+<section>
+<h2>同一批候选的顺序变了多少？</h2>
+<p id="pool"></p>
+<table id="pairs" aria-label="同题排序比较"><thead><tr><th>比较</th><th>前五交集</th><th>共有候选</th><th>颠倒的候选对</th></tr></thead><tbody></tbody></table>
+<p class="note">每题只比较两边都有的候选。按各自的完整顺序，统计相对位置反转的候选对。分子和分母分别跨题求和。顺序变化本身不能说明质量提高。</p>
+</section>
+<section id="dense" hidden>
+<h2>只重排向量候选会怎样？</h2>
+<p id="dense-info"></p>
+<table aria-label="只重排向量候选的对照">
+<thead><tr><th>步骤</th><th>段落命中</th><th>必答点覆盖</th><th>前五换段<br>题数</th><th>变动位置</th></tr></thead>
+<tbody id="arms"></tbody></table>
+<p id="scores"></p>
+<p class="note">各行与上一行比较。「只做过滤」沿用融合池的分数与同分顺序。「同分按 E5」仍用原分数，只调整同分顺序。最后一行对向量池重新打分，模型和每批上限不变，批内组合可能变化。少算的候选对数不能换算成耗时或费用节省。</p>
+</section>
+<details><summary>统计口径与可复核边界</summary>
+<p>主回放中每道题只调用一次生产检索。E5 和 BM25 各取至多 32 段，按 RRF 常数 60 融合，交叉编码器对融合池整体重排。三列展示的是各自前五名。BM25 是并行关键词通道，供查阅名次。下方探索性对照另外查找一次，重算融合池和向量池，核对与主回放相同的原始顺序。</p>
+<p>每个目标段落只计一次。一个必答点可能由不同的段落支持，也可能需要多组证据同时满足。先检索完全部问题，再用原草稿标注核对。切换到必答点时保留段落表供参考，无法仅按段落数量推断必答点变化。</p>
+<p>同题段落以融合池中的位置匿名对齐。原文、问题和证据标识均未导出，因而无法从本页重建标注、验证原始标识或解开同分次序。重复运行可以核对全部原序摘要。</p>
+</details>
+<footer>固定的 20 道开发题 · 非独立留出集 · 未生成答案或使用裁判 · 付费请求为零。所有观察均限于此样本与本机配置。</footer>
+</main>
+<script type="application/json" id="source">__LINEAGE_DATA__</script>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const data=JSON.parse(el('source').textContent)
+const routes=[
+  ['111','始终命中'],['101','重排找回'],['001','仅重排命中'],['011','融合新增并保留'],
+  ['110','重排移出'],['100','仅向量命中'],['010','仅融合命中'],['000','均未命中'],
+]
+const stages=['E5 向量','RRF 融合','交叉编码器重排']
+const cats={fact_check:'单段',synthesis:'综合'}
+let group='all',metric='targets',chosen='101',focus=1
+function node(parent,tag,value,cls){
+  const child=document.createElement(tag)
+  if(value!==undefined)child.textContent=value
+  if(cls)child.className=cls
+  parent.append(child)
+  return child
+}
+function track(parent,n,d){
+  const line=node(parent,'span',undefined,'track')
+  node(line,'i').style.width=(d?100*n/d:0)+'%'
+}
+function mark(root,selected){
+  for(const b of root.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.key===selected))
+}
+function bind(root,fn){
+  for(const child of root.children)child.onclick=()=>{fn(child.dataset.key);render()}
+}
+const unit=()=>metric==='targets'?'个目标段落':'个必答点'
+const fraction=(n,d)=>n+' / '+d
+bind(el('groups'),k=>{group=k})
+bind(document.querySelector('.metrics'),k=>{metric=k})
+const labels=node(el('paths'),'div',undefined,'labels')
+for(const s of ['E5','RRF','重排','路径','','数'])node(labels,'span',s)
+for(const [key,label] of routes){
+  const button=node(el('paths'),'button',undefined,'path')
+  button.dataset.key=key
+  for(const digit of key)node(button,'span',digit==='1'?'命中':'未中',digit==='1'?'cell yes':'cell')
+  node(button,'span',label)
+  track(button,0,1)
+  node(button,'strong')
+  button.onclick=()=>{chosen=key;render()}
+}
+function details(rows){
+  const matches=rows.filter(r=>r[metric].paths[chosen])
+  const size=matches.reduce((s,r)=>s+r[metric].paths[chosen],0)
+  const name=routes.find(r=>r[0]===chosen)[1]
+  el('case-title').textContent=name+' · 逐题核对'
+  el('case-count').textContent=matches.length?'共 '+matches.length+' 题，涉及 '+size+' '+unit()+'。':'本组没有符合该路径的记录。'
+  el('detail').hidden=!matches.length
+  el('questions').replaceChildren()
+  if(!matches.length)return
+  if(!matches.some(r=>r.number===focus))focus=matches[0].number
+  for(const row of matches){
+    const b=node(el('questions'),'button',String(row.number).padStart(2,'0'))
+    b.dataset.key=String(row.number)
+    b.setAttribute('aria-label','第 '+row.number+' 题')
+    b.onclick=()=>{focus=row.number;mark(el('questions'),String(focus));show(row)}
+  }
+  mark(el('questions'),String(focus))
+  show(matches.find(r=>r.number===focus))
+}
+function show(row){
+  el('case').textContent='第 '+row.number+' 题'
+  el('category').textContent=cats[row.category]+' · 融合池 '+row.pool+' 段'
+  const {targets:t,aspects:a}=row
+  el('detail-note').textContent='共 '+t.total+' 个目标段落，三阶段前五命中 '+t.hits.join(' → ')+'。共 '+a.total+' 个必答点，覆盖 '+a.hits.join(' → ')+'。'
+  el('ranks').replaceChildren()
+  row.ranks.forEach(({ranks,path},i)=>{
+    const tr=node(el('ranks'),'tr')
+    if(metric==='targets'&&path===chosen)tr.className='selected'
+    node(tr,'td','段 '+(i+1))
+    for(const n of ranks){
+      const c=node(tr,'td')
+      node(c,'span',n??'—',n!==null&&n<=data.k?'hit':'')
+    }
+  })
+  const panel=el('events')
+  panel.replaceChildren()
+  node(panel,'span','按融合名次给本题的目标段落编号。绿色表示前五，横线表示未入该通道候选。另有 '+t.outside+' 个目标未进入融合池。')
+  node(panel,'strong','本题必答点的去向')
+  node(panel,'span',routes.filter(r=>a.paths[r[0]]).map(r=>r[1]+' '+a.paths[r[0]]).join('，')+'。')
+  if(row.dense){
+    node(panel,'strong','向量候选单独重算')
+    const [base,pruned,,last]=row.dense.steps
+    node(panel,'span','重排段落命中 '+base.hits+' → '+last.hits+'，必答点覆盖 '+base.covered+' → '+last.covered+'。仅过滤并沿用原分数时，两项分别为 '+pruned.hits+' 和 '+pruned.covered+'。')
+  }
+}
+function denseSection(obj){
+  el('dense').hidden=false
+  const stages=['完整融合池','只做过滤','同分按 E5','向量池重算']
+  const n=data.groups[group], base=obj.steps[0], last=obj.steps[3]
+  el('dense-info').textContent='探索性对照 · '+n.questions+' 道题。完整重排计算 '+base.pool+' 对，单独重算 E5 候选为 '+last.pool+' 对，少 '+(base.pool-last.pool)+' 对。'
+  const body=el('arms')
+  body.replaceChildren()
+  obj.steps.forEach((s,i)=>{
+    const r=node(body,'tr')
+    for(const text of [stages[i],fraction(s.hits,n.targets.total),fraction(s.covered,n.aspects.total),
+      i?fraction(s.changed_sets,n.questions):'—',i?fraction(s.changed_slots,n.questions*data.k):'—'])node(r,'td',text)
+  })
+  el('scores').textContent='重算后，'+last.pool+' 对中有 '+obj.scores+' 对的分值发生变化。与固定原分数、同分按 E5 排序相比，'+last.changed_lists+' 道题的前五名顺序或成员发生变化。'
+}
+function render(){
+  const block=data.groups[group]
+  const rows=data.tasks.filter(r=>group==='all'||r.category===group)
+  const m=block[metric],p=m.paths
+  mark(el('groups'),group)
+  mark(document.querySelector('.metrics'),metric)
+  el('stages').replaceChildren()
+  stages.forEach((label,i)=>{
+    const card=node(el('stages'),'div')
+    node(card,'span',label)
+    node(card,'br')
+    node(card,'b',m.hits[i])
+    node(card,'strong',' / '+m.total)
+    track(card,m.hits[i],m.total)
+    node(card,'small',i===0?'向量前五':i===1?'新增 '+(p['011']+p['010'])+' · 移出 '+(p['101']+p['100']):'新增 '+(p['001']+p['101'])+' · 移出 '+(p['110']+p['010']))
+  })
+  el('summary').textContent='对比 E5 与重排，两边共有 '+(p['101']+p['111'])+' '+unit()+'。仅 E5 命中 '+(p['110']+p['100'])+' 个，仅重排命中 '+(p['001']+p['011'])+' 个。'
+  for(const b of el('paths').querySelectorAll('button')){
+    const n=p[b.dataset.key]
+    b.querySelector('strong').textContent=n
+    b.querySelector('i').style.width=(100*n/Math.max(...Object.values(p)))+'%'
+  }
+  mark(el('paths'),chosen)
+  el('flow').textContent='均未命中的 '+p['000']+' '+unit()+'中，有 '+m.outside+' 个在融合池中仍未覆盖，另有 '+m.never_in_top+' 个已在池内，却未进入任何一组前五。'
+  details(rows)
+  el('pool').textContent='按题合计 '+block.pool+' 个候选，其中 '+block.lexical_only+' 个只来自 BM25，包含 '+block.lexical_only_targets+' 个标注目标段落。'
+  const table=el('pairs').tBodies[0]
+  table.replaceChildren()
+  for(const [key,name] of [['dense_fusion','E5 与融合'],['fusion_rerank','融合与重排'],['dense_rerank','E5 与重排']]){
+    const pair=block.orders[key],tr=node(table,'tr')
+    for(const text of [name,fraction(pair.shared_top,data.k*rows.length),pair.common,fraction(pair.inverted,pair.comparable)])node(tr,'td',text)
+  }
+  if(data.dense) denseSection(data.dense[group])
+}
+render()
+</script>
+</body>
+</html>

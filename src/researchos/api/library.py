@@ -1,22 +1,29 @@
 """Local, per-user library. Only explicit download and explanation actions use the network."""
 
+import asyncio
 import json
 import re
 import sqlite3
+from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable
+from contextlib import suppress
+from hashlib import sha256
 from pathlib import Path
+from threading import Event, Lock
 from time import monotonic
 from typing import Annotated, Literal
 from urllib.parse import quote, urlsplit
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from researchos.api.preferences import Preferences
-from researchos.config import ConfigError
-from researchos.contracts import Contract, LibraryID, LibraryIDs, Report, SearchArgs
+from researchos.api.library_backup import backup_routes, download_backup
+from researchos.api.preferences import ConnectionRevision, Preferences
+from researchos.api.search_ranks import explain_search
+from researchos.config import ConfigError, Settings
+from researchos.contracts import Contract, LibraryID, LibraryIDs, Report, Retriever, SearchArgs
 from researchos.library_export import library_markdown, library_ris
 from researchos.persistence.library import (
     Library,
@@ -25,9 +32,13 @@ from researchos.persistence.library import (
     PaperEdit,
     PaperMissing,
 )
+from researchos.persistence.library_backup import BackupError
 from researchos.providers.chat import ModelError, request_completion
 from researchos.service import redactor_for
+from researchos.tools.embedding import EmbeddingError, Encoder
 from researchos.tools.fulltext import MAX_PDF_BYTES, FullTextError, download_pdf, validate_pdf
+from researchos.tools.hybrid import HybridIndex, PassageVectors
+from researchos.tools.inference import inference_fields
 from researchos.tools.local import LocalCorpus
 from researchos.tools.papers import arxiv_parts, normalize_doi
 
@@ -40,6 +51,10 @@ class SaveSource(Contract):
 class AddIdentifier(Contract):
     identifier: str = Field(min_length=1, max_length=1024)
     title: str = Field(default="", max_length=500)
+
+
+Revision = Annotated[str | None, Header(alias="X-ResearchOS-Revision", pattern=r"^[a-f0-9]{64}$")]
+FileDigest = Annotated[str | None, Header(alias="X-ResearchOS-PDF", pattern=r"^[a-f0-9]{64}$")]
 
 
 class Permission(Contract):
@@ -60,16 +75,72 @@ type PDFVersions = Annotated[
 
 class FullTextSearch(Contract):
     paper_ids: LibraryIDs
+    retrieval: Retriever = "baseline"
     pdf_versions: PDFVersions | None = None
     query: str = Field(min_length=1, max_length=500)
     limit: int = Field(default=8, ge=1, le=10)
 
 
+class PreviewVectors:
+    """Bounded, per-library LRU. Each selection keeps its exact E5 batch context."""
+
+    MAX_SELECTIONS = 4
+    MAX_PASSAGES = 1024
+
+    def __init__(self) -> None:
+        self.generation = 0
+        self.lock = Lock()
+        self.matrices: OrderedDict[tuple[str, ...], PassageVectors] = OrderedDict()
+        self.encoder: Encoder | None = None
+
+    def clear(self) -> None:
+        with self.lock:
+            self.generation += 1
+            self.matrices.clear()
+            self.encoder = None
+
+    def attach(self, index: HybridIndex | None, generation: int) -> None:
+        # IDs bind the ordered versioned page spans. Reusing one paper from a larger
+        # selection could change scores because int8 encoding depends on batch peers.
+        if not index or not index.pdf or not index.encoder or not index.ids:
+            return
+        if len(index.ids) > self.MAX_PASSAGES:
+            return
+        ids = tuple(index.ids)
+        with self.lock:
+            if generation != self.generation:
+                return  # A deletion or repair occurred after the selection was read.
+            if self.encoder is not index.encoder:
+                self.matrices.clear()
+                self.encoder = index.encoder
+            if ids in self.matrices:
+                self.matrices.move_to_end(ids)
+                index.vectors = self.matrices[ids]
+                return
+            # Reserve the full size even while a reader is still encoding. Eviction
+            # drops only the cache reference, never an active reader's own matrix.
+            while (
+                len(self.matrices) >= self.MAX_SELECTIONS
+                or sum(map(len, self.matrices)) + len(ids) > self.MAX_PASSAGES
+            ):
+                self.matrices.popitem(last=False)
+            self.matrices[ids] = index.vectors
+
+
 def selected_pdfs(
-    store: Library, paper_ids: tuple[str, ...], versions: PDFVersions | None = None
+    store: Library,
+    paper_ids: tuple[str, ...],
+    versions: PDFVersions | None = None,
+    *,
+    preview: bool = False,
+    check: Callable[[], None] | None = None,
 ) -> LocalCorpus:
     try:
-        corpus = store.corpus(paper_ids)
+        corpus = (
+            store.corpus(paper_ids, preview=True, check=check)
+            if preview
+            else store.corpus(paper_ids)
+        )
         if versions is not None and (not corpus.pdf_index or corpus.pdf_index.versions != versions):
             raise LibraryConflict("PDF 已更换，请重新进入论文库并确认所选文件")
         return corpus
@@ -89,7 +160,7 @@ async def library_errors(response: Response) -> AsyncIterator[None]:
         raise HTTPException(404, str(exc)) from None
     except LibraryConflict as exc:
         raise HTTPException(409, str(exc)) from None
-    except FullTextError as exc:
+    except (FullTextError, BackupError) as exc:
         raise HTTPException(422, str(exc)) from None
     except (OSError, sqlite3.Error, ValidationError):
         raise HTTPException(500, "读写论文库失败，请检查文件权限和磁盘空间") from None
@@ -159,8 +230,7 @@ async def read_upload(request: Request) -> bytes:
     return data
 
 
-def explain_selection(data: Explain, preferences: Preferences) -> dict[str, str]:
-    settings = preferences.settings()
+def explain_selection(data: Explain, settings: Settings) -> dict[str, str | int]:
     redactor = redactor_for(settings)
     try:
         settings.check_mode("live")
@@ -201,50 +271,126 @@ def explain_selection(data: Explain, preferences: Preferences) -> dict[str, str]
         answer = (message.content or "").strip()
         if message.tool_calls or not answer or len(answer) > 12_000:
             raise ModelError("invalid_output")
-        return {"answer": redactor.text(answer), "model": redactor.text(settings.llm_model)}
+        reply: dict[str, str | int] = {
+            "answer": redactor.text(answer),
+            "model": redactor.text(settings.llm_model),
+        }
+        if result.usage is not None:
+            reply["input_tokens"] = result.usage.prompt_tokens
+            reply["output_tokens"] = result.usage.completion_tokens
+        return reply
+    except httpx.TimeoutException:
+        raise HTTPException(502, "解读超时，可能已计费，请先核对服务商记录。") from None
     except (httpx.HTTPError, httpx.InvalidURL, UnicodeError, ValidationError, ModelError):
-        raise HTTPException(502, "未能完成解读，请检查模型设置或稍后重试") from None
+        raise HTTPException(502, "未收到有效的解读结果，可能已计费，请先核对服务商记录。") from None
 
 
 def library_routes(
     root: Path, lookup: Callable[[str], Path], preferences: Preferences
 ) -> APIRouter:
-    store = Library(root)
+    preview = PreviewVectors()
+    store = Library(root, on_pdf_repair=preview.clear)
+    explaining: set[tuple[str, str | None, bytes]] = set()
+    explain_lock = Lock()
     router = APIRouter(prefix="/api/library", dependencies=[Depends(library_errors)])
+    router.include_router(backup_routes(store))
 
     @router.get("")
     def papers() -> list[LibraryPaper]:
         return store.papers()
 
     @router.post("/search")
-    def search(data: FullTextSearch) -> dict[str, object]:
-        corpus = selected_pdfs(store, data.paper_ids, data.pdf_versions)
-        hits = corpus.search(SearchArgs(terms=(data.query,), match="any", limit=data.limit))
+    async def search(data: FullTextSearch, request: Request) -> dict[str, object]:
+        # FastAPI has already consumed the JSON body. The next ASGI event can
+        # signal an aborted fetch, even while a CPU batch runs on another thread.
+        stopped = Event()
+
+        async def disconnect() -> None:
+            while not stopped.is_set():
+                if (await request.receive())["type"] == "http.disconnect":
+                    stopped.set()
+
+        def check() -> None:
+            if stopped.is_set():
+                raise HTTPException(499, "本机查找已取消")
+
+        listener = asyncio.create_task(disconnect())
+        try:
+            return await run_in_threadpool(lookup_passages, data, check)
+        finally:
+            stopped.set()
+            listener.cancel()
+            with suppress(asyncio.CancelledError):
+                await listener
+
+    def lookup_passages(data: FullTextSearch, check: Callable[[], None]) -> dict[str, object]:
+        check()
+        generation = preview.generation
+        corpus = selected_pdfs(store, data.paper_ids, data.pdf_versions, preview=True, check=check)
+        check()
+        try:
+            corpus = corpus.with_retrieval(
+                data.retrieval,
+                preferences.base.embedding_model_dir,
+                preferences.base.reranker_model_dir,
+            )
+            preview.attach(corpus.index, generation)
+            result = corpus.search_ranked(
+                SearchArgs(terms=(data.query,), match="any", limit=data.limit), check=check
+            )
+        except EmbeddingError as exc:
+            raise HTTPException(422, str(exc)) from None
+        check()
+        # Deletion or replacement can finish while ONNX is encoding a large paper,
+        # including in another local process with its own cache generation.
+        assert corpus.pdf_index is not None
+        store.check_pdf_versions(corpus.pdf_index.versions)
+        channels = result.ranking.channels
+        rerank = result.ranking.rerank
         return {
+            **(
+                {
+                    **inference_fields(data.retrieval),
+                    "encoding": {
+                        "passages": channels.encoded_passages,
+                        "queries": channels.encoded_queries,
+                        "scored_pairs": rerank.pairs if rerank else 0,
+                    },
+                }
+                if channels and channels.encoded_queries
+                else {}
+            ),
             "pages": len(corpus.documents),
             "total_pages": sum(
                 {d.pdf.paper_id: d.pdf.total for d in corpus.documents if d.pdf}.values()
             ),
-            "hits": [
-                {
-                    "paper_id": hit.document.pdf.paper_id,
-                    "sha256": hit.document.pdf.sha256,
-                    "title": hit.document.title,
-                    "page": hit.document.pdf.page,
-                    "section": hit.section,
-                    "start": hit.start,
-                    "end": hit.end,
-                    "excerpt": hit.document.text[hit.start : hit.end],
-                    "matched_terms": hit.matched_terms,
-                }
-                for hit in hits
-                if hit.document.pdf
-            ],
+            **explain_search(result, corpus.pdf_index),
         }
 
-    @router.get("/export")
-    def export(format: Literal["ris", "md"] = "ris") -> Response:
+    def export_items(revision: str | None) -> list[LibraryPaper]:
+        # Bind the whole saved catalog, not the visible filter. Editor revisions
+        # exclude scrolling, but Markdown also exports the current page.
         items = store.papers()
+        if revision is not None:
+            rows = sorted(f"{item.revision}:{item.page}" for item in items)
+            if sha256("\n".join(rows).encode("ascii")).hexdigest() != revision:
+                raise LibraryConflict("论文库已变化，请刷新论文库并重新确认导出。")
+        return items
+
+    @router.get("/export/preview")
+    def preview_export(
+        revision: Annotated[str, Query(pattern=r"^[a-f0-9]{64}$")],
+    ) -> dict[str, int]:
+        return {"papers": len(export_items(revision))}
+
+    @router.get("/export")
+    def export(
+        format: Literal["ris", "md", "backup"] = "ris",
+        revision: Annotated[str | None, Query(pattern=r"^[a-f0-9]{64}$")] = None,
+    ) -> Response:
+        if format == "backup":
+            return download_backup(store, revision)
+        items = export_items(revision)
         return Response(
             library_ris(items) if format == "ris" else library_markdown(items),
             media_type="application/x-research-info-systems; charset=utf-8"
@@ -271,23 +417,32 @@ def library_routes(
         data = await read_upload(request)
         return await run_in_threadpool(store.put_pdf, data, title=title)
 
+    @router.get("/{paper_id}")
+    def read_paper(paper_id: LibraryID) -> LibraryPaper:
+        return store.get(paper_id)
+
     @router.patch("/{paper_id}")
-    def edit(paper_id: str, changes: PaperEdit) -> LibraryPaper:
-        return store.edit(paper_id, changes)
+    def edit(
+        paper_id: str, changes: PaperEdit, revision: Revision = None, pdf_digest: FileDigest = None
+    ) -> LibraryPaper:
+        return store.edit(paper_id, changes, revision=revision, pdf_sha256=pdf_digest)
 
     @router.delete("/{paper_id}", status_code=204)
-    def delete(paper_id: str) -> Response:
-        store.delete(paper_id)
+    def delete(paper_id: str, revision: Revision = None) -> Response:
+        store.delete(paper_id, revision=revision)
+        preview.clear()
         return Response(status_code=204)
 
     @router.post("/{paper_id}/pdf")
-    async def attach(paper_id: str, request: Request) -> LibraryPaper:
+    async def attach(paper_id: str, request: Request, revision: Revision = None) -> LibraryPaper:
         data = await read_upload(request)
-        return await run_in_threadpool(store.put_pdf, data, paper_id=paper_id)
+        return await run_in_threadpool(store.put_pdf, data, paper_id=paper_id, revision=revision)
 
     @router.delete("/{paper_id}/pdf")
-    def remove_file(paper_id: str) -> LibraryPaper:
-        return store.remove_pdf(paper_id)
+    def remove_file(paper_id: str, revision: Revision = None) -> LibraryPaper:
+        paper = store.remove_pdf(paper_id, revision=revision)
+        preview.clear()
+        return paper
 
     @router.get("/{paper_id}/pdf")
     def pdf(
@@ -308,13 +463,21 @@ def library_routes(
         )
 
     @router.post("/{paper_id}/download")
-    def download(paper_id: str, data: Permission) -> LibraryPaper:
+    def download(
+        paper_id: str,
+        data: Permission,
+        revision: Revision = None,
+        connection_revision: ConnectionRevision = None,
+    ) -> LibraryPaper:
         paper = store.get(paper_id)
+        paper.check_revision(revision)
         if paper.has_pdf:
+            store.pdf(paper_id, paper.pdf_sha256)
             return paper
         if not data.allow_external:
             raise HTTPException(400, "请先确认联网查找开放全文")
-        key = preferences.settings().openalex_api_key.get_secret_value()
+        current = preferences.settings(revision=connection_revision)
+        key = current.openalex_api_key.get_secret_value()
         with httpx.Client(trust_env=False, follow_redirects=False) as client:
             content = download_pdf(
                 client,
@@ -323,14 +486,39 @@ def library_routes(
                 canonical_url=paper.canonical_url,
                 openalex_key=key,
             )
-        return store.put_pdf(content, paper_id=paper_id)
+        return store.put_pdf(content, paper_id=paper_id, revision=revision)
 
     @router.post("/{paper_id}/explain")
-    def explain(paper_id: str, data: Explain) -> dict[str, str]:
+    def explain(
+        paper_id: str,
+        data: Explain,
+        pdf_digest: FileDigest = None,
+        connection_revision: ConnectionRevision = None,
+        usage: Annotated[Literal["1"] | None, Header(alias="X-ResearchOS-Usage")] = None,
+    ) -> dict[str, str | int]:
         if not data.allow_external:
             raise HTTPException(400, "请先确认将所选文字和问题发送给模型")
-        if not store.get(paper_id).has_pdf:
+        paper = store.get(paper_id)
+        if not paper.has_pdf:
             raise HTTPException(409, "请先下载或导入全文")
-        return explain_selection(data, preferences)
+        if pdf_digest is not None and pdf_digest != paper.pdf_sha256:
+            raise HTTPException(409, "PDF 已更换，请重新打开并确认原文")
+        store.pdf(paper_id, paper.pdf_sha256)
+        settings = preferences.settings(revision=connection_revision)
+        # A closed browser dialog cannot cancel an upstream billable request.
+        # Keep only an in-flight fingerprint, scoped to this app and PDF version.
+        key = (paper.id, paper.pdf_sha256, sha256(data.model_dump_json().encode()).digest())
+        with explain_lock:
+            if key in explaining:
+                raise HTTPException(429, "相同的解读正在进行，未重复发送。")
+            explaining.add(key)
+        try:
+            reply = explain_selection(data, settings)
+            if usage == "1":
+                return reply
+            return {"answer": reply["answer"], "model": reply["model"]}
+        finally:
+            with explain_lock:
+                explaining.remove(key)
 
     return router

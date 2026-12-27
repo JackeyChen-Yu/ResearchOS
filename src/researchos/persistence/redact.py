@@ -6,6 +6,7 @@ CREDENTIAL = re.compile(
     r"|(?:api[_-]?key|access[_-]?token|password)\s*[=:]\s*[^\s,;\"'&]+)"
 )
 LOCAL_PATH = re.compile(r"(?<![:/\w])/(?:Users|home|private/tmp|tmp|var/folders)/[^\s\"'<>]+")
+WINDOWS_PATH = re.compile(r"""(?i)(?<![\w/])(?:[a-z]:[\\/]|\\\\[^\\/ \t]+\\)[^\r\n"'<>|]*""")
 
 
 class Redactor:
@@ -22,6 +23,7 @@ class Redactor:
         for secret in self.secrets:
             text = text.replace(secret, "[REDACTED]")
         text = CREDENTIAL.sub("[REDACTED]", text)
+        text = WINDOWS_PATH.sub("[LOCAL_PATH]", text)
         return LOCAL_PATH.sub("[LOCAL_PATH]", text)
 
     def value(self, value: object) -> object:

@@ -1,0 +1,17 @@
+{
+  "id": "transformers-language-vision-v1",
+  "purpose": "holdout",
+  "question": "比较两篇论文如何把输入构造成序列并使用注意力。分别列出原论文所报告的英德翻译和图像分类的一个主要实验，说明任务、数据集、指标、训练资源和结果。结合这些实验条件，能否根据两篇论文各自的数值判断哪个方法更好？引用各篇原文说明依据和局限。",
+  "papers": [
+    {
+      "arxiv": "1706.03762v7",
+      "title": "Attention Is All You Need",
+      "sha256": "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697"
+    },
+    {
+      "arxiv": "2010.11929v2",
+      "title": "An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale",
+      "sha256": "8ce7b83971a14508ca711a27c875c9b6914c4f6767cf3150fb1ca6c07aa056d6"
+    }
+  ]
+}

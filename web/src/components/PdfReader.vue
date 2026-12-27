@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
-import { BookOpen, ChevronLeft, ChevronRight, Maximize2, Minimize2, Minus, NotebookPen, Plus, Search, X } from 'lucide-vue-next'
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, Minus, NotebookPen, Plus, Search, X } from 'lucide-vue-next'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url'
-import { api } from '../api'
+import { usePdfExplanation } from '../pdfExplanation'
+import { connectionLoaded } from '../api'
+import { editingElsewhere, isFindKey, pageNumber, usableKey } from '../findKeys'
+import { anchoredTop } from '../pdfPosition'
 import { passage, plainPageText, searchKey } from '../pdfText'
 import PdfPage from './PdfPage.vue'
 
-const props = defineProps<{ paperId: string; initialPage: number; expectedDigest?: string }>()
-const emit = defineEmits<{ page: [number]; note: [string] }>()
+const props = defineProps<{
+  paperId: string; initialPage: number; expectedDigest?: string; libraryDigest?: string | null; citation?: string
+  paperTitle?: string; appendNote?: (text: string) => boolean
+}>()
+const emit = defineEmits<{ page: [number]; editNotes: [] }>()
 const path = '/api/library/' + encodeURIComponent(props.paperId)
+const reader = ref<HTMLElement>()
 const stage = ref<HTMLDivElement>()
 const stack = ref<HTMLDivElement>()
 const pdf = shallowRef<PDFDocumentProxy>()
@@ -21,6 +28,7 @@ const width = computed(() => baseWidth.value * zoom.value / 100)
 const renderWidth = ref(1)
 const expanded = ref(false)
 const error = ref('')
+const located = ref<boolean>()
 const defaultRatio = ref(612 / 792)
 const sizes = reactive(new Map<number, number>())
 const visible = reactive(new Set<number>())
@@ -29,14 +37,16 @@ const texts = reactive(new Map<number, string>())
 const text = computed(() => texts.get(page.value) ?? '')
 const rendering = computed(() => !error.value && !texts.has(page.value))
 const selection = shallowRef<{ text: string; page: number } | null>(null)
-const excerpt = computed(() => selection.value?.text || text.value)
-const scope = computed(() => selection.value ? '选区' : '本页')
+const blockedSelection = ref(false)
+const excerpt = computed(() => blockedSelection.value ? '' : selection.value?.text ?? text.value)
+const scope = computed(() => selection.value || blockedSelection.value ? '选区' : '本页')
 let engine: typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 let loading: PDFDocumentLoadingTask | undefined
 let pages: IntersectionObserver | undefined
 let resize: ResizeObserver | undefined
 let paintTimer = 0
 let scrollFrame = 0
+let pinned: { top: number; offset: number } | undefined
 let closed = false
 
 function sheet(number: number) {
@@ -44,7 +54,28 @@ function sheet(number: number) {
 }
 
 function setSize(number: number, ratio: number) {
-  if (Number.isFinite(ratio) && ratio > 0) sizes.set(number, ratio)
+  if (!Number.isFinite(ratio) || ratio <= 0 || ratio === (sizes.get(number) ?? defaultRatio.value)) return
+  const panel = stage.value
+  if (!panel) return
+  // A jump pins its requested sheet, even at the end of a short document.
+  // In free reading only correct changes strictly above the visible sheet.
+  const position = pinned
+  const held = atJump(panel)
+  const index = held ? page.value : pageAt(panel.scrollTop)
+  const target = sheet(index)
+  const priorWidth = width.value
+  const before = { scroll: panel.scrollTop, sheet: target?.offsetTop ?? 0, offset: held ? position?.offset : undefined }
+  sizes.set(number, ratio)
+  if (!target || (!held && number >= index)) return
+  void nextTick(() => {
+    if (closed || position !== pinned || priorWidth !== width.value || target !== sheet(index)) return
+    const next = anchoredTop(before, {
+      sheet: target.offsetTop, scroll: panel.scrollTop, max: panel.scrollHeight - panel.clientHeight,
+    })
+    if (next === null) return
+    panel.scrollTop = next
+    if (held && position) position.top = panel.scrollTop
+  })
 }
 
 function selectPage(number: number) {
@@ -72,12 +103,29 @@ function pageAt(offset: number) {
   return first
 }
 
+// Several landscape sheets can fit in one viewport. A jump selects a specific
+// sheet, even when scrollTop is clamped and a different sheet covers the center.
+function jump(panel: HTMLElement, number: number, top: number) {
+  panel.scrollTop = top
+  pinned = { top: panel.scrollTop, offset: top - (sheet(number)?.offsetTop ?? top) }
+  selectPage(number)
+}
+
+function atJump(panel: HTMLElement) {
+  return pinned !== undefined && Math.abs(panel.scrollTop - pinned.top) < 1
+}
+
 function followScroll() {
   if (!total.value || scrollFrame) return
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0
     const panel = stage.value
-    if (panel) selectPage(pageAt(panel.scrollTop + panel.clientHeight / 2))
+    if (!panel || atJump(panel)) return
+    pinned = undefined
+    targetMatch = undefined
+    if (panel.scrollTop <= 0) selectPage(1)
+    else if (panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 1) selectPage(total.value)
+    else selectPage(pageAt(panel.scrollTop + panel.clientHeight / 2))
   })
 }
 
@@ -86,8 +134,7 @@ function scrollToPage(number: number) {
   const element = sheet(number)
   if (!panel || !element) return
   visible.add(number)
-  panel.scrollTop = element.offsetTop
-  selectPage(number)
+  jump(panel, number, element.offsetTop)
 }
 
 async function openPdf() {
@@ -96,8 +143,9 @@ async function openPdf() {
     engine = await import('pdfjs-dist/legacy/build/pdf.mjs')
     if (closed) return
     engine.GlobalWorkerOptions.workerSrc = workerUrl
+    const digest = props.expectedDigest ?? props.libraryDigest
     loading = engine.getDocument({
-      url: path + '/pdf' + (props.expectedDigest ? '?sha256=' + encodeURIComponent(props.expectedDigest) : ''),
+      url: path + '/pdf' + (digest ? '?sha256=' + encodeURIComponent(digest) : ''),
       withCredentials: true, enableXfa: false, disableWorkerRendering: true,
       cMapUrl: '/assets/pdfjs/cmaps/', cMapPacked: true, iccUrl: '/assets/pdfjs/iccs/',
       standardFontDataUrl: '/assets/pdfjs/standard_fonts/', wasmUrl: '/assets/pdfjs/wasm/',
@@ -131,12 +179,16 @@ async function openPdf() {
       }
     }, { root: stage.value, rootMargin: '480px 0px' })
     for (const element of Array.from(stack.value?.children ?? [])) pages.observe(element)
-    scrollToPage(Math.min(total.value, Math.max(1, props.initialPage || 1)))
+    // Restoring the saved location is not a new progress write.
+    page.value = Math.min(total.value, Math.max(1, props.initialPage || 1))
+    scrollToPage(page.value)
   } catch (reason) {
     if (closed) return
     error.value = props.expectedDigest ? '原 PDF 已移除、更换或无法打开。仍可展开查看原文片段。'
       : reason instanceof Error && reason.name === 'PasswordException'
-      ? '文件已加密，请导入解密后的 PDF。' : '无法打开 PDF，请检查文件是否完整。'
+      ? '文件已加密，请导入解密后的 PDF。' : props.libraryDigest
+        ? 'PDF 已移除、更换或无法打开，请返回论文列表并刷新。'
+        : '无法打开 PDF，请检查文件是否完整。'
     await loading?.destroy()
   }
 }
@@ -146,7 +198,9 @@ async function resizePages(value: number, nextWidth: number, clientX?: number, c
   if (!panel || (zoom.value === value && baseWidth.value === nextWidth)) return
   const box = panel.getBoundingClientRect()
   const x = clientX !== undefined ? Math.min(box.width, Math.max(0, clientX - box.left)) : panel.clientWidth / 2
-  const y = clientY !== undefined ? Math.min(box.height, Math.max(0, clientY - box.top)) : panel.clientHeight / 3
+  const target = atJump(panel) ? sheet(page.value) : undefined
+  const y = clientY !== undefined ? Math.min(box.height, Math.max(0, clientY - box.top))
+    : target ? Math.max(0, target.offsetTop - panel.scrollTop) : panel.clientHeight / 3
   const offset = panel.scrollTop + y
   const number = pageAt(offset)
   const before = sheet(number)
@@ -159,6 +213,13 @@ async function resizePages(value: number, nextWidth: number, clientX?: number, c
   if (after) {
     panel.scrollTop = after.offsetTop + after.offsetHeight * vertical - y
     panel.scrollLeft = after.offsetLeft + after.offsetWidth * horizontal - x
+    if (target && target.offsetTop < panel.scrollTop + panel.clientHeight &&
+        target.offsetTop + target.offsetHeight > panel.scrollTop) {
+      pinned = { top: panel.scrollTop, offset: panel.scrollTop - target.offsetTop }
+    } else {
+      pinned = undefined
+      followScroll()
+    }
   }
   window.clearTimeout(paintTimer)
   paintTimer = window.setTimeout(() => { renderWidth.value = width.value }, 120)
@@ -204,20 +265,50 @@ function nativePinch(event: Event) {
 }
 
 function capture() {
+  // showModal makes the reader inert. Chromium may then report a non-collapsed
+  // range with no text. The disclosure has already frozen the original passage.
+  if (dialog.value?.open) return
   const current = window.getSelection()
+  const panel = stage.value
+  // Ignore selections in the notes editor, search fields and other controls.
+  // A virtualized page may disappear during a drag. After a rejected selection,
+  // require a new single-page range or an explicit clear before using a whole page.
+  if (!panel || !current || current.isCollapsed ||
+      !Array.from({ length: current.rangeCount }, (_, i) => current.getRangeAt(i)).some(range => range.intersectsNode(panel))) {
+    selection.value = null
+    return
+  }
   function pageOf(node: Node | null) {
     const element = node instanceof Element ? node : node?.parentElement
-    const source = element?.closest<HTMLElement>('.sheet')
-    return source && stage.value?.contains(source) ? Number(source.dataset.page) : null
+    const source = element?.closest('.textLayer')?.closest<HTMLElement>('.sheet')
+    return source && panel?.contains(source) ? Number(source.dataset.page) : null
   }
-  const start = pageOf(current?.anchorNode ?? null)
-  const selected = current?.toString().trim()
-  selection.value = start && selected && pageOf(current?.focusNode ?? null) === start
-    ? { page: start, text: selected } : null
+  const start = pageOf(current.anchorNode)
+  const samePage = current.rangeCount === 1 && start && pageOf(current.focusNode) === start
+  const selected = samePage ? current.toString().trim() : ''
+  selection.value = start && selected ? { page: start, text: selected } : null
+  blockedSelection.value = !selection.value
+}
+function clearSelection() {
+  window.getSelection()?.removeAllRanges()
+  selection.value = null
+  blockedSelection.value = false
+  stage.value?.focus()
+}
+function currentPassage() {
+  // selectionchange is asynchronous. Check the actual range before either action.
+  capture()
+  if (!excerpt.value) return null
+  return { text: excerpt.value, page: selection.value?.page ?? page.value }
 }
 
-const searching = ref(false)
+const tool = ref<'find' | 'jump'>()
+const findButton = ref<HTMLButtonElement>()
 const findBox = ref<HTMLInputElement>()
+const pageButton = ref<HTMLButtonElement>()
+const pageBox = ref<HTMLInputElement>()
+const requestedPage = ref('')
+const invalidPage = ref(false)
 const keyword = ref('')
 const matches = ref<number[]>([])
 const scanned = ref(0)
@@ -232,17 +323,36 @@ function scrollMatch() {
   if (!first) return
   const rect = first.getBoundingClientRect()
   const area = stage.value.getBoundingClientRect()
-  stage.value.scrollTop = Math.max(
+  jump(stage.value, targetMatch, Math.max(
     sheet(targetMatch)?.offsetTop ?? 0,
     stage.value.scrollTop + rect.top - area.top - stage.value.clientHeight / 3,
-  )
-  selectPage(targetMatch)
+  ))
   if (rect.left < area.left || rect.right > area.right) stage.value.scrollLeft += rect.left - area.left - 24
   targetMatch = undefined
 }
 
-function pageReady(number: number, content: string) {
+function revealCitation() {
+  const panel = stage.value
+  const target = sheet(props.initialPage)
+  const line = target?.querySelector('.citation-line')
+  if (!panel || !target || !line || !atJump(panel) || page.value !== props.initialPage || tool.value || selection.value) return
+  // Respect scrolling while the page was rendering. Only move within the target page.
+  const initial = Math.min(target.offsetTop, panel.scrollHeight - panel.clientHeight)
+  if (Math.abs(panel.scrollTop - initial) > 2) return
+  const top = line.getBoundingClientRect().top - panel.getBoundingClientRect().top
+  if (top > panel.clientHeight * 0.75) {
+    jump(panel, props.initialPage, Math.min(panel.scrollTop + top - panel.clientHeight / 3,
+      target.offsetTop + target.offsetHeight - panel.clientHeight / 2 - 1))
+  }
+}
+
+function pageReady(number: number, content: string, marked: boolean) {
   texts.set(number, content)
+  if (props.expectedDigest && props.citation && number === props.initialPage) {
+    const first = located.value === undefined
+    located.value = marked
+    if (first && marked) void nextTick(revealCitation)
+  }
   if (number === targetMatch) scrollMatch()
 }
 function resetSearch() {
@@ -252,11 +362,58 @@ function resetSearch() {
   targetMatch = undefined
   activeKey.value = ''
 }
-async function toggleSearch() {
-  searching.value = !searching.value
+function closeTool(focusStage = false) {
+  const trigger = tool.value === 'find' ? findButton : pageButton
+  tool.value = undefined
   resetSearch()
-  await nextTick()
-  findBox.value?.focus()
+  void nextTick(() => (focusStage ? stage.value : trigger.value)?.focus())
+}
+function openTool(name: 'find' | 'jump') {
+  if (tool.value !== name) resetSearch()
+  tool.value = name
+  if (name === 'jump') {
+    requestedPage.value = String(page.value)
+    invalidPage.value = false
+  }
+  void nextTick(() => {
+    const box = name === 'find' ? findBox.value : pageBox.value
+    box?.focus()
+    box?.select()
+  })
+}
+function goToPage() {
+  const number = pageNumber(requestedPage.value, total.value)
+  if (!number) {
+    invalidPage.value = true
+    pageBox.value?.focus()
+    pageBox.value?.select()
+    return
+  }
+  scrollToPage(number)
+  closeTool(true)
+}
+function readerKeys(event: KeyboardEvent) {
+  const root = reader.value
+  if (!root || !total.value || !usableKey(event) || root.closest('[inert]')) return
+  const modal = root.closest('dialog')
+  const target = event.target instanceof Node ? event.target : null
+  // A report preview may itself be above a citation drawer. Only its own
+  // controls may act, never a covered reader or an unrelated modal.
+  if (modal ? !modal.open || !modal.contains(target) : document.querySelector('dialog[open]')) return
+  if (isFindKey(event) && !editingElsewhere(target, findBox.value)) {
+    event.preventDefault()
+    openTool('find')
+  } else if (tool.value && event.key === 'Escape' && (modal || root.contains(target)) &&
+      !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+    event.preventDefault()
+    closeTool()
+  }
+}
+function findEnter(event: KeyboardEvent) {
+  if (!usableKey(event) || event.metaKey || event.ctrlKey || event.altKey) return
+  event.preventDefault()
+  if (event.shiftKey && matches.value.length) nextMatch(-1)
+  else void find()
 }
 function nextMatch(direction: number) {
   const hits = matches.value
@@ -300,39 +457,42 @@ const fragment = ref('')
 const fragmentPage = ref(1)
 const truncated = ref(false)
 const question = ref('')
-const pending = ref(false)
-const explanation = ref<{ answer: string; model: string }>()
-const explainError = ref('')
-let request: AbortController | undefined
-function note(value: string, label: string, number = selection.value?.page ?? page.value) {
-  emit('note', '第 ' + number + ' 页 · ' + label + '\n' + value)
+const { attempt, send, dismiss, close, addToNotes } = usePdfExplanation(props.paperId, props.libraryDigest)
+const explainLabel = computed(() => {
+  switch (attempt.value?.state) {
+    case 'pending': return '查看解读进度'
+    case 'done': return '查看解读结果'
+    case 'uncertain': return '核对上次解读'
+    case 'rejected': return '查看解读提示'
+    default: return '解读' + scope.value
+  }
+})
+function extract() {
+  const source = currentPassage()
+  if (source) props.appendNote?.('第 ' + source.page + ' 页 · 原文摘录\n' + source.text)
 }
 function showExplain() {
-  fragmentPage.value = selection.value?.page ?? page.value
-  fragment.value = passage(excerpt.value)
-  truncated.value = fragment.value.length < excerpt.value.length
-  question.value = '请解释这段文字的核心观点、依据与局限。'
-  explanation.value = undefined
-  explainError.value = ''
+  const previous = attempt.value
+  const source = previous ?? currentPassage()
+  if (!source) return
+  fragmentPage.value = source.page
+  fragment.value = previous?.text ?? passage(source.text)
+  truncated.value = previous?.truncated ?? (fragment.value.length < source.text.length)
+  question.value = previous?.question ?? '请解释这段文字的核心观点、依据与局限。'
   dialog.value?.showModal()
 }
-async function explain() {
-  if (pending.value || !question.value.trim()) return
-  pending.value = true
-  explainError.value = ''
-  request = new AbortController()
-  try {
-    explanation.value = await api(path + '/explain', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: request.signal,
-      body: JSON.stringify({
-        page: fragmentPage.value, text: fragment.value, question: question.value.trim(), allow_external: true,
-      }),
-    })
-  } catch (reason) {
-    if (!request.signal.aborted) explainError.value = (reason as Error).message
-  } finally {
-    pending.value = false
-  }
+function explain() {
+  if (blockedSelection.value || !connectionLoaded.value || attempt.value || !question.value.trim()) return
+  void send({
+    page: fragmentPage.value, text: fragment.value, question: question.value.trim(), truncated: truncated.value,
+  }, props.paperTitle)
+}
+function closeExplain() {
+  close()
+  dialog.value?.close()
+}
+function noteExplanation() {
+  if (props.appendNote && addToNotes(props.appendNote)) dialog.value?.close()
 }
 
 onMounted(() => {
@@ -346,6 +506,7 @@ onMounted(() => {
   panel.addEventListener('gestureend', endGesture, { passive: false })
   panel.addEventListener('wheel', pinchWheel, { passive: false })
   window.addEventListener('researchos:pdf-magnify', nativePinch)
+  window.addEventListener('keydown', readerKeys)
   document.addEventListener('selectionchange', capture)
   void openPdf()
 })
@@ -362,49 +523,76 @@ onBeforeUnmount(() => {
   stage.value?.removeEventListener('gestureend', endGesture)
   stage.value?.removeEventListener('wheel', pinchWheel)
   window.removeEventListener('researchos:pdf-magnify', nativePinch)
+  window.removeEventListener('keydown', readerKeys)
   document.removeEventListener('selectionchange', capture)
-  request?.abort()
   void loading?.destroy()
 })
 </script>
 
 <template>
-  <section class="pdf-reader card" :class="{ expanded }" aria-label="PDF 阅读器" data-testid="pdf-reader">
+  <section ref="reader" class="pdf-reader card" :class="{ expanded }" aria-label="PDF 阅读器" data-testid="pdf-reader">
     <div class="reader-tools">
-      <span aria-label="阅读页码">第 {{ page }} / {{ total || '…' }} 页</span>
+      <button ref="pageButton" class="fit page-number" type="button" :disabled="!total"
+        :aria-expanded="tool === 'jump'" :aria-label="'跳至指定页，当前第 ' + page + ' 页，共 ' + (total || '…') + ' 页'"
+        title="跳至指定页" @click="tool === 'jump' ? closeTool() : openTool('jump')">
+        <span aria-label="阅读页码" aria-live="polite" aria-atomic="true">第 {{ page }} / {{ total || '…' }} 页</span>
+        <ChevronDown :size="13" />
+      </button>
       <div class="tools">
         <button class="icon-button" aria-label="缩小" title="缩小" :disabled="zoom <= 50" @click="magnify(zoom - 25)"><Minus /></button>
         <button class="fit" aria-label="适合宽度" title="适合宽度" @click="magnify(100)">{{ zoom === 100 ? '适宽' : zoom + '%' }}</button>
         <button class="icon-button" aria-label="放大" title="放大" :disabled="zoom >= 300" @click="magnify(zoom + 25)"><Plus /></button>
       </div>
       <div class="tools">
-        <button class="icon-button" aria-label="搜索全文" title="搜索全文" :aria-pressed="searching" :disabled="!total" @click="toggleSearch"><Search /></button>
+        <button ref="findButton" class="icon-button" aria-label="搜索全文" title="搜索全文（⌘F / Ctrl+F）"
+          aria-keyshortcuts="Meta+f Control+f" :aria-expanded="tool === 'find'" :disabled="!total"
+          @click="tool === 'find' ? closeTool() : openTool('find')"><Search /></button>
         <button class="icon-button" :aria-label="expanded ? '收起阅读' : '展开阅读'" :title="expanded ? '收起阅读' : '展开阅读'" @click="expanded = !expanded"><Minimize2 v-if="expanded" /><Maximize2 v-else /></button>
       </div>
     </div>
-    <form v-if="searching" class="find" role="search" @submit.prevent="find" @keydown.esc="toggleSearch">
-      <input ref="findBox" v-model="keyword" aria-label="搜索关键词" type="search" maxlength="200" placeholder="在全文中查找" @input="resetSearch">
+    <form v-if="tool === 'jump'" class="find" aria-label="按 PDF 页码跳转" @submit.prevent="goToPage">
+      <input ref="pageBox" v-model="requestedPage" aria-label="目标页码" type="text" inputmode="numeric"
+        :aria-invalid="invalidPage" :placeholder="'1 至 ' + total" maxlength="7" @input="invalidPage = false">
+      <button class="text-button">跳转</button>
+      <button type="button" class="icon-button" aria-label="取消跳转" @click="closeTool()"><X /></button>
+      <p v-if="invalidPage" class="muted" role="alert">请填写 1 至 {{ total }} 之间的整数页码。</p>
+    </form>
+    <form v-else-if="tool === 'find'" class="find" role="search" aria-label="在当前 PDF 中查找" @submit.prevent="find">
+      <input ref="findBox" v-model="keyword" aria-label="搜索关键词" type="search" maxlength="200" placeholder="在全文中查找"
+        @input="resetSearch" @keydown.enter="findEnter">
       <button class="text-button" :disabled="!keyword.trim()">查找</button>
       <div class="tools">
-        <button type="button" class="icon-button" aria-label="上一个匹配页" :disabled="!matches.length" @click="nextMatch(-1)"><ChevronLeft /></button>
-        <button type="button" class="icon-button" aria-label="下一个匹配页" :disabled="!matches.length" @click="nextMatch(1)"><ChevronRight /></button>
-        <button type="button" class="icon-button" aria-label="关闭搜索" @click="toggleSearch"><X /></button>
+        <button type="button" class="icon-button" aria-label="上一个匹配页" title="上一个匹配页（⇧Enter）"
+          :disabled="!matches.length" @click="nextMatch(-1)"><ChevronLeft /></button>
+        <button type="button" class="icon-button" aria-label="下一个匹配页" title="下一个匹配页（Enter）"
+          :disabled="!matches.length" @click="nextMatch(1)"><ChevronRight /></button>
+        <button type="button" class="icon-button" aria-label="关闭搜索" title="关闭搜索（Esc）" @click="closeTool()"><X /></button>
       </div>
-      <p v-if="scanned" class="muted" role="status">
+      <p v-if="scanned" class="muted" role="status" :aria-live="scanned === total ? 'polite' : 'off'">
         {{ matches.length ? matches.length + ' 页匹配' : scanned === total ? '无匹配页' : '查找中…' }}
         <span v-if="scanned < total"> · 已查 {{ scanned }} / {{ total }} 页</span>
         <span v-if="skipped"> · {{ skipped }} 页读取失败</span>
+        <span v-if="matches.length > 1"> · Enter 下一匹配页 · ⇧Enter 上一匹配页</span>
       </p>
     </form>
     <div v-if="!expectedDigest" class="extract">
       <div class="tools">
-        <button class="text-button" :disabled="!excerpt" @mousedown.prevent @click="note(excerpt, '原文摘录')"><NotebookPen />摘录{{ scope }}</button>
-        <button class="text-button" :disabled="!excerpt || pending" @mousedown.prevent @click="showExplain"><BookOpen />解读{{ scope }}</button>
+        <button class="text-button" :disabled="!excerpt" @mousedown.prevent @click="extract"><NotebookPen />摘录{{ scope }}</button>
+        <button class="text-button" :disabled="!attempt && (!excerpt || !libraryDigest || !connectionLoaded)" @mousedown.prevent @click="showExplain"><BookOpen />{{ explainLabel }}</button>
       </div>
-      <span v-if="rendering" class="muted" role="status">正在读取第 {{ page }} 页…</span>
+      <template v-if="blockedSelection">
+        <span class="muted" role="status">请在同一页内选择文字。跨页、越界或空白选区无法摘录或解读。</span>
+        <button class="text-button" @click="clearSelection">清除选区</button>
+      </template>
+      <span v-else-if="rendering" class="muted" role="status">正在读取第 {{ page }} 页…</span>
       <span v-else-if="selection" class="muted">已选 {{ selection.text.length }} 字</span>
       <span v-else-if="text" class="muted">拖选原文可摘录片段</span>
       <span v-else-if="!error" class="muted">本页无可提取文字</span>
+    </div>
+    <div v-else-if="citation && !error" class="extract muted" role="status">
+      <span v-if="located">蓝色标出第 {{ initialPage }} 页引文所在行，可能包含相邻文字。</span>
+      <span v-else-if="located === false">第 {{ initialPage }} 页未能唯一定位完整引文，请展开原文片段核对。</span>
+      <span v-else>正在定位第 {{ initialPage }} 页引文…</span>
     </div>
     <div ref="stage" class="stage" tabindex="0" aria-label="连续阅读 PDF" :aria-busy="rendering"
       @scroll.passive="followScroll" @pointerdown="selection = null">
@@ -415,34 +603,53 @@ onBeforeUnmount(() => {
         <div v-for="number in total" :key="number" class="sheet" :data-page="number"
           :style="{ aspectRatio: String(sizes.get(number) ?? defaultRatio) }">
           <PdfPage v-if="visible.has(number) && pdf" :engine="engine" :pdf="pdf" :number="number"
-            :width="width" :render-width="renderWidth" :keyword="activeKey"
+            :citation="expectedDigest && number === initialPage ? citation : undefined"
+            :width="width" :render-width="renderWidth" :keyword="activeKey" :selected="selection?.page === number"
             @size="setSize" @ready="pageReady" />
         </div>
       </div>
     </div>
-    <dialog v-if="!expectedDigest" ref="dialog" class="explain" aria-labelledby="reader-explain-title" @close="request?.abort()">
+    <dialog v-if="!expectedDigest" ref="dialog" class="explain" aria-labelledby="reader-explain-title"
+      @cancel.prevent="closeExplain" @close="capture">
       <div class="controls-head">
         <h2 id="reader-explain-title">解读第 {{ fragmentPage }} 页</h2>
-        <button class="icon-button" aria-label="关闭解读" @click="dialog?.close()"><X /></button>
+        <button class="icon-button" aria-label="关闭解读" @click="closeExplain"><X /></button>
       </div>
       <details>
         <summary>查看发送的原文 · {{ fragment.length }} 字{{ truncated ? '（已截取）' : '' }}</summary>
         <p>{{ fragment }}</p>
       </details>
-      <form v-if="!explanation" @submit.prevent="explain">
-        <textarea v-model="question" :readonly="pending" aria-label="向模型提问" maxlength="2000" required rows="3"></textarea>
-        <p v-if="explainError" role="alert" class="notice danger">{{ explainError }}</p>
-        <button class="button primary compact" :disabled="pending || !question.trim()">{{ pending ? '正在解读…' : '开始解读' }}</button>
-      </form>
-      <template v-else>
-        <p><strong>{{ question }}</strong></p>
-        <p class="answer">{{ explanation.answer }}</p>
-        <p class="muted">{{ explanation.model }} · 模型解读，请结合原文核对。</p>
+      <template v-if="attempt?.state === 'done'">
+        <p><strong>{{ attempt.question }}</strong></p>
+        <p class="answer">{{ attempt.answer }}</p>
+        <p class="muted">{{ attempt.model }} · {{ attempt.usage }} · 费用以服务商账单为准。请结合原文核对。</p>
+        <p v-if="attempt.noteFailed" role="alert" class="notice">上次添加会使笔记超过 20000 字，笔记未改动。可直接复制回答，或先收起并缩短笔记，再从「查看解读结果」加入，无需重新请求模型。结果仅在本次会话中保留。</p>
+        <p v-else class="muted">关闭后仍可在本窗口查看。要保留回答，请加入笔记并保存。想解读其他段落时，请先清除本次结果。</p>
         <div class="control-actions">
-          <button class="button secondary compact" @click="explanation = undefined">重新提问</button>
-          <button class="button primary compact" @click="note(question + '\n' + explanation.answer, '模型解读', fragmentPage); dialog?.close()">解读加入笔记</button>
+          <button class="text-button" @click="dismiss(); closeExplain()">清除解读结果</button>
+          <template v-if="attempt.noteFailed">
+            <button class="button secondary compact" @click="closeExplain(); emit('editNotes')">收起并编辑笔记</button>
+          </template>
+          <button v-else class="button secondary compact" :disabled="blockedSelection" @click="dismiss">就原段落重新提问</button>
+          <button class="button primary compact" @click="noteExplanation">解读加入笔记</button>
         </div>
       </template>
+      <form v-else @submit.prevent="explain">
+        <textarea v-model="question" :readonly="!!attempt" aria-label="向模型提问" maxlength="2000" required rows="3"></textarea>
+        <p id="explanation-cost" class="muted"><strong>每次解读最多 1 次模型请求，可能单独计费。</strong>仅向当前模型发送页码、上方原文和本次问题，不发送笔记或 PDF 文件。</p>
+        <template v-if="attempt && attempt.state !== 'pending'">
+          <p role="alert" class="notice danger">{{ attempt.error }}<template v-if="attempt.state === 'uncertain'"> 再次发送可能重复计费。</template></p>
+          <button class="button secondary compact" type="button" @click="dismiss">
+            {{ attempt.state === 'uncertain' ? '我已了解，重新准备' : '返回编辑' }}
+          </button>
+        </template>
+        <template v-else>
+          <p v-if="blockedSelection" class="muted" role="status">请先关闭解读，重新选择同一页中的文字。</p>
+          <p v-if="attempt" class="muted" role="status">关闭窗口不会取消已发送的请求，可在本次会话中返回这篇论文查看结果。</p>
+          <button class="button primary compact" :disabled="blockedSelection || !!attempt || !question.trim()" aria-describedby="explanation-cost"
+            @click="$event.detail > 1 && $event.preventDefault()">{{ attempt ? '正在解读…' : '开始解读' }}</button>
+        </template>
+      </form>
     </dialog>
   </section>
 </template>
@@ -454,9 +661,10 @@ onBeforeUnmount(() => {
 .reader-tools, .extract { justify-content: space-between; }
 .reader-tools { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .icon-button { color: var(--text); }
-.icon-button[aria-pressed=true] { background: var(--tint); color: var(--accent); }
+.reader-tools [aria-expanded=true], .icon-button[aria-pressed=true] { background: var(--tint); color: var(--accent); }
 .icon-button :deep(svg) { width: 17px; height: 17px; }
 .fit { padding: 0 5px; min-width: 50px; height: 30px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); color: var(--text); font-size: 12px; }
+.page-number { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 .find input { background: var(--field); color: var(--text); height: 30px; min-height: 30px; border: 1px solid var(--edge); border-radius: 7px; padding: 0 8px; }
 .find input { min-width: 100px; flex: 1; font-size: 13px; }
 .find p { width: 100%; }

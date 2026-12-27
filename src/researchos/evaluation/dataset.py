@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from hashlib import sha256
@@ -101,21 +102,53 @@ class FrozenDataset:
         return cls(root, manifest, tasks, corpora)
 
     def labels(self) -> dict[str, Label]:
-        labels = unique(read_rows(self.root / "grader_only.jsonl", Label))
+        path = self.root / "grader_only.jsonl"
+        raw = path.read_bytes()
+        if sha256(raw).hexdigest() != self.manifest.sha256["grader_only.jsonl"]:
+            raise ValueError("冻结评分文件发生变化，无法继续评分")
+        labels = unique(
+            Label.model_validate_json(line)
+            for line in raw.decode("utf-8-sig").split("\n")
+            if line.strip()
+        )
         if labels.keys() != {task.id for task in self.tasks}:
             raise ValueError("题目与评分标签 ID 不匹配")
         return labels
+
+    def validate_grading(self) -> None:
+        """Validate privately before spending. No grader inputs enter the public graph."""
+        try:
+            labels = self.labels()
+            for task in self.tasks:
+                label = labels[task.id]
+                docs = self.corpora[task.corpus_id].documents
+                sources = {doc.id for doc in docs}
+                if len(sources) != len(docs) or len({a.id for a in label.aspects}) != len(
+                    label.aspects
+                ):
+                    raise ValueError
+                for aspect in label.aspects:
+                    if not aspect.id or any(
+                        not g or not sources.issuperset(g) for g in aspect.source_groups
+                    ):
+                        raise ValueError
+                    for pattern in aspect.patterns:
+                        if not pattern or re.compile(pattern, re.IGNORECASE).search(""):
+                            raise ValueError
+                for forbidden in label.forbidden:
+                    re.compile(forbidden, re.IGNORECASE)
+        except (ValueError, re.error, OverflowError, RecursionError):
+            raise ValueError("冻结评分文件校验失败，请检查标注、来源与匹配规则") from None
 
     def corpus_for(self, task: PublicTask) -> LocalCorpus:
         return LocalCorpus(list(self.corpora[task.corpus_id].documents))
 
 
 def read_rows[T: Contract](path: Path, schema: type[T]) -> tuple[T, ...]:
-    return tuple(
-        schema.model_validate_json(line)
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    )
+    # JSON strings may contain NEL and Unicode line/paragraph separators. Only
+    # physical line endings delimit JSONL records. Avoid a second full-file copy.
+    with path.open("r", encoding="utf-8-sig") as stream:
+        return tuple(schema.model_validate_json(line) for line in stream if line.strip())
 
 
 def unique[T: PublicTask | Corpus | Label](rows: Iterable[T]) -> dict[str, T]:

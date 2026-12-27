@@ -1,30 +1,55 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useDrafts } from '../drafts'
 import { ArrowUp, ChevronDown, MessageCircle, Pin, PinOff, Trash2 } from 'lucide-vue-next'
-import { api, ApiError, post, type Conversation, type Report } from '../api'
+import { api, ApiError, connectionLoaded, type Conversation, type Report } from '../api'
+import { count } from '../runUsage'
 
 const props = defineProps<{ runId: string; report: Report }>()
 const emit = defineEmits<{ evidence: [id: string] }>()
 // ReportView keys this component by run so drafts stay with one report.
-const path = `/api/runs/${props.runId}/conversation`
+const runId = props.runId
+const path = `/api/runs/${encodeURIComponent(runId)}/conversation`
+let attached = true
+onBeforeUnmount(() => { attached = false })
+const current = () => attached && props.runId === runId
 const online = computed(() => props.report.mode !== 'offline')
+const hasGaps = computed(() => props.report.comparison?.papers.some(
+  paper => Object.values(paper.cells).filter(Boolean).length < 6,
+))
 const references = computed(() => new Map(props.report.references.map(item => [item.number, item])))
 const expanded = ref(false)
 const conversation = ref<Conversation>()
 const pinned = computed(() => conversation.value?.pinned_turn)
-const draft = ref('')
-const historyLimit = ref<0 | 3 | 6>(6)
+const drafts = useDrafts()
+drafts.restoreReceipt(runId)
+const prior = drafts.state.followups.get(runId)
+const draft = ref(prior?.text ?? '')
+const historyLimit = ref<0 | 3 | 6>(prior?.limit ?? 6)
+const sending = computed(() => drafts.state.sending.has(runId))
+const uncertain = computed(() => drafts.state.uncertain.get(runId))
+const recoveredTurn = ref<number>()
+watch([draft, historyLimit], ([text, limit]) => drafts.saveFollowup(runId, { text, limit }))
+const historyCount = computed(() => Math.min(historyLimit.value, conversation.value?.turns.length ?? 0))
 type Action = 'send' | 'clear' | 'pin'
-const pending = ref<'load' | Action | null>(null)
+const localAction = ref<'load' | Action | null>(null)
+const pending = computed(() => sending.value ? 'send' : localAction.value)
 const error = ref('')
 const transcript = ref<HTMLOListElement>()
 const confirmation = ref<HTMLDialogElement>()
 const canSend = computed(() =>
-  !pending.value && !!conversation.value && !!draft.value.trim(),
+  expanded.value && (!online.value || connectionLoaded.value) && !pending.value &&
+    !uncertain.value && !!conversation.value && !!draft.value.trim(),
 )
 
 function sources(numbers: number[]) {
   return numbers.map(number => references.value.get(number)).filter(item => item !== undefined)
+}
+
+function usage(turn: Conversation['turns'][number]) {
+  const input = count(turn.input_tokens), output = count(turn.output_tokens)
+  return input != null && output != null
+    ? '输入 ' + input + ' · 输出 ' + output + ' Token' : 'Token 用量未知'
 }
 
 async function showTurn(number?: number) {
@@ -39,15 +64,38 @@ async function showTurn(number?: number) {
 }
 
 async function load() {
-  pending.value = 'load'
+  if (!current()) return
+  localAction.value = 'load'
   error.value = ''
   try {
-    conversation.value = await api<Conversation>(path, { cache: 'no-store' })
-    await showTurn()
+    const result = await api<Conversation>(path, { cache: 'no-store' })
+    if (!current()) return
+    conversation.value = result
+    const receipt = uncertain.value
+    const index = receipt ? result.turns.findIndex(turn => turn.receipt === receipt) : -1
+    if (index >= 0) {
+      drafts.clearReceipt(runId)
+      drafts.state.followups.delete(runId)
+      draft.value = ''
+      recoveredTurn.value = index + 1
+    }
+    await showTurn(recoveredTurn.value)
   } catch (reason) {
     conversation.value = undefined
     error.value = (reason as Error).message
-  } finally { pending.value = null }
+  } finally { localAction.value = null }
+}
+
+// A prior instance may finish sending after the user revisits this report.
+if (sending.value) {
+  watch(sending, async () => {
+    const unresolved = drafts.state.followups.has(runId)
+    if (!unresolved) draft.value = ''
+    if (expanded.value) await load()
+    if (unresolved && !uncertain.value && !recoveredTurn.value && !error.value) {
+      error.value = '未能确认追问结果。请核对对话记录后再决定是否重试。'
+    }
+  }, { once: true })
 }
 
 function toggle() {
@@ -58,17 +106,37 @@ function toggle() {
 }
 
 async function update(action: Action, pinnedTurn: number | null = null) {
-  if (pending.value || !conversation.value || (action === 'send' && !canSend.value)) return
+  if (!current() || pending.value || uncertain.value || !conversation.value || (action === 'send' && !canSend.value)) return
   const { revision } = conversation.value
-  pending.value = action
+  const receipt = action === 'send' && online.value ? crypto.randomUUID().replaceAll('-', '') : ''
+  recoveredTurn.value = undefined
+  localAction.value = action
   error.value = ''
   confirmation.value?.close()
   try {
     if (action === 'send') {
-      conversation.value = await post<Conversation>(path, {
-        question: draft.value.trim(), revision, history_limit: historyLimit.value,
-        allow_external: online.value,
+      drafts.state.sending.add(runId)
+      if (receipt) drafts.rememberReceipt(runId, receipt)
+      const result = await api<Conversation>(path, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(receipt ? { 'X-ResearchOS-Followup': receipt } : {}),
+        },
+        body: JSON.stringify({
+          question: draft.value.trim(), revision, history_limit: historyLimit.value,
+          allow_external: online.value,
+        }),
       })
+      const returned = result?.turns?.at(-1)
+      if (!result?.revision || revision === result.revision || !returned?.answer?.trim() ||
+          (receipt && returned.receipt !== undefined && returned.receipt !== receipt)) {
+        throw new Error('未收到有效的追问回执')
+      }
+      if (receipt) drafts.clearReceipt(runId)
+      drafts.state.followups.delete(runId)
+      if (!current()) return
+      conversation.value = result
       draft.value = ''
       await showTurn()
     } else if (action === 'pin') {
@@ -80,18 +148,27 @@ async function update(action: Action, pinnedTurn: number | null = null) {
       conversation.value = await api<Conversation>(`${path}?revision=${encodeURIComponent(revision)}`, { method: 'DELETE' })
     }
   } catch (reason) {
+    if (receipt && !(reason instanceof ApiError && [400, 403, 404, 409, 422].includes(reason.status))) {
+      if (current()) await load()
+      return
+    }
+    if (receipt) drafts.clearReceipt(runId)
+    if (!current()) return
     if (reason instanceof ApiError && reason.status === 409) {
       await load()
-      if (!conversation.value) return
+      if (!current() || !conversation.value) return
     }
     error.value = (reason as Error).message
-  } finally { pending.value = null }
+  } finally {
+    if (action === 'send') drafts.state.sending.delete(runId)
+    localAction.value = null
+  }
 }
 
 function sendShortcut(event: KeyboardEvent) {
   if (!event.isComposing && (event.ctrlKey || event.metaKey)) {
     event.preventDefault()
-    void update('send')
+    if (!event.repeat) void update('send')
   }
 }
 </script>
@@ -100,6 +177,7 @@ function sendShortcut(event: KeyboardEvent) {
   <section class="conversation" aria-label="报告对话">
     <button class="toggle" aria-label="追问报告" :aria-expanded="expanded" aria-controls="conversation-panel" @click="toggle">
       <MessageCircle :size="17" />追问报告
+      <span v-if="!expanded && (draft.trim() || uncertain)" class="tag">{{ sending ? '发送中' : uncertain ? '待核对' : '草稿' }}</span>
       <span class="muted">{{ online ? '基于已有证据，不重新检索' : '离线 · 仅摘录本地报告' }}</span>
       <span v-if="conversation?.turns.length" class="tag">{{ conversation.turns.length }} 轮</span>
       <ChevronDown :size="16" class="chevron" />
@@ -110,8 +188,8 @@ function sendShortcut(event: KeyboardEvent) {
         <li v-for="(turn, i) in conversation.turns" :key="i" tabindex="-1">
           <p class="question">{{ turn.question }}</p>
           <div class="controls-head muted">
-            <span>第 {{ i + 1 }} 轮 · {{ turn.model ?? '本地摘录' }} · {{ turn.context_turns ? `参考 ${turn.context_turns} 轮` : '仅参考报告' }}</span>
-            <button class="text-button pin" :disabled="!!pending"
+            <span>第 {{ i + 1 }} 轮 · {{ turn.model ?? '本地摘录' }} · {{ turn.context_turns ? `参考 ${turn.context_turns} 轮` : '仅参考报告' }}<template v-if="online"> · {{ usage(turn) }}</template></span>
+            <button class="text-button pin" :disabled="!!pending || !!uncertain"
               :aria-label="`${pinned === i + 1 ? '取消固定' : '固定'}第 ${i + 1} 轮`"
               @click="update('pin', pinned === i + 1 ? null : i + 1)">
               <template v-if="pinned === i + 1"><PinOff :size="14" />取消固定</template>
@@ -128,19 +206,29 @@ function sendShortcut(event: KeyboardEvent) {
       </ol>
       <div v-if="error" class="notice danger" role="alert">
         {{ error }}
-        <button v-if="!conversation" class="text-button" @click="load">重新加载</button>
+        <button v-if="!conversation && !uncertain" class="text-button" @click="load">重新加载</button>
       </div>
+      <p v-if="!conversation && sending" class="muted" role="status">追问正在发送，返回本页不会再次提交。</p>
+      <div v-if="uncertain && !sending" class="notice followup-warning" role="alert">
+        <p>尚未确认上次追问是否保存，可能已计费。请先刷新对话并核对账单，再决定是否重新发送。</p>
+        <div class="control-actions">
+          <button class="text-button" :disabled="!!pending" @click="load">只刷新对话</button>
+          <button v-if="conversation" class="button secondary compact" :disabled="!!pending"
+            @click="drafts.clearReceipt(runId)">已了解，继续编辑</button>
+        </div>
+      </div>
+      <p v-if="recoveredTurn" class="muted" role="status">已从本机找回第 {{ recoveredTurn }} 轮回答，未重复发送。</p>
       <form v-if="conversation" @submit.prevent="update('send')">
         <div class="controls-head">
           <label>对话上下文
-            <select v-model="historyLimit" aria-label="对话上下文" :disabled="!!pending"
+            <select v-model="historyLimit" aria-label="对话上下文" :disabled="!!pending || !!uncertain"
               :aria-describedby="conversation.turns.length ? 'context-hint' : undefined">
               <option :value="6">最多 6 轮</option>
               <option :value="3">最多 3 轮</option>
               <option :value="0">仅参考报告</option>
             </select>
           </label>
-          <button v-if="conversation.turns.length" type="button" class="text-button" :disabled="!!pending"
+          <button v-if="conversation.turns.length" type="button" class="text-button" :disabled="!!pending || !!uncertain"
             @click="confirmation?.showModal()"><Trash2 :size="14" />清空对话</button>
         </div>
         <div v-if="conversation.turns.length" id="context-hint" class="muted" aria-live="polite">
@@ -150,14 +238,23 @@ function sendShortcut(event: KeyboardEvent) {
           <span v-else-if="pinned">固定内容占 1 轮，另选最近的 {{ historyLimit - 1 }} 轮。长问答会截短。</span>
           <span v-else>优先参考最近的对话，长问答会截短。可固定 1 轮，保留关键问答。</span>
         </div>
-        <textarea v-model="draft" aria-label="追问内容" rows="2" maxlength="2000" required :readonly="!!pending"
+        <div v-if="online" class="cost-hint muted">
+          <p id="follow-up-cost"><strong>每次追问最多 1 次模型请求，可能单独计费。</strong>追问用量与原研究分开记录。当前模型会收到本次追问、原问题、报告要点、证据来源与摘录<template
+            v-if="historyCount">，以及最多 {{ historyCount }} 轮历史对话</template>。不会重新检索。</p>
+          <p v-if="hasGaps">对比表中的「补查」需另行确认。每次补查最多 4 次模型请求、2 次本机检索，发送原问题、补查目标、对应论文的标题、片段和研究上下文。</p>
+        </div>
+        <textarea v-model="draft" aria-label="追问内容" rows="2" maxlength="2000" required :readonly="!!pending || !!uncertain"
+          :aria-describedby="online ? 'follow-up-cost' : undefined"
           placeholder="例如，哪些证据最能支持这个结论？" @keydown.enter="sendShortcut"></textarea>
         <div class="controls-head">
           <span v-if="pending === 'send'" class="muted" role="status">正在整理回答…</span>
           <span v-else-if="pending === 'clear'" class="muted" role="status">正在清空对话…</span>
           <span v-else-if="pending === 'pin'" class="muted" role="status">正在更新上下文…</span>
           <span v-else class="muted">{{ draft.length }} / 2000 <span class="shortcut"> · ⌘ / Ctrl + Enter 发送</span></span>
-          <button class="button primary compact" type="submit" :disabled="!canSend"><ArrowUp :size="16" />发送追问</button>
+          <button class="button primary compact" type="submit" :disabled="!canSend"
+            :aria-describedby="online ? 'follow-up-cost' : undefined" @click="$event.detail > 1 && $event.preventDefault()">
+            <ArrowUp :size="16" />发送追问
+          </button>
         </div>
       </form>
     </div>
@@ -190,6 +287,11 @@ li p { margin-top: 5px; white-space: pre-wrap; }
 .cite { padding: 4px 7px; font-size: 12px; }
 .pin { min-height: 26px; }
 #context-hint { line-height: 1.5; }
+.cost-hint { line-height: 1.55; overflow-wrap: anywhere; }
+.cost-hint strong { color: var(--text); }
+.followup-warning { display: grid; gap: 8px; background: var(--warning-bg); color: var(--warning); }
+.followup-warning .control-actions { flex-wrap: wrap; }
+.cost-hint p + p { margin-top: 5px; }
 #context-hint button { margin-right: 8px; }
 select { width: auto; min-height: 32px; font-weight: 450; padding-inline: 6px; margin-left: 6px; }
 textarea { min-height: 68px; }

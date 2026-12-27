@@ -6,6 +6,7 @@ from random import Random
 from typing import Literal
 
 import httpx
+from pydantic import Field, StrictBool
 
 from researchos.config import Settings
 from researchos.contracts import Contract
@@ -14,6 +15,8 @@ from researchos.evaluation.scoring import ReviewPacket
 from researchos.providers.chat import ChatClient, ModelError
 from researchos.service import redactor_for
 from researchos.storage import Trace
+
+MAX_JUDGE_CALLS = 3
 
 
 class PairVerdict(Contract):
@@ -27,8 +30,8 @@ class PairReview(Contract):
 
 
 class HumanReview(Contract):
-    review_id: str
-    success: bool
+    review_id: str = Field(min_length=1)
+    success: StrictBool
     note: str = ""
 
 
@@ -67,7 +70,7 @@ def judge_packet(
         settings.llm_base_url,
         settings.llm_model,
         settings.llm_api_key.get_secret_value(),
-        3,
+        MAX_JUDGE_CALLS,
         Trace(blinded.review_id, trace_path, redactor=redactor_for(settings)),
         float("inf"),
     )
@@ -93,6 +96,8 @@ def judge_packet(
         if key in pairs or key not in allowed:
             return SemanticResult(model_calls=chat.calls, error="invalid_judge_pairs")
         pairs[key] = item
+    if pairs.keys() != allowed:
+        return SemanticResult(model_calls=chat.calls, error="incomplete_judge_pairs")
     return SemanticResult(
         supported=sum(item.verdict == "supported" for item in pairs.values()),
         judged=len(pairs),

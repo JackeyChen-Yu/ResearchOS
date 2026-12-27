@@ -1,0 +1,22 @@
+{
+  "schema": "m9-query-form-v1",
+  "dataset": "qasper-v0.3-extractive-20-m9",
+  "mode": "development_retrieval_only",
+  "arms": ["r0", "r1", "s00", "s01", "s10", "s11"],
+  "e5_then_ce": {"0": "fixed_query_terms", "1": "original_question_without_instruction"},
+  "bm25": "fixed_query_terms",
+  "rrf_channel_depth": 32,
+  "rrf_k": 60,
+  "rerank": "entire_rrf_pool",
+  "limit": 5,
+  "passage_matrix": "shared_within_question",
+  "order": "alternate_e5_then_cycle_four_ce_arms",
+  "primary": "s11_minus_s00",
+  "metric": "macro_passage_recall_at_5",
+  "other_contrasts": "descriptive",
+  "replications": 2,
+  "sample_unit": "question",
+  "bootstrap_resamples": 2000,
+  "seed": 2026,
+  "paid_requests": 0
+}

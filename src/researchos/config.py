@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     enable_web: bool = False
     enable_long_term_memory: bool = False
     enable_remote_tracing: bool = False
+    embedding_model_dir: Path | None = None
+    reranker_model_dir: Path | None = None
     max_tool_calls: int = Field(18, ge=1, le=18)
     max_model_calls: int = Field(24, ge=1, le=24)
     max_estimated_tokens: int = Field(500_000, ge=2000, le=2_000_000)

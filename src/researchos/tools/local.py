@@ -1,10 +1,16 @@
 import re
+from collections.abc import Callable
+from copy import copy
+from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 from pydantic import Field, TypeAdapter, model_validator
 
-from researchos.contracts import Contract, LibraryID, SearchArgs, SerializedURL
+from researchos.contracts import Contract, LibraryID, Retriever, SearchArgs, SerializedURL
+
+if TYPE_CHECKING:
+    from researchos.tools.hybrid import HybridIndex
 
 TOKEN = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]*|[\u3400-\u9fff]+")
 PAPER_LIMIT = 5
@@ -46,6 +52,101 @@ class Hit(Contract):
     start: int = 0
     end: int | None = None
     section: str | None = None
+    relevance_rank: int | None = Field(default=None, ge=1, exclude_if=lambda rank: rank is None)
+
+
+type CandidateID = Annotated[str, Field(pattern=r"^ev-[0-9a-f]{16}$")]
+
+
+class Channels(Contract):
+    """Ranked inputs before fusion and cross-paper coverage. No text or vectors."""
+
+    bm25: tuple[CandidateID, ...]
+    embedding: tuple[CandidateID, ...]
+    depth: int
+    rrf_k: int | None
+    encoded_passages: int = Field(ge=0)
+    encoded_queries: int = Field(ge=0)
+
+
+class RerankStep(Contract):
+    before_ids: tuple[CandidateID, ...]
+    duration_ms: float = Field(ge=0, allow_inf_nan=False)
+    pairs: int = Field(ge=0)
+
+
+class Ranking(Contract):
+    """Final search order after matching and before truncation. No document contents."""
+
+    method: Literal["lexical", "pdf_bm25", "bm25", "embedding", "rrf", "rerank"]
+    rerank: RerankStep | None = Field(None, exclude_if=lambda value: value is None)
+    reused: bool = Field(False, exclude_if=lambda value: not value)
+    channels: Channels | None = Field(None, exclude_if=lambda value: value is None)
+    candidate_ids: tuple[CandidateID, ...]
+    returned_ids: tuple[CandidateID, ...]
+    relevance_ranks: tuple[int, ...] = Field(default=(), exclude_if=lambda ranks: not ranks)
+    limit: int = Field(ge=1, le=10)
+
+    @model_validator(mode="after")
+    def verify_pool(self) -> Self:
+        if self.reused and (
+            self.method not in ("embedding", "rrf", "rerank")
+            or self.channels is None
+            or self.channels.encoded_queries
+            or self.channels.encoded_passages
+            or self.relevance_ranks
+            or self.returned_ids != self.candidate_ids[: self.limit]
+            or (self.rerank and self.rerank.duration_ms)
+        ):
+            raise ValueError("复用检索的通道、开销或返回结果不一致")
+        if self.relevance_ranks and (
+            len(self.relevance_ranks) != len(self.returned_ids)
+            or min(self.relevance_ranks) < 1
+            or max(self.relevance_ranks) > len(self.candidate_ids)
+            or len(set(self.relevance_ranks)) != len(self.relevance_ranks)
+            or self.returned_ids != self.candidate_ids[: self.limit]
+        ):
+            raise ValueError("覆盖调整前的名次与返回结果不一致")
+        if self.method != "rerank":
+            if self.rerank is not None:
+                raise ValueError("未启用重排，不能写入重排记录")
+            return self
+        if self.channels is None or self.rerank is None:
+            raise ValueError("缺少重排通道记录")
+        pool = set(self.channels.embedding) | set(self.channels.bm25)
+        if (
+            self.rerank.pairs != (0 if self.reused else len(pool))
+            or len(self.candidate_ids) != len(pool)
+            or len(self.rerank.before_ids) != len(pool)
+            or set(self.candidate_ids) != pool
+            or set(self.rerank.before_ids) != pool
+            or self.returned_ids != self.candidate_ids[: self.limit]
+        ):
+            raise ValueError("重排前后候选集合或返回上限不一致")
+        return self
+
+
+class RankedSearch(Contract):
+    hits: tuple[Hit, ...]
+    ranking: Ranking
+    search_ms: float | None = Field(None, ge=0)
+
+    @model_validator(mode="after")
+    def aligned_ranks(self) -> Self:
+        if self.ranking.relevance_ranks or any(h.relevance_rank is not None for h in self.hits):
+            if self.ranking.relevance_ranks != tuple(h.relevance_rank for h in self.hits):
+                raise ValueError("命中片段与候选记录的原始名次不一致")
+            from researchos.evidence.ledger import pdf_page_identity, span_evidence_id
+
+            for hit, expected in zip(self.hits, self.ranking.returned_ids, strict=True):
+                end = hit.end if hit.end is not None else len(hit.document.text)
+                snapshot = pdf_page_identity(hit.document)[2]
+                if (
+                    not 0 <= hit.start < end <= len(hit.document.text)
+                    or span_evidence_id(snapshot, hit.start, end) != expected
+                ):
+                    raise ValueError("候选 ID 与 PDF 快照或页内区间不一致")
+        return self
 
 
 class SearchResult(Contract):
@@ -67,20 +168,66 @@ def default_corpus() -> Path:
 
 
 class LocalCorpus:
-    def __init__(self, documents: list[Fixture]) -> None:
+    def __init__(
+        self, documents: list[Fixture], *, check: Callable[[], None] | None = None
+    ) -> None:
         from researchos.tools.pdf_index import PDFIndex
 
         self.documents = tuple(documents)
         self.is_paper = bool(documents) and all(doc.source_type == "paper" for doc in documents)
-        self.pdf_index = PDFIndex(documents) if any(d.pdf for d in documents) else None
+        self.pdf_index = PDFIndex(documents, check=check) if any(d.pdf for d in documents) else None
+        self.index: HybridIndex | None = None
         if len({document.id for document in documents}) != len(documents):
             raise ValueError("语料中有重复的文档 ID")
+
+    def fingerprint(self) -> str:
+        """Stable hash used by live manifests and post-run corpus checks."""
+        data = "\n".join(
+            doc.model_dump_json() for doc in sorted(self.documents, key=lambda doc: doc.id)
+        )
+        return sha256(data.encode()).hexdigest()
+
+    def pdf_index_fingerprint(self) -> str:
+        """Bind every cleaned page and the exact order and boundaries of its search windows."""
+        if not self.pdf_index:
+            raise ValueError("缺少 PDF 索引")
+        result = sha256()
+        for doc in self.documents:
+            result.update(doc.model_dump_json().encode())
+            result.update(b"\n")
+        for span in self.pdf_index.passages:
+            result.update(
+                f"{span.evidence_id}:{span.start}:{span.end}:{span.section or ''}\n".encode()
+            )
+        return result.hexdigest()
 
     @classmethod
     def load(cls, path: Path) -> "LocalCorpus":
         return cls(TypeAdapter(list[Fixture]).validate_json(path.read_bytes()))
 
+    def with_retrieval(
+        self, mode: Retriever, model_dir: Path | None = None, reranker_dir: Path | None = None
+    ) -> Self:
+        """Each run owns its vectors, while the immutable source index can be shared."""
+        from researchos.tools.embedding import local_encoder
+        from researchos.tools.hybrid import HybridIndex
+        from researchos.tools.reranker import local_reranker
+
+        if mode == "baseline" and self.index is None:
+            return self
+        if not self.is_paper:
+            raise ValueError("可选检索只支持论文段落与全文 PDF")
+        result = copy(self)
+        result.index = None
+        if mode != "baseline" and not (mode == "bm25" and self.pdf_index):
+            encoder = local_encoder(model_dir) if mode in ("embedding", "rrf", "rerank") else None
+            ranker = local_reranker(reranker_dir) if mode == "rerank" else None
+            result.index = HybridIndex(self.documents, self.pdf_index, mode, encoder, ranker)
+        return result
+
     def search(self, query: SearchArgs) -> tuple[Hit, ...]:
+        if self.index:
+            return self.index.search(query).hits
         if self.pdf_index:
             return self.pdf_index.search(query)
         if self.is_paper:
@@ -103,6 +250,33 @@ class LocalCorpus:
         return tuple(sorted(hits, key=lambda hit: (-hit.score, hit.document.id))[: query.limit])
 
     def search_passages(self, query: SearchArgs) -> tuple[Hit, ...]:
+        if self.index:
+            return self.index.search(query).hits
+        return tuple(self._passage_candidates(query)[: min(query.limit, PAPER_LIMIT)])
+
+    def search_ranked(
+        self, query: SearchArgs, *, check: Callable[[], None] | None = None
+    ) -> RankedSearch:
+        """Retrieve once, retaining only opaque IDs for candidates outside the return limit."""
+        from researchos.evidence.ledger import passage_evidence_id
+
+        if self.index:
+            return self.index.search(query, check)
+        if self.pdf_index:
+            return self.pdf_index.search_ranked(query, check=check)
+        if not self.is_paper:
+            raise ValueError("候选诊断仅支持论文语料")
+        candidates = self._passage_candidates(query)
+        limit = min(query.limit, PAPER_LIMIT)
+        ids = tuple(passage_evidence_id(hit.document) for hit in candidates)
+        return RankedSearch(
+            hits=tuple(candidates[:limit]),
+            ranking=Ranking(
+                method="lexical", candidate_ids=ids, returned_ids=ids[:limit], limit=limit
+            ),
+        )
+
+    def _passage_candidates(self, query: SearchArgs) -> list[Hit]:
         terms = tuple(dict.fromkeys(TOKEN.findall(" ".join(query.terms).casefold())))[:12]
         hits: list[Hit] = []
         for doc in self.documents:
@@ -112,4 +286,4 @@ class LocalCorpus:
                 continue
             hits.append(Hit(document=doc, matched_terms=matches, score=len(matches)))
         hits.sort(key=lambda hit: (-hit.score, hit.document.id))
-        return tuple(hits[: min(query.limit, PAPER_LIMIT)])
+        return hits

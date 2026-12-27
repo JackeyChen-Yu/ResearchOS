@@ -1,15 +1,17 @@
 import json
 import os
 import stat
+import sys
 from contextlib import suppress
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import RLock
-from typing import Literal, Protocol
+from typing import Annotated, Literal, Protocol
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import Field, SecretStr, ValidationError
 
 from researchos.config import ConfigError, Settings
@@ -37,6 +39,9 @@ class UpdateConnection(ConnectionFields):
 
 
 CONNECTION_FILE = ".connection.json"
+ConnectionRevision = Annotated[
+    str | None, Header(alias="X-ResearchOS-Connection", pattern=r"^[a-f0-9]{32}$")
+]
 
 
 class ConnectionStore(Protocol):
@@ -50,13 +55,29 @@ class FileConnectionStore:
 
     def read(self) -> Connection | None:
         try:
-            fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            if sys.platform == "win32":
+                # Windows has no O_NOFOLLOW. Check before opening and match the
+                # opened handle to the same ordinary file before reading secrets.
+                before = self.path.lstat()
+                if (
+                    not stat.S_ISREG(before.st_mode)
+                    or before.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                    or before.st_nlink != 1
+                ):
+                    raise OSError("拒绝通过链接读取连接配置")
+                fd = os.open(self.path, os.O_RDONLY | os.O_BINARY)
+            else:
+                fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as stream:
                 info = os.fstat(stream.fileno())
-                if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid():
-                    raise RuntimeError("连接配置必须是当前用户拥有的普通文件")
-                if stat.S_IMODE(info.st_mode) != 0o600:
-                    os.fchmod(stream.fileno(), 0o600)
+                if sys.platform == "win32":
+                    if not os.path.samestat(before, info):
+                        raise OSError("读取期间连接配置已更换")
+                else:
+                    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid():
+                        raise RuntimeError("连接配置必须是当前用户拥有的普通文件")
+                    if stat.S_IMODE(info.st_mode) != 0o600:
+                        os.fchmod(stream.fileno(), 0o600)
                 return Connection.model_validate_json(stream.read())
         except FileNotFoundError:
             return None
@@ -78,7 +99,8 @@ class FileConnectionStore:
                 delete=False,
             ) as stream:
                 pending = Path(stream.name)
-                os.fchmod(stream.fileno(), 0o600)
+                if sys.platform != "win32":
+                    os.fchmod(stream.fileno(), 0o600)
                 json.dump(data, stream, ensure_ascii=False)
                 stream.flush()
                 os.fsync(stream.fileno())
@@ -107,6 +129,7 @@ class Preferences:
         self.base = base
         self.store = store
         self.lock = RLock()
+        self._revision = uuid4().hex
         self.legacy = Connection(
             provider="deepseek"
             if base.llm_base_url.rstrip("/") in ("", "https://api.deepseek.com")
@@ -125,18 +148,29 @@ class Preferences:
             except RuntimeError as exc:
                 self.load_error = str(exc)
 
-    def current(self) -> Connection:
+    def current(self, revision: str | None = None) -> Connection:
         with self.lock:
+            if revision is not None and revision != self._revision:
+                raise HTTPException(
+                    409,
+                    "连接设置已变化，请重新载入设置后再确认。",
+                    headers={"X-ResearchOS-Connection-Stale": "1"},
+                )
             return self.profile or (Connection() if self.store is not None else self.legacy)
 
-    def settings(self, profile: Connection | None = None) -> Settings:
-        return working_settings(self.base, profile or self.current())
+    def settings(
+        self, profile: Connection | None = None, *, revision: str | None = None
+    ) -> Settings:
+        if profile is None or revision is not None:
+            profile = self.current(revision)
+        return working_settings(self.base, profile)
 
-    def public(self) -> dict[str, object]:
+    def public(self, revision: str | None = None) -> dict[str, object]:
         with self.lock:
-            profile = self.current()
+            profile = self.current(revision)
             return {
                 **profile.model_dump(exclude={"api_key", "openalex_key"}),
+                "revision": self._revision,
                 "has_key": bool(profile.api_key.get_secret_value()),
                 "has_openalex_key": bool(profile.openalex_key.get_secret_value()),
                 "legacy_available": bool(
@@ -155,13 +189,15 @@ class Preferences:
         try:
             candidate.check_mode("offline")
             candidate.check_model_endpoint()
-            self.store.write(profile)
+            with self.lock:
+                self.store.write(profile)
+                self.profile = profile
+                self.load_error = None
+                self._revision = uuid4().hex
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from None
-        self.profile = profile
-        self.load_error = None
 
 
 def check_response(response: httpx.Response) -> None:
@@ -267,9 +303,9 @@ def connection_routes(preferences: Preferences) -> APIRouter:
         return preferences.public()
 
     @router.put("")
-    def save(update: UpdateConnection) -> dict[str, object]:
+    def save(update: UpdateConnection, revision: ConnectionRevision = None) -> dict[str, object]:
         with preferences.lock:
-            current = preferences.current()
+            current = preferences.current(revision)
             same_endpoint = (
                 update.base_url.rstrip("/") == current.base_url.rstrip("/")
                 and update.provider == current.provider
@@ -294,16 +330,19 @@ def connection_routes(preferences: Preferences) -> APIRouter:
             return preferences.public()
 
     @router.post("/import")
-    def migrate() -> dict[str, object]:
+    def migrate(revision: ConnectionRevision = None) -> dict[str, object]:
         with preferences.lock:
-            if not preferences.public()["legacy_available"]:
+            if not preferences.public(revision)["legacy_available"]:
                 raise HTTPException(409, "当前没有可导入的旧配置")
             preferences.save(preferences.legacy)
             return preferences.public()
 
     @router.post("/check/{kind}")
-    def check(kind: Literal["models", "research", "arxiv", "openalex"]) -> dict[str, object]:
-        profile = preferences.current()
+    def check(
+        kind: Literal["models", "research", "arxiv", "openalex"],
+        revision: ConnectionRevision = None,
+    ) -> dict[str, object]:
+        profile = preferences.current(revision)
         if kind in ("models", "research"):
             if not profile.api_key.get_secret_value().strip():
                 raise HTTPException(422, "请先保存模型 API Key")

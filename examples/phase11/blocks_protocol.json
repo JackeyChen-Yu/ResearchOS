@@ -1,0 +1,27 @@
+{
+  "schema": "m9-blocks-protocol-v1",
+  "record": "ab9b25bad905ecb71c7040db56841241089b1bcadfa6153ad15d4588b5b17d1d",
+  "scope": "exploratory_followup_development_only",
+  "question": "can the same text receive a different E5 vector and rank when the other two papers enter the batch?",
+  "dataset": "m9 canonical, 20 questions",
+  "pools": "same 20 expansions, same queries, same model and runtime as m9-pool",
+  "stage": "embedding only, document title and text, CPU batch 8",
+  "arms": [
+    "anchor only",
+    "three papers encoded jointly (production)",
+    "three papers reusing separately computed per-paper vectors, ordered by expanded ID"
+  ],
+  "primary": [
+    "unequal normalized vectors and query-conditioned rank stability within anchor",
+    "separate change in candidate and top five between joint and per-paper"
+  ],
+  "secondary": [
+    "coverage and retained target passages with m9 draft labels opened only after retrieval",
+    "record query and passage counts, no causal claims about individual operators or wall time"
+  ],
+  "checks": [
+    "per-paper expansion projected onto anchor must preserve standalone order within channel truncation",
+    "single- and three-paper joint target ranks must match pinned control",
+    "two processes must reproduce all anonymous records"
+  ]
+}

@@ -5,9 +5,40 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#132b2a">
     <title>ResearchOS · 研究工作台</title>
+    <style>
+      /* Remain usable without the bundle or its stylesheet. Delay the hint, not startup. */
+      @keyframes startup-wait { from { visibility: hidden; } to { visibility: visible; } }
+      #app:not(:empty) + #startup-help { display: none; }
+      #startup-help {
+        position: fixed; inset: 0; display: flex; overflow: auto; padding: 20px;
+        font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", system-ui, sans-serif;
+        color: #1b2230; background: #f6f7fa; animation: startup-wait 0s 2s backwards;
+      }
+      #startup-help section {
+        margin: auto; box-sizing: border-box; width: min(100%, 430px); padding: 24px;
+        background: #fff; border: 1px solid #dce2eb; border-radius: 16px; overflow-wrap: anywhere;
+      }
+      #startup-help h1 { margin: 0; font-size: 21px; line-height: 1.35; }
+      #startup-help p { margin: 12px 0 0; }
+      #startup-help small { display: block; margin-top: 18px; color: #566173; }
+      @media (prefers-color-scheme: dark) {
+        #startup-help { color: #eef1f8; background: #191e28; }
+        #startup-help section { background: #202633; border-color: #3b4353; }
+        #startup-help small { color: #aab4c8; }
+      }
+    </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="startup-help">
+      <section role="status">
+        <h1>工作台尚未打开</h1>
+        <p>如果一直没有响应，请手动重试。</p>
+        <p>在 <strong>Mac 客户端</strong>中按 ⌘Q 退出，再重新打开 ResearchOS。</p>
+        <p>在<strong>浏览器</strong>中刷新当前页面（⌘R 或 Ctrl+R）。</p>
+        <small>如果仍无法打开，请检查安装文件。重新安装时请保留原有数据目录。</small>
+      </section>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

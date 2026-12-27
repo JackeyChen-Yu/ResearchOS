@@ -1,0 +1,786 @@
+{
+  "case": "feedback-regression",
+  "context_policy": "pdf-rank-then-coverage-v2",
+  "post_hoc_spans": {
+    "observation": [
+      "2210.03629",
+      3,
+      2543,
+      2830
+    ],
+    "thought": [
+      "2210.03629",
+      3,
+      3327,
+      3800
+    ],
+    "memory": [
+      "2303.11366",
+      5,
+      99,
+      501
+    ],
+    "reset": [
+      "2303.11366",
+      5,
+      3237,
+      3668
+    ]
+  },
+  "paid_requests": 0,
+  "generation_repeated": false,
+  "runs": {
+    "bm25": {
+      "retriever": {
+        "mode": "bm25",
+        "version": 1,
+        "channel_depth": 32,
+        "embedding": null,
+        "rrf_k": null
+      },
+      "searches": [
+        {
+          "candidates": 200,
+          "ranks_before_promotion": [
+            1,
+            18,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "reranked_pairs": 0
+        },
+        {
+          "candidates": 116,
+          "ranks_before_promotion": [
+            1,
+            32,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "reranked_pairs": 0
+        },
+        {
+          "candidates": 80,
+          "ranks_before_promotion": [
+            1,
+            14,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "reranked_pairs": 0
+        },
+        {
+          "candidates": 99,
+          "ranks_before_promotion": [
+            1,
+            12,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 0,
+          "reranked_pairs": 0
+        }
+      ],
+      "unique_windows": {
+        "candidate": 218,
+        "returned": 19,
+        "legacy_context": 8,
+        "ranked_context": 8
+      },
+      "contained": {
+        "candidate": [
+          "observation",
+          "thought",
+          "memory",
+          "reset"
+        ],
+        "returned": [
+          "thought",
+          "memory",
+          "reset"
+        ],
+        "legacy_context": [
+          "thought"
+        ],
+        "ranked_context": [
+          "thought",
+          "memory",
+          "reset"
+        ]
+      },
+      "legacy_context": [
+        [
+          "2210.03629",
+          3,
+          3222,
+          4019
+        ],
+        [
+          "2303.11366",
+          5,
+          748,
+          1506
+        ],
+        [
+          "2303.11366",
+          1,
+          438,
+          1335
+        ],
+        [
+          "2303.11366",
+          3,
+          3020,
+          3613
+        ],
+        [
+          "2303.11366",
+          4,
+          0,
+          832
+        ],
+        [
+          "2210.03629",
+          1,
+          1927,
+          2786
+        ],
+        [
+          "2210.03629",
+          8,
+          731,
+          1617
+        ],
+        [
+          "2210.03629",
+          7,
+          1845,
+          2723
+        ]
+      ],
+      "ranked_context": [
+        [
+          "2210.03629",
+          3,
+          3222,
+          4019
+        ],
+        [
+          "2303.11366",
+          5,
+          748,
+          1506
+        ],
+        [
+          "2303.11366",
+          1,
+          438,
+          1335
+        ],
+        [
+          "2303.11366",
+          3,
+          3020,
+          3613
+        ],
+        [
+          "2210.03629",
+          1,
+          372,
+          1265
+        ],
+        [
+          "2303.11366",
+          4,
+          3724,
+          4123
+        ],
+        [
+          "2303.11366",
+          5,
+          0,
+          848
+        ],
+        [
+          "2303.11366",
+          5,
+          2793,
+          3668
+        ]
+      ]
+    },
+    "embedding": {
+      "retriever": {
+        "mode": "embedding",
+        "version": 1,
+        "channel_depth": 32,
+        "embedding": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+        "rrf_k": null
+      },
+      "searches": [
+        {
+          "candidates": 32,
+          "ranks_before_promotion": [
+            1,
+            18,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 254,
+          "encoded_queries": 1,
+          "reranked_pairs": 0
+        },
+        {
+          "candidates": 32,
+          "ranks_before_promotion": [
+            1,
+            32,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "reranked_pairs": 0
+        },
+        {
+          "candidates": 32,
+          "ranks_before_promotion": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "reranked_pairs": 0
+        },
+        {
+          "candidates": 32,
+          "ranks_before_promotion": [
+            1,
+            17,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "reranked_pairs": 0
+        }
+      ],
+      "unique_windows": {
+        "candidate": 92,
+        "returned": 18,
+        "legacy_context": 8,
+        "ranked_context": 8
+      },
+      "contained": {
+        "candidate": [
+          "observation",
+          "thought",
+          "memory",
+          "reset"
+        ],
+        "returned": [
+          "thought",
+          "memory",
+          "reset"
+        ],
+        "legacy_context": [],
+        "ranked_context": [
+          "reset"
+        ]
+      },
+      "legacy_context": [
+        [
+          "2210.03629",
+          6,
+          1525,
+          2412
+        ],
+        [
+          "2303.11366",
+          5,
+          748,
+          1506
+        ],
+        [
+          "2303.11366",
+          4,
+          3005,
+          3838
+        ],
+        [
+          "2303.11366",
+          2,
+          784,
+          1671
+        ],
+        [
+          "2303.11366",
+          5,
+          3566,
+          4463
+        ],
+        [
+          "2210.03629",
+          5,
+          2075,
+          2929
+        ],
+        [
+          "2210.03629",
+          14,
+          789,
+          1667
+        ],
+        [
+          "2210.03629",
+          10,
+          0,
+          877
+        ]
+      ],
+      "ranked_context": [
+        [
+          "2210.03629",
+          6,
+          1525,
+          2412
+        ],
+        [
+          "2303.11366",
+          5,
+          748,
+          1506
+        ],
+        [
+          "2303.11366",
+          4,
+          3005,
+          3838
+        ],
+        [
+          "2303.11366",
+          2,
+          784,
+          1671
+        ],
+        [
+          "2210.03629",
+          8,
+          2305,
+          3126
+        ],
+        [
+          "2303.11366",
+          4,
+          3724,
+          4123
+        ],
+        [
+          "2210.03629",
+          14,
+          789,
+          1667
+        ],
+        [
+          "2303.11366",
+          5,
+          2793,
+          3668
+        ]
+      ]
+    },
+    "rrf": {
+      "retriever": {
+        "mode": "rrf",
+        "version": 1,
+        "channel_depth": 32,
+        "embedding": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+        "rrf_k": 60
+      },
+      "searches": [
+        {
+          "candidates": 43,
+          "ranks_before_promotion": [
+            1,
+            28,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 254,
+          "encoded_queries": 1,
+          "reranked_pairs": 0
+        },
+        {
+          "candidates": 40,
+          "ranks_before_promotion": [
+            1,
+            39,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "reranked_pairs": 0
+        },
+        {
+          "candidates": 54,
+          "ranks_before_promotion": [
+            1,
+            6,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "reranked_pairs": 0
+        },
+        {
+          "candidates": 44,
+          "ranks_before_promotion": [
+            1,
+            23,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "reranked_pairs": 0
+        }
+      ],
+      "unique_windows": {
+        "candidate": 111,
+        "returned": 17,
+        "legacy_context": 8,
+        "ranked_context": 8
+      },
+      "contained": {
+        "candidate": [
+          "observation",
+          "thought",
+          "memory",
+          "reset"
+        ],
+        "returned": [
+          "thought",
+          "memory",
+          "reset"
+        ],
+        "legacy_context": [
+          "thought"
+        ],
+        "ranked_context": [
+          "thought",
+          "memory",
+          "reset"
+        ]
+      },
+      "legacy_context": [
+        [
+          "2210.03629",
+          3,
+          3222,
+          4019
+        ],
+        [
+          "2303.11366",
+          5,
+          748,
+          1506
+        ],
+        [
+          "2303.11366",
+          4,
+          3005,
+          3838
+        ],
+        [
+          "2303.11366",
+          2,
+          784,
+          1671
+        ],
+        [
+          "2303.11366",
+          4,
+          0,
+          832
+        ],
+        [
+          "2210.03629",
+          1,
+          1927,
+          2786
+        ],
+        [
+          "2210.03629",
+          8,
+          731,
+          1617
+        ],
+        [
+          "2210.03629",
+          7,
+          1845,
+          2723
+        ]
+      ],
+      "ranked_context": [
+        [
+          "2210.03629",
+          3,
+          3222,
+          4019
+        ],
+        [
+          "2303.11366",
+          5,
+          748,
+          1506
+        ],
+        [
+          "2303.11366",
+          4,
+          3005,
+          3838
+        ],
+        [
+          "2303.11366",
+          2,
+          784,
+          1671
+        ],
+        [
+          "2210.03629",
+          8,
+          2305,
+          3126
+        ],
+        [
+          "2303.11366",
+          4,
+          3724,
+          4123
+        ],
+        [
+          "2303.11366",
+          5,
+          0,
+          848
+        ],
+        [
+          "2303.11366",
+          5,
+          2793,
+          3668
+        ]
+      ]
+    },
+    "rerank": {
+      "retriever": {
+        "mode": "rerank",
+        "version": 1,
+        "channel_depth": 32,
+        "embedding": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+        "rrf_k": 60,
+        "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825/model_quint8_avx2.onnx"
+      },
+      "searches": [
+        {
+          "candidates": 43,
+          "ranks_before_promotion": [
+            1,
+            17,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 254,
+          "encoded_queries": 1,
+          "reranked_pairs": 43
+        },
+        {
+          "candidates": 40,
+          "ranks_before_promotion": [
+            1,
+            36,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "reranked_pairs": 40
+        },
+        {
+          "candidates": 54,
+          "ranks_before_promotion": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "reranked_pairs": 54
+        },
+        {
+          "candidates": 44,
+          "ranks_before_promotion": [
+            1,
+            8,
+            2,
+            3,
+            4
+          ],
+          "encoded_passages": 0,
+          "encoded_queries": 1,
+          "reranked_pairs": 44
+        }
+      ],
+      "unique_windows": {
+        "candidate": 111,
+        "returned": 17,
+        "legacy_context": 8,
+        "ranked_context": 8
+      },
+      "contained": {
+        "candidate": [
+          "observation",
+          "thought",
+          "memory",
+          "reset"
+        ],
+        "returned": [
+          "observation",
+          "reset"
+        ],
+        "legacy_context": [],
+        "ranked_context": [
+          "reset"
+        ]
+      },
+      "legacy_context": [
+        [
+          "2210.03629",
+          6,
+          1525,
+          2412
+        ],
+        [
+          "2303.11366",
+          5,
+          748,
+          1506
+        ],
+        [
+          "2210.03629",
+          14,
+          789,
+          1667
+        ],
+        [
+          "2303.11366",
+          2,
+          784,
+          1671
+        ],
+        [
+          "2303.11366",
+          4,
+          731,
+          1580
+        ],
+        [
+          "2210.03629",
+          1,
+          1927,
+          2786
+        ],
+        [
+          "2303.11366",
+          4,
+          3724,
+          4123
+        ],
+        [
+          "2210.03629",
+          15,
+          3821,
+          4267
+        ]
+      ],
+      "ranked_context": [
+        [
+          "2210.03629",
+          6,
+          1525,
+          2412
+        ],
+        [
+          "2303.11366",
+          5,
+          748,
+          1506
+        ],
+        [
+          "2210.03629",
+          14,
+          789,
+          1667
+        ],
+        [
+          "2303.11366",
+          2,
+          784,
+          1671
+        ],
+        [
+          "2210.03629",
+          8,
+          2305,
+          3126
+        ],
+        [
+          "2303.11366",
+          2,
+          0,
+          884
+        ],
+        [
+          "2303.11366",
+          4,
+          3724,
+          4123
+        ],
+        [
+          "2303.11366",
+          5,
+          2793,
+          3668
+        ]
+      ]
+    }
+  }
+}

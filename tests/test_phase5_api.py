@@ -44,6 +44,26 @@ def event_ids(body):
     return [int(line[4:]) for line in body.splitlines() if line.startswith("id: ")]
 
 
+def test_pdf_module_worker_uses_javascript_even_with_plain_text_system_mapping(tmp_path):
+    import mimetypes
+
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (tmp_path / "index.html").write_text("test", encoding="utf-8")
+    (assets / "pdf.worker.mjs").write_text("export {}", encoding="utf-8")
+    previous = mimetypes.guess_type("pdf.worker.mjs")[0]
+    try:
+        mimetypes.add_type("text/plain", ".mjs")
+        app = create_app(Settings(_env_file=None), tmp_path / "runs", tmp_path)
+        with TestClient(app, base_url="http://127.0.0.1") as browser:
+            response = browser.get("/assets/pdf.worker.mjs")
+            assert response.status_code == 200
+            assert response.headers["content-type"].startswith("text/javascript")
+            assert response.headers["x-content-type-options"] == "nosniff"
+    finally:
+        mimetypes.add_type(previous or "text/javascript", ".mjs")
+
+
 def test_start_status_report_evidence_download_and_sse_replay(client):
     url = start(client)
     done = wait_state(client, url, {"completed"})

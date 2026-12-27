@@ -1,5 +1,6 @@
 import json
 import stat
+import sys
 from pathlib import Path
 from uuid import uuid4
 
@@ -56,7 +57,10 @@ def test_library_edit_and_aliases_preserve_notes(tmp_path):
             assert client.patch(path, json=changes).status_code == 422
         for ref in ["https://example.org/reader", "file:///tmp/a.pdf", "../x", "   "]:
             assert client.post(ROOT, json={"identifier": ref}).status_code == 422
-    assert stat.S_IMODE((tmp_path / "data/library.sqlite3").stat().st_mode) == 0o600
+    mode = (tmp_path / "data/library.sqlite3").lstat().st_mode
+    assert stat.S_ISREG(mode)
+    if sys.platform != "win32":
+        assert stat.S_IMODE(mode) == 0o600
     with app_client(tmp_path) as client:
         assert client.get(ROOT).json() == [saved]
         assert saved["page"] == 3 and saved["status"] == "reading"

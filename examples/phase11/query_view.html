@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>问句如何影响检索？ · ResearchOS</title>
+<style>
+:root { color-scheme:light dark; --bg:#f3f5f7; --card:white; --ink:#182333; --sub:#526275;
+  --line:#dee4ec; --blue:#0059ba; --tint:#ebf3ff; --up:#00715b; --plus:#e4f6ef; --down:#ad4417; --minus:#fff0df; }
+@media (prefers-color-scheme:dark) {
+  :root { --bg:#101215; --card:#1c1f24; --ink:#f3f6fa; --sub:#b3bfcd; --line:#373f48; --blue:#86beff;
+    --tint:#192f4a; --up:#82e3c2; --plus:#183d34; --down:#ffb484; --minus:#452b17; }
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; font-variant-numeric:tabular-nums }
+main { width:min(1112px,94%); margin:32px auto 60px }
+header,.row,.filters,footer { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap }
+header { font-weight:650; font-size:14px; padding-bottom:14px; border-bottom:1px solid var(--line) }
+header b { color:var(--blue); font-size:16px; letter-spacing:-.3px }
+h1 { margin:25px 0 4px; font-size:clamp(24px,3vw,34px); letter-spacing:-.7px; line-height:1.3 }
+h2 { font-size:17px; line-height:1.35; margin:0 }
+p,small,footer,summary,header span,.sub { margin:0; color:var(--sub); font-size:14px }
+small { font-size:13px; display:block }
+.filters { margin:18px 0 14px }
+.group { background:var(--line); border:3px solid var(--line); display:flex; border-radius:11px; max-width:100% }
+button,select { font:inherit; font-size:14px; color:inherit; cursor:pointer; border:0; background:none; padding:6px 14px; border-radius:8px }
+button:focus-visible,select:focus-visible,summary:focus-visible { outline:3px solid var(--blue); outline-offset:2px }
+.group button[aria-pressed=true] { background:var(--card); box-shadow:0 1px 3px #0001; color:var(--blue); font-weight:600 }
+select { border:1px solid var(--line); background:var(--card); max-width:100%; min-width:0; padding:6px }
+section,details { background:var(--card); border-radius:19px; border:1px solid var(--line); padding:21px; margin-bottom:14px; min-width:0 }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:14px }
+.matrix { display:grid; grid-template-columns:minmax(76px,auto) 1fr 1fr; gap:7px; align-items:center; text-align:center; margin:16px 0 10px }
+.matrix .sub { font-size:13px }
+.tile { border-radius:12px; padding:11px 0; background:var(--bg); border:1px solid transparent }
+.tile strong { display:block; font-size:24px; font-weight:650; line-height:1.3 }
+.tile.to { color:var(--blue); border-color:var(--blue); background:var(--tint) }
+.tile.from { border-color:var(--sub) }
+#rrf { border-top:1px solid var(--line); padding-top:12px }
+#difference { display:flex; gap:8px; align-items:baseline; margin:17px 0 3px }
+#estimate { font-size:36px; font-weight:650; letter-spacing:-1px; line-height:1.1 }
+#kind { font-size:13px; color:var(--blue); font-weight:600 }
+.track { height:10px; display:flex; overflow:hidden; border-radius:5px; gap:2px; margin:20px 0 9px }
+.track span { background:var(--line) }
+.track .positive { background:var(--up) }
+.track .negative { background:var(--down) }
+#changes { display:flex; justify-content:space-between; font-size:14px }
+.pos { color:var(--up) }
+.neg { color:var(--down) }
+#flow { margin-top:12px }
+#questions { display:grid; grid-template-columns:repeat(10,1fr); gap:7px; margin:17px 0 }
+#questions button { display:grid; gap:3px; justify-items:center; padding:7px 0; background:var(--bg); min-height:57px; font-size:13px }
+#questions .pos { background:var(--plus) }
+#questions .neg { background:var(--minus) }
+#questions button[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--blue) }
+#questions button:hover { text-decoration:underline }
+#detail { border-top:1px solid var(--line); padding-top:13px }
+#detail h2 { margin:0 0 6px }
+#batch-intro { margin:8px 0 15px }
+.steps { display:grid; gap:9px; grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:13px }
+.steps div { background:var(--bg); border-radius:10px; padding:10px 14px }
+.steps strong { font-size:20px; font-weight:650 }
+#batch-question { margin:12px 0; border-left:3px solid var(--blue); padding-left:12px }
+@media(max-width:710px) { .steps { grid-template-columns:1fr 1fr } .steps div { padding:8px } .steps strong { font-size:17px } }
+table { width:100%; border-collapse:collapse; text-align:right; margin:10px 0; font-size:14px }
+th { font-weight:500; color:var(--sub) }
+td,th { padding:6px; border-bottom:1px solid var(--line) }
+td:first-child,th:first-child { text-align:left; padding-left:0 }
+summary { cursor:pointer; font-weight:600; color:var(--ink) }
+details p { margin-top:10px }
+code { overflow-wrap:anywhere; font-size:12px }
+footer { padding:0 6px }
+@media(max-width:870px) { .cols { display:block } #questions { grid-template-columns:repeat(5,1fr) } }
+@media(max-width:550px) {
+  main { margin-top:18px } section,details { padding:15px } button { padding:7px 9px }
+  .tile strong { font-size:20px } .matrix { gap:4px } .matrix .sub { font-size:12px }
+  th,td { font-size:12px; padding:6px 2px } #questions { gap:5px } small { font-size:12px }
+}
+</style>
+</head>
+<body>
+<main>
+<header><b>ResearchOS</b><span>QASPER · 20 道开发题 · 两轮记录一致</span></header>
+<h1>保留原问句，前五段证据会变吗？</h1>
+<p>固定 BM25 的词项，分别改变 E5 向量检索和交叉编码器重排的输入。只评检索，不评价生成答案。</p>
+<div class="filters">
+<div class="group" id="group" role="group" aria-label="题型">
+<button data-id="all">全部 20</button><button data-id="fact_check">事实核查 12</button><button data-id="synthesis">综合 8</button>
+</div>
+<div class="group" id="metric" role="group" aria-label="指标">
+<button data-id="recall">段落召回</button><button data-id="coverage">必答点覆盖</button>
+</div>
+</div>
+<div class="cols">
+<section>
+<div class="row"><h2 id="heading">前五段的题均召回率</h2><small>每题权重相同</small></div>
+<div class="matrix">
+<span class="sub">E5 ↓</span><span class="sub">重排用短词项</span><span class="sub">重排用原问句</span>
+<span class="sub">E5 短词项</span><div class="tile" id="s00"></div><div class="tile" id="s01"></div>
+<span class="sub">E5 原问句</span><div class="tile" id="s10"></div><div class="tile" id="s11"></div>
+</div>
+<p id="rrf"></p>
+<small>小字为全部命中数 / 全部目标数。分母较大的题在这个合计中占比更高。</small>
+</section>
+<section>
+<div class="row"><h2>配对变化</h2>
+<select aria-label="比较方案" id="contrast">
+<option value="s11_minus_s00">两阶段都从短词项换为原问句</option>
+<option value="s01_minus_s00">只换重排 · E5 用短词项</option>
+<option value="s11_minus_s10">只换重排 · E5 用原问句</option>
+<option value="s10_minus_s00">只换 E5 · 重排用短词项</option>
+<option value="s11_minus_s01">只换 E5 · 重排用原问句</option>
+<option value="r1_minus_r0">只换 E5 · 不重排</option>
+<option value="s00_minus_r0">加重排 · 都用短词项</option>
+<option value="s11_minus_r1">加重排 · 都用原问句</option>
+<option value="interaction">交互作用 · 两次变化之差</option>
+</select></div>
+<div id="difference" aria-live="polite"><strong id="estimate"></strong>个百分点 <span id="kind"></span></div>
+<p id="ci"></p><p id="micro"></p>
+<div class="track" aria-hidden="true"><span class="positive"></span><span></span><span class="negative"></span></div>
+<div id="changes"></div>
+<p id="flow"></p>
+</section>
+</div>
+<section>
+<div class="row"><h2>逐题追踪</h2><small id="legend"></small></div>
+<div id="questions" role="group" aria-label="选择开发题"></div>
+<div id="detail" aria-live="polite"></div>
+</section>
+<section id="batch" hidden>
+<div class="row"><h2>同一个模型，一次打几段会影响结果吗？</h2><span class="sub" id="batch-group"></span></div>
+<p id="batch-intro">两阶段都用短词项，固定 RRF 候选、分桶顺序和同分规则。只在模型推理时把每批最多 8 对拆成逐对打分。这里独立比较两种批量，跟随上方题型和题号。</p>
+<div class="steps" id="batch-stats"></div>
+<p id="batch-summary"></p>
+<p id="batch-question"></p>
+<table><thead><tr><th>重排批量</th><th>每轮推理次数</th><th>前五命中</th><th>必答点</th><th>重排秒数<br>首轮 / 复跑</th></tr></thead>
+<tbody id="batch-rows"></tbody></table>
+<small>分数变化按原始输出逐段比较。名单只看前五集合，位置还包括内部换位。两次执行不能当作两组样本。耗时受本机负载影响，逐条打分也改变了补齐长度，无法单独分辨补齐与量化的影响。</small>
+</section>
+<details><summary>查看实验设置、两轮耗时与文件校验值</summary>
+<p>同一组 20 道开发题重复运行两次。复跑只核对一致性，样本量仍为 20。主比较为全部题中两阶段同时更换输入后的题均段落召回率差。其他指标、分组和交互作用均作探索，未校正多重比较。</p>
+<p>短词项取规范化后的前 12 个不同词项。原问句去掉统一任务指令，保留原始英文。输入还可能在标点、大小写与重复用词上不同。BM25 与 E5 各取最多 32 段，RRF 常数 60，同一候选池全部重排。仅在检索后对照标注。</p>
+<p>按题配对重采样 2,000 次，随机种子 2026。区间反映开发题之间的变动，无法代表独立题集。必答点可对应多段证据，段落与必答点不能互换。</p>
+<p id="cost"></p><p id="hashes"></p></details>
+<footer><span>Phase 11 · 本机检索消融</span><span>付费请求 0 次 · 未运行独立题集</span></footer>
+</main>
+<script>
+const data = JSON.parse(atob('__QUERY_DATA__'))
+const el = id => document.getElementById(id)
+const pct = x => (100*x).toFixed(1)+'%'
+const sign = (x,d=0) => (x>0?'+':'')+x.toFixed(d)
+const frac = m => m.numerator+' / '+m.denominator
+const label = {r0:'短词项 · 不重排',r1:'原问句 · 不重排',s00:'短词项 · 短词项',s01:'短词项 · 原问句',s10:'原问句 · 短词项',s11:'原问句 · 原问句'}
+let group = 'all', metric = 'recall', focus = null
+function batching(n) {
+  if(!data.batch) return
+  el('batch').hidden=false
+  const [s,t]=data.batch.trials.map(x=>x[group])
+  const row=data.batch.tasks[n-1]
+  el('batch-group').textContent=({all:'全部',fact_check:'事实核查',synthesis:'综合'})[group]+' · '+s.questions+' 题'
+  el('batch-stats').innerHTML=[
+    ['分数不同的段落',s.changed_scores,s.pool],
+    ['名次变化的段落',s.changed_ranks,s.pool],
+    ['前五名单变化的题',s.questions_with_top5_change,s.questions],
+    ['两组共有的前五段',s.top5_overlap,s.top5_slots],
+  ].map(([label,x,y])=>'<div><small>'+label+'</small><strong>'+x+' / '+y+'</strong></div>').join('')
+  const common=s.shared_targets_at_k
+  el('batch-summary').textContent='前五有 '+(s.top5_slots-s.top5_overlap)+' 段被替换，'+s.changed_top5_positions+' 个位置发生变化。改为逐条后，目标证据保留 '+common+' 段，新增 '+(s.arms.single.hits-common)+' 段，失去 '+(s.arms.batch.hits-common)+' 段。'
+  el('batch-question').textContent='第 '+n+' 题共有 '+row.pool+' 段候选，其中 '+row.changed_ranks+' 段排名改变。前五名单保留 '+row.top5_overlap+' 段。目标段排名从 '+(row.arms.batch.ranks.join('、')||'无')+' 变为 '+(row.arms.single.ranks.join('、')||'无')+'。'
+  el('batch-rows').innerHTML=['batch','single'].map(k=>{
+    const a=s.arms[k],seconds=x=>(x/1000).toFixed(2)
+    return '<tr><td>'+(k==='batch'?'最多 8 对':'逐对')+'</td><td>'+a.score_calls+'</td><td>'+a.hits+' / '+s.targets+'</td><td>'+a.covered+' / '+s.required+'</td><td>'+seconds(a.ms)+' / '+seconds(t.arms[k].ms)+'</td></tr>'
+  }).join('')
+}
+function show() {
+  const s=data.summary[group], contrast=el('contrast').value
+  const recall=metric==='recall', interaction=contrast==='interaction'
+  const [to,from]=interaction?[]:contrast.split('_minus_')
+  const rows=data.tasks.filter(x=>group==='all'||group===x.category)
+  const d=s.contrasts[contrast][metric], value=k=>s.arms[k][metric]
+  const den=recall?'targets':'required', field=recall?'hits':'covered', pool=recall?'ranks':'pool_covered'
+  const unit=recall?'段':'个必答点'
+  const difference=r=>{
+    const n=k=>r.arms[k][field]
+    return interaction?n('s11')-n('s10')-n('s01')+n('s00'):n(to)-n(from)
+  }
+  for (const [id,selected] of [['group',group],['metric',metric]]) {
+    for (const b of el(id).children) b.setAttribute('aria-pressed',b.dataset.id===selected)
+  }
+  el('heading').textContent=recall?'前五段的题均召回率':'前五段的题均必答点覆盖率'
+  for(const k of ['s00','s01','s10','s11']) {
+    el(k).className='tile'+(k===to?' to':k===from?' from':'')
+    el(k).innerHTML='<strong>'+pct(value(k).macro)+'</strong><small>'+frac(value(k))+'</small>'
+  }
+  el('rrf').textContent='不重排时，E5 用短词项为 '+pct(value('r0').macro)+'（'+frac(value('r0'))+'），用原问句为 '+pct(value('r1').macro)+'（'+frac(value('r1'))+'）。'
+  el('estimate').textContent=sign(d.macro_delta_pp,1)
+  el('estimate').className=d.macro_delta_pp>0?'pos':d.macro_delta_pp<0?'neg':''
+  el('kind').textContent=group==='all' && recall && contrast==='s11_minus_s00'?'预设主比较':'探索性比较'
+  const ci=d.bootstrap_95_pp
+  el('ci').textContent=ci?'95% 配对区间 '+sign(ci[0],1)+' 至 '+sign(ci[1],1)+' 个百分点'+(ci[0]<=0&&ci[1]>=0?'，包含零。':'。'):'该组只有 '+rows.length+' 题，仅展示描述统计。'
+  el('micro').textContent='按'+(recall?'段落':'必答点')+'汇总为 '+sign(d.micro_delta_pp,1)+' 个百分点（'+sign(d.numerator_delta)+' / '+d.denominator+'）。'
+  const counts=[d.improved,d.tied,d.regressed]
+  document.querySelectorAll('.track span').forEach((n,i)=>{n.hidden=!counts[i]; n.style.flex=counts[i]})
+  el('changes').innerHTML=counts.map((n,i)=>'<span class="'+['pos','','neg'][i]+'">'+(interaction?['正值','零','负值']:['增加','持平','减少'])[i]+' '+n+' 题</span>').join('')
+  const overlap = r=>r.shared_targets_at_k[from+'_'+to]??r.shared_targets_at_k[to+'_'+from]
+  if (interaction) {
+    el('flow').textContent='重排改用原问句时，先算 E5 用原问句的变化，再减去 E5 用短词项的变化。正负只表示交互方向。'
+  } else if (recall) {
+    const kept=rows.reduce((n,r)=>n+overlap(r),0)
+    el('flow').textContent='前五段中保留 '+kept+' 段目标证据，新增 '+(value(to).numerator-kept)+' 段，失去 '+(value(from).numerator-kept)+' 段。'
+  } else {
+    el('flow').textContent='这里只记录每题覆盖数量。同一必答点可由多段支持，无法从数量推断具体换掉了哪些必答点。'
+  }
+  el('legend').textContent='选择题号查看候选池与前五段 · '+(interaction?'交互差值':recall?'命中段数变化':'覆盖点数变化')
+  const box=el('questions')
+  const current=rows.find(r=>r.number===focus) || rows.find(r=>difference(r)!==0) || rows[0]
+  box.replaceChildren()
+  function inspect(row) {
+    focus=row.number
+    batching(focus)
+    for(const b of box.children) b.setAttribute('aria-pressed',Number(b.dataset.n)===focus)
+    const keys=interaction?['s00','s01','s10','s11']:[from,to]
+    const title='第 '+row.number+' 题 · '+(row.category==='fact_check'?'事实核查':'综合')+' · 共 '+row[den]+' '+unit
+    const explain='E5 的两种输入共有 '+row.shared_pool+' 段候选，包含 '+row.shared_targets_in_pool+' 段共同目标。'+(row.terms_truncated?'短词项达到上限，省略了部分不同词项。':'短词项没有超出 12 个不同词项的上限。')
+    const lines=keys.map(k=>{
+      const arm=row.arms[k]
+      return '<tr><td>'+label[k]+'</td><td>'+arm.pool+'</td><td>'+(recall?arm[pool].length:arm[pool])+'</td><td>'+arm[field]+'</td><td>'+(arm.ranks.join('、')||'无')+'</td></tr>'
+    })
+    el('detail').innerHTML='<h2>'+title+'</h2><p>'+explain+'</p><table><thead><tr><th>E5 · 重排</th><th>池大小</th><th>池内'+(recall?'命中':'覆盖')+'</th><th>前五'+(recall?'命中':'覆盖')+'</th><th>目标段排名</th></tr></thead><tbody>'+lines.join('')+'</tbody></table><small>'+(!interaction && recall?'前五段共同命中 '+overlap(row)+' 段。':'')+'排名从 1 开始，只列出进入候选池的目标段落。</small>'
+  }
+  for(const r of rows) {
+    const b=document.createElement('button'), n=difference(r)
+    b.dataset.n=r.number
+    b.className=n>0?'pos':n<0?'neg':''
+    b.innerHTML='第 '+r.number+' 题<strong>'+sign(n)+'</strong>'
+    b.onclick=()=>inspect(r)
+    box.append(b)
+  }
+  inspect(current)
+}
+for(const id of ['group','metric']) {
+  for(const b of el(id).children) b.onclick=()=>{
+    if(id==='group') group=b.dataset.id
+    else metric=b.dataset.id
+    focus=null
+    show()
+  }
+}
+el('contrast').onchange=()=>{focus=null; show()}
+el('cost').textContent='每轮编码 '+data.passages_encoded+' 个段落，重排 '+data.pairs+' 个问句与段落对。两轮检索分别用时 '+data.trials.map(x=>(x.retrieval_ms/1000).toFixed(2)).join(' 秒、')+' 秒。模型加载和预热另计。同题两种 E5 输入共用段落矩阵，用时不能直接作独立方法的延迟比较。'
+el('hashes').innerHTML=[data.protocol_sha256,...data.source_sha256,...(data.batch?.source_sha256||[])].map((v,i)=>['问句方案','问句首轮','问句复跑','批量首轮','批量复跑'][i]+' SHA-256<br><code>'+v+'</code>').join('<br>')
+show()
+</script>
+</body>
+</html>

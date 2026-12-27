@@ -3,7 +3,7 @@
 import json
 import re
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
 from pydantic import Field
 
@@ -23,12 +23,24 @@ FOLLOW_UP = re.compile(
 )
 
 
+FollowupReceipt = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+
+
 class Turn(Contract):
     question: str = Field(min_length=1, max_length=2000)
     answer: str = Field(min_length=1, max_length=8000)
     citations: tuple[int, ...] = Field(max_length=24)
     context_turns: int = Field(ge=0, le=6)
     model: str | None
+    # A window can reconcile a lost POST response with the saved turn. This
+    # opaque identifier stays out of build_context and the provider request.
+    receipt: FollowupReceipt | None = Field(default=None, exclude_if=lambda value: value is None)
+    input_tokens: int | None = Field(
+        default=None, strict=True, ge=0, exclude_if=lambda value: value is None
+    )
+    output_tokens: int | None = Field(
+        default=None, strict=True, ge=0, exclude_if=lambda value: value is None
+    )
 
 
 class _Excerpt(TypedDict):

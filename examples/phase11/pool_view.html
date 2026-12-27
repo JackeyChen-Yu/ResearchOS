@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>扩展论文范围后，前五段还够用吗？ · ResearchOS</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f8;--fg:#192236;--muted:#566174;--card:#fff;--line:#dce1eb;--soft:#edf0f6;--blue:#155ac5;--gain:#067152;--loss:#a53421;--ext:#b47c26;--bar:#2767dc}
+@media(prefers-color-scheme:dark){:root{--bg:#111318;--fg:#f1f3fa;--muted:#b1bacb;--card:#1d2029;--line:#373d4b;--soft:#303646;--blue:#8cbaff;--gain:#65dfb9;--loss:#ffab92;--ext:#e9ac4d;--bar:#80aeff}}
+*{box-sizing:border-box}
+body{font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--fg);background:var(--bg);margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:36px clamp(14px,4vw,44px)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,4vw,38px);letter-spacing:-.035em;margin:18px 0 6px;line-height:1.3}
+h2{font-size:18px}
+p,small,footer{color:var(--muted)}
+small{font-size:13px}
+header,nav,.flex,.legend,.numbers,.compare{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,.flex{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:14px}
+header b{letter-spacing:-.04em;font-size:18px}
+header b span{color:var(--blue)}
+nav{gap:3px;border:1px solid var(--line);border-radius:14px;padding:4px;background:var(--soft);margin:24px 0 16px}
+button,select{font:inherit;cursor:pointer;color:inherit;padding:9px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+button{flex:1;min-width:110px;font-weight:600;background:transparent;border:0;color:var(--muted)}
+button[aria-pressed=true]{color:var(--blue);background:var(--card);box-shadow:0 1px 4px #1b294924}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+article,section{background:var(--card);border-radius:18px;border:1px solid var(--line);padding:clamp(14px,3vw,26px)}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+article h2{font-size:15px;font-weight:550;color:var(--muted)}
+.numbers{font-size:clamp(26px,3vw,36px);line-height:1.2;font-weight:640;letter-spacing:-.04em;margin:10px 0 6px}
+.numbers small{font-weight:430;font-size:17px;letter-spacing:0}
+.numbers strong{color:var(--blue)}
+article p{font-size:14px}
+section{margin-top:16px}
+#lost,#scope{margin:12px 0}
+#lost{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+#lost b{font-size:19px}
+.guide{height:7px;background:var(--soft);border-radius:8px;overflow:hidden;margin:6px 0}
+.guide i{display:block;height:100%;background:var(--bar)}
+.legend{margin:14px 0;gap:14px}
+i.slot{height:13px;width:22px;background:var(--soft);border:1px solid var(--line);border-radius:4px;display:inline-block;vertical-align:-1px}
+i.hit{background:var(--bar);border-color:var(--bar)}
+i.other{background:repeating-linear-gradient(120deg,transparent 0 2px,var(--ext) 2px 4px);border-color:var(--ext)}
+i.empty{background:none;border:1px dashed var(--muted)}
+.grid{display:grid;align-items:center;gap:12px;grid-template-columns:.55fr 1fr 1fr .8fr .65fr}
+summary{cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+.grid,summary{min-height:43px}
+details{border-top:1px solid var(--line)}
+summary:hover{background:var(--bg)}
+.strip{display:flex;gap:3px}
+.strip i.slot{width:min(16%,27px);height:17px}
+summary b::before{content:'›';color:var(--muted);display:inline-block;margin-right:9px;transition:transform .2s}
+details[open] summary b::before{transform:rotate(90deg)}
+.inspect{background:var(--bg);border-radius:10px;padding:14px;margin:4px 0 14px}
+.inspect ul{padding-left:18px;margin:8px 0}
+.up{color:var(--gain)}.down{color:var(--loss)}
+footer{font-size:14px;padding:22px 2px}
+footer p{margin:9px 0}
+code{overflow-wrap:anywhere;font-size:12px}
+@media(max-width:780px){#cards{grid-template-columns:1fr}article{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}.numbers{margin:0;grid-column:2;grid-row:1/3;font-size:26px;gap:5px}article p{grid-column:1}#lost{gap:8px}.grid{grid-template-columns:.6fr 1fr 1fr .72fr .5fr;font-size:13px;gap:5px}.grid b::before{margin-right:4px}.strip{gap:2px}section{padding:14px}}
+@media(max-width:480px){main{padding-top:18px}header{gap:4px}button{font-size:14px}.grid{grid-template-columns:36px 1fr 1fr 45px 30px;font-size:12px}#lost{grid-template-columns:1fr}.numbers{font-size:23px}article h2,article p{font-size:13px}.legend{gap:8px;font-size:12px}i.slot{width:15px}label,select{font-size:13px}section h2{font-size:16px}}
+h1{text-wrap:balance}
+@media(max-width:540px){nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}nav button{min-width:0}}
+@media print{body{background:white;color:black}details,article{break-inside:avoid}nav,select,label{display:none}*{print-color-adjust:exact}}
+</style>
+<main>
+<header><b>Research<span>OS</span></b><small>Phase 11　/　QASPER 开发集　/　m9</small></header>
+<h1>多查两篇论文，前五段还够用吗？</h1>
+<p>20 道原题，每题加入两篇其他论文。只核对原论文已有的证据标注，其他论文的段落尚未判定相关性。</p>
+<nav aria-label="查看检索阶段">
+<button data-method="bm25">BM25</button><button data-method="embedding">E5 向量</button>
+<button data-method="rrf">RRF 融合</button><button data-method="rerank">重排</button></nav>
+<div class="flex" style="margin:18px 0 10px"><h2 id="heading"></h2><small>左侧为原论文　→　右侧为三篇合并</small></div>
+<div id="cards" aria-live="polite"></div>
+<section>
+<h2 id="lossTitle"></h2>
+<div id="lost"></div>
+<p id="explain"></p>
+</section>
+<section>
+<div class="flex"><h2>逐题看前五位置</h2>
+<label>筛选 <select id="filter"><option value="all">全部题目</option><option value="down">失去完整覆盖</option><option value="up">新增完整覆盖</option><option value="moved">有段落掉出</option><option value="other">有外篇占位</option></select></label></div>
+<p id="scope" role="status"></p>
+<small class="legend"><span><i class="slot hit"></i> 目标段落</span><span><i class="slot"></i> 本篇其他段落</span>
+<span><i class="slot other"></i> 外篇未标注</span><span><i class="slot empty"></i> 空位</span></small>
+<small class="grid"><span>题序</span><span>原论文</span><span>三篇合并</span><span>覆盖数</span><span>完整</span></small>
+<div id="cases"></div>
+</section>
+<footer>
+<b>方法与边界</b>
+<p>沿冻结顺序为每道题加入后两篇论文，末尾循环接回开头。按论文快照摘要排序，保持段落原文。每个范围只运行一次本机重排检索，从同一条轨迹读出四个阶段。查询取固定词项，每路最多 32 段，RRF 常数 60，前五按实际返回计数。每个单篇对照均须复现旧的匿名名次记录。</p>
+<p>原论文的标注仍为草稿。要求所有必要方面都被覆盖，才计作完整题。扩库可能改变词频、候选与模型分批。同一论文反复进入不同题目的候选池，因此不对这 20 个重叠池给出独立抽样区间。这里未运行 PDF 跨篇覆盖调整、答案生成或人工评审。</p>
+<p>两次独立进程的匿名记录逐字节一致。文件可离线打开。<br>协议 SHA-256　<code id="protocol"></code><br>记录 SHA-256　<code id="digest"></code></p>
+</footer>
+</main>
+<script>
+const data=__POOL_RECORD__;
+const el=id=>document.getElementById(id);
+let method="rerank";
+const buttons=[...document.querySelectorAll("nav button")];
+function strip(arm){
+ const marks=Array.from({length:5},(_,i)=>{
+   const n=i+1;
+   return n>arm.candidates?"empty":arm.other_top.includes(n)?"other":arm.ranks.some(v=>v&&v[0]===n)?"hit":"";
+ });
+ const names={hit:"目标",other:"外篇",empty:"空位","":"本篇其他"};
+ return '<span class="strip" role="img" aria-label="'+marks.map(m=>names[m]).join("、")+'">'+marks.map(m=>'<i class="slot '+m+'"></i>').join("")+'</span>';
+}
+function card(name,a,b,den,note){
+ return '<article><h2>'+name+' / '+den+'</h2><div class="numbers">'+a+'<small>→</small><strong>'+b+'</strong></div><p>'+note+'</p></article>';
+}
+function item(row){
+ const a=row.ranked.original,b=row.ranked.three_papers;
+ const status=row.change>0?'<span class="up">新增</span>':row.change<0?'<span class="down">失去</span>':row.original.full?'保持':'未齐';
+ const info=a.ranks.map((first,i)=>{
+    const last=b.ranks[i];
+    const text=last?'第 '+last[0]+' 名（本篇第 '+last[1]+' 名）':'未入候选';
+    return '<li>目标 '+(i+1)+'　'+(first?'第 '+first[0]+' 名':'未入候选')+' → '+text+'</li>';
+ }).join("");
+ return '<details><summary class="grid"><b>'+String(row.number).padStart(2,"0")+'</b>'+strip(a)+strip(b)+'<span>'+row.original.covered+' → '+row.three_papers.covered+'</span>'+status+'</summary>'
+ +'<div class="inspect"><b>原论文 '+row.number+'　·　加入 '+row.members.filter(i=>i!==row.number).sort((x,y)=>x-y).join("、")+'</b><p>共 '+row.required+' 个必要方面，候选段落 '+a.candidates+' → '+b.candidates+'。</p><ul>'+info+'</ul><small>目标编号只在本题内使用。“本篇”按三篇合并后的次序去掉其他论文段落计数。</small></div></details>';
+}
+function list(){
+ const all=data.methods[method].rows;
+ const tests={all:()=>true,down:r=>r.change<0,up:r=>r.change>0,moved:r=>r.outside+r.crowded+r.lower>0,other:r=>r.three_papers.other>0};
+ const rows=all.filter(tests[el("filter").value]);
+ el("scope").textContent="显示 "+rows.length+" / "+all.length+" 题，筛选只影响下表。展开可查目标名次和必要方面总数。";
+ el("cases").innerHTML=rows.length?rows.map(item).join(""):"<p>当前阶段没有符合条件的题目。</p>";
+}
+function render(){
+ buttons.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.method===method)));
+ const s=data.methods[method].summary,a=s.original,b=s.three_papers,n=s.outside+s.lower+s.crowded;
+ el("heading").textContent=buttons.find(x=>x.dataset.method===method).textContent+" · 全部 20 题";
+ el("cards").innerHTML=card("完整题",a.full,b.full,20,"新增 "+s.wins.length+" 题，失去 "+s.losses.length+" 题")
+ +card("目标段落",a.hits,b.hits,39,"候选命中 "+a.in_pool+" → "+b.in_pool)
+ +card("必要方面",a.covered,b.covered,51,"外篇占 "+b.other+" / "+b.slots+" 个位置");
+ el("lossTitle").textContent=n+" 个目标段落掉出前五"+(s.gained?"，新增 "+s.gained+" 个命中":"，没有新增命中");
+ el("lost").innerHTML=[[s.outside,"未进候选"],[s.lower,"本篇内也排在第五以后"],[s.crowded,"本篇前五，合并后落后"]].map(([k,label])=>
+ '<div><b>'+k+'</b>　'+label+'<div class="guide"><i style="width:'+100*k/Math.max(n,1)+'%"></i></div></div>').join("");
+ el("explain").textContent="“本篇”名次是从合并排序中只看原论文段落得到的。它能区分位置竞争与篇内次序变化，不能单独确定模型分数变化的原因。";
+ list();
+}
+buttons.forEach(b=>b.onclick=()=>{method=b.dataset.method;render()});
+el("filter").onchange=list;
+el("protocol").textContent=data.protocol;
+el("digest").textContent=data.record;
+render();
+</script>
+</html>

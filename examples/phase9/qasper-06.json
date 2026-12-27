@@ -1,0 +1,680 @@
+{
+  "batch": "frozen-20261226T161450Z-5386b68a",
+  "finished_at": "2026-12-26T16:15:03.298916+00:00",
+  "dataset": {
+    "version": "qasper-v0.3-extractive-20-m9",
+    "provenance": "published_papers",
+    "sha256": {
+      "public.jsonl": "2ae8620b758fc1d925b96cce8c1af32b77ff0dd59af8aa8db3ab844844a11e8d",
+      "corpora.jsonl": "88c24bbad9e4e498ad840f3b77b9644f3191ece6932240e367cc9bc19ceb8c6b",
+      "grader_only.jsonl": "93d7595ce8ddab4355db9ee6130672e0088a07a115ebfd299af5334dd556ef98"
+    },
+    "split_counts": {
+      "dev": 0,
+      "frozen": 20
+    }
+  },
+  "model": "deepseek-flash",
+  "budget": {
+    "max_tools": 6,
+    "max_rounds": 2,
+    "max_models": 9,
+    "max_tokens": 120000,
+    "max_seconds": 120
+  },
+  "scoring": "phase7-v1",
+  "result": {
+    "label_status": "draft",
+    "success": false,
+    "normalized_success": false,
+    "citation_valid": 15,
+    "citation_total": 15,
+    "proposed": 1,
+    "executed": 1,
+    "failures": [
+      "检索缺失"
+    ]
+  },
+  "requests": [
+    {
+      "event_id": 2,
+      "node": "planner",
+      "duration_ms": 2656.0,
+      "usage": {
+        "model_calls": 1,
+        "input_tokens": 759,
+        "output_tokens": 425
+      }
+    },
+    {
+      "event_id": 6,
+      "node": "researcher",
+      "duration_ms": 516.0,
+      "usage": {
+        "model_calls": 1,
+        "input_tokens": 1082,
+        "output_tokens": 109
+      }
+    },
+    {
+      "event_id": 14,
+      "node": "researcher",
+      "duration_ms": 578.0,
+      "usage": {
+        "model_calls": 1,
+        "input_tokens": 2456,
+        "output_tokens": 117
+      }
+    },
+    {
+      "event_id": 22,
+      "node": "researcher",
+      "duration_ms": 703.0,
+      "usage": {
+        "model_calls": 1,
+        "input_tokens": 2533,
+        "output_tokens": 118
+      }
+    },
+    {
+      "event_id": 28,
+      "node": "critic",
+      "duration_ms": 1906.0,
+      "usage": {
+        "model_calls": 1,
+        "input_tokens": 2637,
+        "output_tokens": 489
+      }
+    },
+    {
+      "event_id": 34,
+      "node": "researcher",
+      "duration_ms": 625.0,
+      "usage": {
+        "model_calls": 1,
+        "input_tokens": 1151,
+        "output_tokens": 116
+      }
+    },
+    {
+      "event_id": 41,
+      "node": "critic",
+      "duration_ms": 1875.0,
+      "usage": {
+        "model_calls": 1,
+        "input_tokens": 2835,
+        "output_tokens": 492
+      }
+    },
+    {
+      "event_id": 44,
+      "node": "writer",
+      "duration_ms": 2313.0,
+      "usage": {
+        "model_calls": 1,
+        "input_tokens": 3132,
+        "output_tokens": 757
+      }
+    },
+    {
+      "event_id": 46,
+      "node": "verify",
+      "duration_ms": 1468.0,
+      "usage": {
+        "model_calls": 1,
+        "input_tokens": 2195,
+        "output_tokens": 381
+      }
+    }
+  ],
+  "checks": [
+    {
+      "round": 1,
+      "task": 1,
+      "terms": [
+        "three",
+        "features",
+        "proposed",
+        "method",
+        "experimental",
+        "evaluation",
+        "feature",
+        "set"
+      ],
+      "candidates": 19,
+      "returned": [
+        "p000",
+        "p009",
+        "p047",
+        "p051",
+        "p057"
+      ],
+      "cutoff_score": 2,
+      "cutoff_tie_count": 6,
+      "target_scores": {
+        "p041": 0,
+        "p042": 0,
+        "p043": 0
+      },
+      "target_body_matches": {
+        "p041": 0,
+        "p042": 0,
+        "p043": 0
+      }
+    },
+    {
+      "round": 1,
+      "task": 2,
+      "terms": [
+        "github",
+        "typo",
+        "corpus",
+        "three",
+        "features",
+        "logistic",
+        "regression",
+        "classifier",
+        "edits"
+      ],
+      "candidates": 62,
+      "returned": [
+        "p051",
+        "p059",
+        "p009",
+        "p000",
+        "p047"
+      ],
+      "cutoff_score": 6,
+      "cutoff_tie_count": 1,
+      "target_scores": {
+        "p041": 4,
+        "p042": 4,
+        "p043": 4
+      },
+      "target_body_matches": {
+        "p041": 0,
+        "p042": 0,
+        "p043": 0
+      }
+    },
+    {
+      "round": 1,
+      "task": 3,
+      "terms": [
+        "github",
+        "typo",
+        "corpus",
+        "logistic",
+        "regression",
+        "three",
+        "features",
+        "edits",
+        "classification"
+      ],
+      "candidates": 62,
+      "returned": [
+        "p051",
+        "p009",
+        "p059",
+        "p000",
+        "p033"
+      ],
+      "cutoff_score": 5,
+      "cutoff_tie_count": 7,
+      "target_scores": {
+        "p041": 4,
+        "p042": 4,
+        "p043": 4
+      },
+      "target_body_matches": {
+        "p041": 0,
+        "p042": 0,
+        "p043": 0
+      }
+    },
+    {
+      "round": 2,
+      "task": 1,
+      "terms": [
+        "github",
+        "typo",
+        "corpus",
+        "logistic",
+        "regression",
+        "edits",
+        "features"
+      ],
+      "candidates": 62,
+      "returned": [
+        "p009",
+        "p051",
+        "p059",
+        "p000",
+        "p003"
+      ],
+      "cutoff_score": 4,
+      "cutoff_tie_count": 36,
+      "target_scores": {
+        "p041": 4,
+        "p042": 4,
+        "p043": 4
+      },
+      "target_body_matches": {
+        "p041": 0,
+        "p042": 0,
+        "p043": 0
+      }
+    }
+  ],
+  "diagnostic": {
+    "task_id": "qasper-06",
+    "strategy": "F",
+    "repeat": 1,
+    "elapsed_seconds": 13.031,
+    "usage": {
+      "local_tool_calls": 4,
+      "shared_model_calls": 0,
+      "shared_local_tool_calls": 0,
+      "external_tool_calls": 0,
+      "model_calls": 9,
+      "input_tokens": 18780,
+      "output_tokens": 3004,
+      "model_calls_without_usage": 0,
+      "token_budget_accounted": 21784,
+      "unknown_operations": 0,
+      "cost": null,
+      "rounds": 2,
+      "supplement_plans": 1,
+      "active_seconds": 12.953,
+      "approval_wait_seconds": 0
+    },
+    "stop_reason": "no_new_strategy",
+    "trace": {
+      "version": "retrieval-v1",
+      "searches": [
+        {
+          "method": "lexical",
+          "candidate_ids": [
+            "ev-2e458d27fd8fc30d",
+            "ev-279efe8094e59d12",
+            "ev-5175993695241e6f",
+            "ev-f62c0fb069f9a394",
+            "ev-446106068f3921b8",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-fb695b9e83748ade",
+            "ev-cc1e02a093455665",
+            "ev-be0dcc8fe06bc238",
+            "ev-a5a5b16922d4c2de",
+            "ev-77fc8ce6760df75c",
+            "ev-173187583bd84051",
+            "ev-61dae342147b2713",
+            "ev-c33cc7b8ce0e99b1",
+            "ev-185d8acb38b75c49",
+            "ev-01b961e411b39452",
+            "ev-2eba34ad1b5430da",
+            "ev-baf9c033661a9cf5",
+            "ev-ee4388bea795b008"
+          ],
+          "returned_ids": [
+            "ev-2e458d27fd8fc30d",
+            "ev-279efe8094e59d12",
+            "ev-5175993695241e6f",
+            "ev-f62c0fb069f9a394",
+            "ev-446106068f3921b8"
+          ],
+          "limit": 5,
+          "round": 1,
+          "task": 1,
+          "supplement": false,
+          "shared": false,
+          "duration_ms": 2.213,
+          "merged_ids": [
+            "ev-2e458d27fd8fc30d",
+            "ev-279efe8094e59d12",
+            "ev-5175993695241e6f",
+            "ev-f62c0fb069f9a394",
+            "ev-446106068f3921b8"
+          ]
+        },
+        {
+          "method": "lexical",
+          "candidate_ids": [
+            "ev-f62c0fb069f9a394",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-279efe8094e59d12",
+            "ev-2e458d27fd8fc30d",
+            "ev-5175993695241e6f",
+            "ev-1b1248aa4bb1a145",
+            "ev-be0dcc8fe06bc238",
+            "ev-a5a5b16922d4c2de",
+            "ev-77fc8ce6760df75c",
+            "ev-185d8acb38b75c49",
+            "ev-baf9c033661a9cf5",
+            "ev-446106068f3921b8",
+            "ev-5a3a942d1c79d980",
+            "ev-8b5b355b991f6998",
+            "ev-69862b00e42903a6",
+            "ev-46b2003b8f57399f",
+            "ev-fb695b9e83748ade",
+            "ev-3be63d57f4f65ce7",
+            "ev-fc31499aec317226",
+            "ev-da7473a32f3b8475",
+            "ev-f5fa44f77ebb0306",
+            "ev-a89c0f726519f8c4",
+            "ev-a0e25e067c75dc17",
+            "ev-78e18f45455e6a15",
+            "ev-98be9fe62581e4c0",
+            "ev-0386e365a84b64a2",
+            "ev-456862387eaf1cbd",
+            "ev-88377d0fd0a0108c",
+            "ev-dde1830cea4207e8",
+            "ev-143ac611b594d4bb",
+            "ev-2af1c3d0937fe767",
+            "ev-173187583bd84051",
+            "ev-60d2c7dd0eddf1a6",
+            "ev-61dae342147b2713",
+            "ev-7c26bc6154554577",
+            "ev-c33cc7b8ce0e99b1",
+            "ev-01b961e411b39452",
+            "ev-1d63ab6496c59c2c",
+            "ev-f9b99f060efaf9a0",
+            "ev-ee4388bea795b008",
+            "ev-49f155f180ddf0c8",
+            "ev-96aae3451f1fab61",
+            "ev-59c05acce075f857",
+            "ev-466e0489fb8d94c7",
+            "ev-c7ef0aca8013e6b4",
+            "ev-a1440b65d51de3d8",
+            "ev-237e82de81c02451",
+            "ev-44e6323e0765c7aa",
+            "ev-d070b287a78649ca",
+            "ev-8d24e87032893908",
+            "ev-81d12bf6791bcfea",
+            "ev-29f8fd524f71ce04",
+            "ev-cc1e02a093455665",
+            "ev-a45e21553b06c0e7",
+            "ev-f114bc776537ce51",
+            "ev-bf0bfcb66ba19e9a",
+            "ev-cf543a7e275091a2",
+            "ev-ffe075488fddbfaa",
+            "ev-09c735616f42eea7",
+            "ev-7fc044afdcbbc64c",
+            "ev-2eba34ad1b5430da",
+            "ev-692552e4da9d9adf"
+          ],
+          "returned_ids": [
+            "ev-f62c0fb069f9a394",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-279efe8094e59d12",
+            "ev-2e458d27fd8fc30d",
+            "ev-5175993695241e6f"
+          ],
+          "limit": 5,
+          "round": 1,
+          "task": 2,
+          "supplement": false,
+          "shared": false,
+          "duration_ms": 2.411,
+          "merged_ids": [
+            "ev-f62c0fb069f9a394",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-279efe8094e59d12",
+            "ev-2e458d27fd8fc30d",
+            "ev-5175993695241e6f"
+          ]
+        },
+        {
+          "method": "lexical",
+          "candidate_ids": [
+            "ev-f62c0fb069f9a394",
+            "ev-279efe8094e59d12",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-2e458d27fd8fc30d",
+            "ev-be0dcc8fe06bc238",
+            "ev-a5a5b16922d4c2de",
+            "ev-77fc8ce6760df75c",
+            "ev-5175993695241e6f",
+            "ev-185d8acb38b75c49",
+            "ev-baf9c033661a9cf5",
+            "ev-446106068f3921b8",
+            "ev-5a3a942d1c79d980",
+            "ev-8b5b355b991f6998",
+            "ev-69862b00e42903a6",
+            "ev-46b2003b8f57399f",
+            "ev-fb695b9e83748ade",
+            "ev-3be63d57f4f65ce7",
+            "ev-fc31499aec317226",
+            "ev-da7473a32f3b8475",
+            "ev-f5fa44f77ebb0306",
+            "ev-1b1248aa4bb1a145",
+            "ev-a89c0f726519f8c4",
+            "ev-a0e25e067c75dc17",
+            "ev-78e18f45455e6a15",
+            "ev-98be9fe62581e4c0",
+            "ev-0386e365a84b64a2",
+            "ev-456862387eaf1cbd",
+            "ev-88377d0fd0a0108c",
+            "ev-dde1830cea4207e8",
+            "ev-143ac611b594d4bb",
+            "ev-2af1c3d0937fe767",
+            "ev-173187583bd84051",
+            "ev-60d2c7dd0eddf1a6",
+            "ev-61dae342147b2713",
+            "ev-7c26bc6154554577",
+            "ev-c33cc7b8ce0e99b1",
+            "ev-01b961e411b39452",
+            "ev-1d63ab6496c59c2c",
+            "ev-f9b99f060efaf9a0",
+            "ev-ee4388bea795b008",
+            "ev-49f155f180ddf0c8",
+            "ev-96aae3451f1fab61",
+            "ev-59c05acce075f857",
+            "ev-466e0489fb8d94c7",
+            "ev-c7ef0aca8013e6b4",
+            "ev-a1440b65d51de3d8",
+            "ev-237e82de81c02451",
+            "ev-44e6323e0765c7aa",
+            "ev-d070b287a78649ca",
+            "ev-8d24e87032893908",
+            "ev-81d12bf6791bcfea",
+            "ev-29f8fd524f71ce04",
+            "ev-cc1e02a093455665",
+            "ev-a45e21553b06c0e7",
+            "ev-f114bc776537ce51",
+            "ev-bf0bfcb66ba19e9a",
+            "ev-cf543a7e275091a2",
+            "ev-ffe075488fddbfaa",
+            "ev-09c735616f42eea7",
+            "ev-7fc044afdcbbc64c",
+            "ev-2eba34ad1b5430da",
+            "ev-692552e4da9d9adf"
+          ],
+          "returned_ids": [
+            "ev-f62c0fb069f9a394",
+            "ev-279efe8094e59d12",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-2e458d27fd8fc30d",
+            "ev-be0dcc8fe06bc238"
+          ],
+          "limit": 5,
+          "round": 1,
+          "task": 3,
+          "supplement": false,
+          "shared": false,
+          "duration_ms": 3.63,
+          "merged_ids": [
+            "ev-f62c0fb069f9a394",
+            "ev-279efe8094e59d12",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-2e458d27fd8fc30d",
+            "ev-be0dcc8fe06bc238"
+          ]
+        },
+        {
+          "method": "lexical",
+          "candidate_ids": [
+            "ev-279efe8094e59d12",
+            "ev-f62c0fb069f9a394",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-2e458d27fd8fc30d",
+            "ev-5a3a942d1c79d980",
+            "ev-8b5b355b991f6998",
+            "ev-69862b00e42903a6",
+            "ev-46b2003b8f57399f",
+            "ev-fb695b9e83748ade",
+            "ev-3be63d57f4f65ce7",
+            "ev-fc31499aec317226",
+            "ev-da7473a32f3b8475",
+            "ev-f5fa44f77ebb0306",
+            "ev-1b1248aa4bb1a145",
+            "ev-a89c0f726519f8c4",
+            "ev-a0e25e067c75dc17",
+            "ev-be0dcc8fe06bc238",
+            "ev-78e18f45455e6a15",
+            "ev-98be9fe62581e4c0",
+            "ev-0386e365a84b64a2",
+            "ev-456862387eaf1cbd",
+            "ev-a5a5b16922d4c2de",
+            "ev-88377d0fd0a0108c",
+            "ev-77fc8ce6760df75c",
+            "ev-dde1830cea4207e8",
+            "ev-143ac611b594d4bb",
+            "ev-2af1c3d0937fe767",
+            "ev-173187583bd84051",
+            "ev-60d2c7dd0eddf1a6",
+            "ev-61dae342147b2713",
+            "ev-5175993695241e6f",
+            "ev-7c26bc6154554577",
+            "ev-c33cc7b8ce0e99b1",
+            "ev-185d8acb38b75c49",
+            "ev-01b961e411b39452",
+            "ev-baf9c033661a9cf5",
+            "ev-1d63ab6496c59c2c",
+            "ev-446106068f3921b8",
+            "ev-f9b99f060efaf9a0",
+            "ev-ee4388bea795b008",
+            "ev-49f155f180ddf0c8",
+            "ev-96aae3451f1fab61",
+            "ev-59c05acce075f857",
+            "ev-466e0489fb8d94c7",
+            "ev-c7ef0aca8013e6b4",
+            "ev-a1440b65d51de3d8",
+            "ev-237e82de81c02451",
+            "ev-44e6323e0765c7aa",
+            "ev-d070b287a78649ca",
+            "ev-8d24e87032893908",
+            "ev-81d12bf6791bcfea",
+            "ev-29f8fd524f71ce04",
+            "ev-cc1e02a093455665",
+            "ev-a45e21553b06c0e7",
+            "ev-f114bc776537ce51",
+            "ev-bf0bfcb66ba19e9a",
+            "ev-cf543a7e275091a2",
+            "ev-ffe075488fddbfaa",
+            "ev-09c735616f42eea7",
+            "ev-7fc044afdcbbc64c",
+            "ev-2eba34ad1b5430da",
+            "ev-692552e4da9d9adf"
+          ],
+          "returned_ids": [
+            "ev-279efe8094e59d12",
+            "ev-f62c0fb069f9a394",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-2e458d27fd8fc30d",
+            "ev-5a3a942d1c79d980"
+          ],
+          "limit": 5,
+          "round": 2,
+          "task": 1,
+          "supplement": true,
+          "shared": false,
+          "duration_ms": 3.469,
+          "merged_ids": [
+            "ev-279efe8094e59d12",
+            "ev-f62c0fb069f9a394",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-2e458d27fd8fc30d",
+            "ev-5a3a942d1c79d980"
+          ]
+        }
+      ],
+      "complete_ranking": true,
+      "drafts": [
+        {
+          "attempt": 1,
+          "selected_ids": [
+            "ev-279efe8094e59d12",
+            "ev-2e458d27fd8fc30d",
+            "ev-446106068f3921b8",
+            "ev-5175993695241e6f",
+            "ev-5a3a942d1c79d980",
+            "ev-be0dcc8fe06bc238",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-f62c0fb069f9a394"
+          ],
+          "cited_ids": [
+            "ev-279efe8094e59d12",
+            "ev-2e458d27fd8fc30d",
+            "ev-c4c7ea1d6b22ec7e",
+            "ev-f62c0fb069f9a394"
+          ],
+          "rejected_ids": [],
+          "unverified_ids": [],
+          "writer_error": null,
+          "verify_error": null
+        }
+      ],
+      "published_ids": [
+        "ev-279efe8094e59d12",
+        "ev-2e458d27fd8fc30d",
+        "ev-c4c7ea1d6b22ec7e",
+        "ev-f62c0fb069f9a394"
+      ]
+    },
+    "corpus_matches": true,
+    "target_ids": {
+      "p041": "ev-dde1830cea4207e8",
+      "p042": "ev-143ac611b594d4bb",
+      "p043": "ev-2af1c3d0937fe767"
+    },
+    "ranks": {
+      "p041": [
+        null,
+        29,
+        29,
+        25
+      ],
+      "p042": [
+        null,
+        30,
+        30,
+        26
+      ],
+      "p043": [
+        null,
+        31,
+        31,
+        27
+      ]
+    },
+    "outcomes": {
+      "p041": "below_limit",
+      "p042": "below_limit",
+      "p043": "below_limit"
+    },
+    "counts": {
+      "below_limit": 3
+    },
+    "required": 3,
+    "initial_retrieved": [],
+    "retrieved": [],
+    "added_evidence": 1,
+    "added_target_ids": [],
+    "gained_aspects": []
+  },
+  "source_sha256": {
+    "retrieval.jsonl": "1fa3290095d2b8717eb48d7ce75d07f491c3dd2b40c68757ffc25276ff204053",
+    "per_task.jsonl": "22d0d626e9b7cc9f1eb8f53cbc16fca3e91e2b767742f64c9e56c5d31016c797",
+    "manifest.json": "780c19d561c5802ed4fc6456895b77032ade51d5be586db92261b2a32d0e52f2"
+  }
+}
