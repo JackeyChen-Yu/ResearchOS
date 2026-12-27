@@ -71,6 +71,7 @@ def dataset(tmp_path):
     label = Label(
         id=task.id,
         status="draft",
+        forbidden=("private-grading-canary",),
         aspects=(
             Aspect(
                 id="mechanism",
@@ -209,8 +210,10 @@ def test_live_frozen_single_agent_with_independent_verification_uses_only_frozen
 
     task = dataset.tasks[0]
     stages = []
+    sent = []
 
     def handler(request):
+        sent.append(request.content)
         assert request.url.host == "api.deepseek.com"
         payload = json.loads(request.content)
         system, user = payload["messages"]
@@ -264,6 +267,7 @@ def test_live_frozen_single_agent_with_independent_verification_uses_only_frozen
         )
     assert count == 1
     assert stages == ["agent", "agent", "verify"]
+    assert all(b"private-grading-canary" not in body for body in sent)
     assert load_json(tmp_path / "manifest.json")["retriever"]["mode"] == retriever
     (record,) = retrieval_rows(tmp_path)
     assert record["recall"]["recall_at_k"] == 1

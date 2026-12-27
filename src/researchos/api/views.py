@@ -19,7 +19,7 @@ from researchos.persistence.run import exclusive_run
 from researchos.persistence.sqlite_paths import sqlite_path
 from researchos.persistence.usage import readonly_ledger, recorded_usage
 from researchos.service import read_manifest, run_directory
-from researchos.storage import retry_sharing_violation
+from researchos.storage import read_rows, retry_sharing_violation
 from researchos.tools.pdf_index import WINDOW
 
 TERMINAL = frozenset(
@@ -375,7 +375,6 @@ def evidence_view(directory: Path, identifier: str, *, context: bool = False) ->
         ledger.restore(json.loads(rows[0][0]))
     else:
         from researchos.contracts import Evidence, Snapshot, Source
-        from researchos.evaluation.dataset import read_rows
 
         if not (directory / "evidence.jsonl").is_file():
             raise FileNotFoundError("证据尚不可用")

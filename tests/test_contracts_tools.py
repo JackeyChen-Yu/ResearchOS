@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from researchos.contracts import Plan, Request, SearchArgs, Task
+from researchos.contracts import Locator, PaperSearchArgs, Plan, Request, SearchArgs, Task, ToolCall
 from researchos.tools.local import LocalCorpus, default_corpus
 
 
@@ -59,3 +59,22 @@ def test_duplicate_corpus_ids_are_rejected():
     corpus = LocalCorpus.load(default_corpus())
     with pytest.raises(ValueError, match="重复"):
         LocalCorpus([corpus.documents[0], corpus.documents[0]])
+
+
+@pytest.mark.parametrize("tool", ["search_local", "search_openalex", "search_arxiv"])
+def test_tool_call_accepts_only_its_own_argument_schema(tool):
+    local = SearchArgs(terms=("query",))
+    paper = PaperSearchArgs(query="query")
+    valid, wrong = (local, paper) if tool == "search_local" else (paper, local)
+    fields = dict(call_id="c", task_id="t", tool=tool, timeout=1, cache_key="k")
+    call = ToolCall(**fields, validated_args=valid)
+    assert ToolCall.model_validate_json(call.model_dump_json()) == call
+    with pytest.raises(ValidationError, match="检索参数与工具"):
+        ToolCall(**fields, validated_args=wrong.model_dump())
+
+
+@pytest.mark.parametrize("end", [1, 2])
+def test_evidence_span_rejects_empty_and_reversed_ranges(end):
+    assert Locator(start=0, end=1).end == 1
+    with pytest.raises(ValidationError, match="start < end"):
+        Locator(start=2, end=end)

@@ -55,9 +55,18 @@ line-length = 100
 extend-exclude = [".uv-cache*", ".conda", ".frontend-tools", ".npm-cache", "runs", "dist", "node_modules"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"researchos.evaluation".msg = "Keep grader inputs out of research and the workbench. Pass public contracts through service.py."
+
+[tool.ruff.lint.per-file-ignores]
+"!src/researchos/**" = ["TID251"]
+"src/researchos/evaluation/**" = ["TID251"]
+"src/researchos/cli.py" = ["TID251"]
 
 [tool.mypy]
+files = ["src/researchos", "benchmarks", "scripts", "examples/phase11", "macos/notices.py"]
 mypy_path = "src"
 plugins = ["pydantic.mypy"]
 python_version = "3.12"

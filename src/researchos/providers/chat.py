@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import Field, ValidationError, field_validator
 
+from researchos.config import DEFAULT_TOKEN_BUDGET, MAX_MODEL_CALLS
 from researchos.contracts import Contract, PaperAction, PaperSearchArgs, PaperTool
 from researchos.persistence.retry import backoff, retry_after
 from researchos.storage import Trace
@@ -87,8 +88,8 @@ class Completion(Contract):
         total = usage.prompt_tokens + usage.completion_tokens
         if "total_tokens" in usage.model_fields_set and usage.total_tokens != total:
             return None
-        # SQLite SUM uses signed 64-bit integers across up to 24 model operations.
-        return usage if total <= (2**63 - 1) // 24 else None
+        # SQLite SUM uses signed 64-bit integers across the entire model budget.
+        return usage if total <= (2**63 - 1) // MAX_MODEL_CALLS else None
 
 
 def request_completion(
@@ -139,7 +140,7 @@ class ChatClient:
         max_calls: int,
         trace: Trace,
         deadline: float,
-        max_estimated_tokens: int = 500_000,
+        max_estimated_tokens: int = DEFAULT_TOKEN_BUDGET,
         *,
         read_timeout: float = 25,
     ) -> None:

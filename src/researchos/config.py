@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, ValidationError
@@ -7,8 +7,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Mode = Literal["offline", "papers", "live"]
 MAX_RESEARCH_ROUNDS = 6
+MAX_TOOL_CALLS = 18
+MAX_MODEL_CALLS = 24
+MAX_ACTIVE_SECONDS = 180
+MAX_CONCURRENCY = 3
+DEFAULT_TOKEN_BUDGET = 500_000
+DEFAULT_ROUNDS = 3
 DEFAULT_DESKTOP_ROUNDS = 4
 DEFAULT_DESKTOP_SEARCHES = 12
+
+# Inline bounds keep the JSON schemas used by existing clients unchanged.
+ToolBudget = Annotated[int, Field(ge=1, le=MAX_TOOL_CALLS)]
+ModelBudget = Annotated[int, Field(ge=1, le=MAX_MODEL_CALLS)]
+TokenBudget = Annotated[int, Field(ge=2000, le=2_000_000)]
+RoundBudget = Annotated[int, Field(ge=1, le=MAX_RESEARCH_ROUNDS)]
+ActiveSeconds = Annotated[int, Field(gt=0, le=MAX_ACTIVE_SECONDS)]
+Concurrency = Annotated[int, Field(ge=1, le=MAX_CONCURRENCY)]
 
 
 class ConfigError(ValueError):
@@ -30,12 +44,12 @@ class Settings(BaseSettings):
     enable_remote_tracing: bool = False
     embedding_model_dir: Path | None = None
     reranker_model_dir: Path | None = None
-    max_tool_calls: int = Field(18, ge=1, le=18)
-    max_model_calls: int = Field(24, ge=1, le=24)
-    max_estimated_tokens: int = Field(500_000, ge=2000, le=2_000_000)
-    max_rounds: int = Field(3, ge=1, le=MAX_RESEARCH_ROUNDS)
-    max_active_seconds: int = Field(180, gt=0, le=180)
-    max_concurrency: int = Field(3, ge=1, le=3)
+    max_tool_calls: ToolBudget = MAX_TOOL_CALLS
+    max_model_calls: ModelBudget = MAX_MODEL_CALLS
+    max_estimated_tokens: TokenBudget = DEFAULT_TOKEN_BUDGET
+    max_rounds: RoundBudget = DEFAULT_ROUNDS
+    max_active_seconds: ActiveSeconds = MAX_ACTIVE_SECONDS
+    max_concurrency: Concurrency = MAX_CONCURRENCY
 
     def check_model_endpoint(self) -> None:
         try:

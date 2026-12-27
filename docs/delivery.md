@@ -7,9 +7,9 @@
 在仓库根目录构建。源码归档脚本只创建新文件，已有同名文件时请选择新的输出路径。
 
 ```bash
-conda activate research
 uv sync --frozen --all-groups
-uv run python scripts/package_release.py --output dist/researchos-source.zip
+uv run --frozen python scripts/package_release.py --output dist/researchos-source.zip
+uv run --frozen python scripts/audit_package.py --zip dist/researchos-source.zip
 uv build --wheel --out-dir dist
 ```
 

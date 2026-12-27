@@ -45,7 +45,10 @@ from researchos.config import (
     DEFAULT_DESKTOP_SEARCHES,
     MAX_RESEARCH_ROUNDS,
     Mode,
+    ModelBudget,
+    RoundBudget,
     Settings,
+    ToolBudget,
 )
 from researchos.contracts import (
     ComparisonPaper,
@@ -74,9 +77,9 @@ DESKTOP_COOKIE = "researchos_desktop"
 class CreateRun(Contract):
     question: str = Field(min_length=1, max_length=4000)
     mode: Mode = "offline"
-    max_tools: int | None = Field(None, ge=1, le=18)
-    max_rounds: int | None = Field(None, ge=1, le=MAX_RESEARCH_ROUNDS)
-    max_model_calls: int | None = Field(None, ge=1, le=24)
+    max_tools: ToolBudget | None = None
+    max_rounds: RoundBudget | None = None
+    max_model_calls: ModelBudget | None = None
     require_approval: bool = False
     allow_external: bool = False
     output: ResearchOutput = "report"

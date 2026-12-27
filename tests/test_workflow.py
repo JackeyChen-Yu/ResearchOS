@@ -103,7 +103,7 @@ def test_empty_corpus_and_out_of_scope_question(tmp_path):
         assert sum(row["event_type"] == "plan_created" for row in events(run)) == 1
 
 
-def test_same_setting_conflict_preserves_both_sources(tmp_path):
+def test_s04_same_setting_conflict_preserves_both_sources(tmp_path):
     documents = fixtures()
     d3 = documents[-1]
     variant = d3.model_copy(
@@ -114,18 +114,22 @@ def test_same_setting_conflict_preserves_both_sources(tmp_path):
         }
     )
     run = run_offline(Request(question=QUESTION), LocalCorpus([*documents, variant]), tmp_path)
-    review = next(
+    conflicts = [
         row["details"]
         for row in events(run)
         if row["event_type"] == "evidence_reviewed" and row["details"]["verdict"] == "conflict"
-    )
+    ]
+    assert len(conflicts) == 1
+    review = conflicts[0]
     assert review["support_ids"] and review["counter_ids"]
+    cited = {ref.evidence.evidence_id for ref in run.report.references}
+    assert set(review["support_ids"] + review["counter_ids"]) <= cited
     assert "无法直接比较" in run.report.summary_claims[0].text
     assert run.report.status == "partial"
 
 
 @pytest.mark.parametrize("persist", [False, True])
-def test_invalid_writer_output_retries_once_and_degrades(tmp_path, persist):
+def test_s05_invalid_writer_output_retries_once_and_degrades(tmp_path, persist):
     class InvalidFirstDraft(RuleAdapter):
         def write(self, question, evidence, review, feedback=()):
             draft = super().write(question, evidence, review, feedback)

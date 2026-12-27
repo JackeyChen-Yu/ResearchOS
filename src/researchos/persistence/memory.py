@@ -8,10 +8,14 @@ from time import time
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from researchos.config import Mode
+from researchos.config import MAX_MODEL_CALLS, MAX_TOOL_CALLS, Mode
 from researchos.persistence.sqlite_paths import sqlite_path
 
-PREFERENCE_LIMITS = {"max_tools": (1, 18), "max_rounds": (1, 3), "max_model_calls": (1, 24)}
+PREFERENCE_LIMITS = {
+    "max_tools": (1, MAX_TOOL_CALLS),
+    "max_rounds": (1, 3),
+    "max_model_calls": (1, MAX_MODEL_CALLS),
+}
 DAY = 86_400
 
 

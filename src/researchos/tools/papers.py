@@ -10,6 +10,7 @@ from xml.etree import ElementTree
 import httpx
 from pydantic import HttpUrl, ValidationError
 
+from researchos.config import MAX_TOOL_CALLS
 from researchos.contracts import Contract, Paper, PaperAction, PaperSearchArgs, PaperTool
 from researchos.persistence.retry import backoff, retry_after
 from researchos.storage import Trace
@@ -262,7 +263,7 @@ class PaperTools:
         clock: Callable[[], float] = monotonic,
         pause: Callable[[float], None] = sleep,
         trace: Trace | None = None,
-        max_calls: int = 18,
+        max_calls: int = MAX_TOOL_CALLS,
     ) -> None:
         self.client = client
         self.openalex_key = openalex_key

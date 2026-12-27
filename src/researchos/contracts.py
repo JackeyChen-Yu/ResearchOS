@@ -13,7 +13,21 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
-from researchos.config import MAX_RESEARCH_ROUNDS, Mode
+from researchos.config import (
+    DEFAULT_ROUNDS,
+    DEFAULT_TOKEN_BUDGET,
+    MAX_ACTIVE_SECONDS,
+    MAX_CONCURRENCY,
+    MAX_MODEL_CALLS,
+    MAX_TOOL_CALLS,
+    ActiveSeconds,
+    Concurrency,
+    Mode,
+    ModelBudget,
+    RoundBudget,
+    TokenBudget,
+    ToolBudget,
+)
 from researchos.publication_dates import DateRange, validate_date_range
 
 type SerializedURL = Annotated[HttpUrl, PlainSerializer(str, return_type=str)]
@@ -45,12 +59,12 @@ class Contract(BaseModel):
 class Request(Contract):
     question: str = Field(min_length=1, max_length=4000)
     mode: Mode = "offline"
-    max_tools: int = Field(18, ge=1, le=18)
-    max_rounds: int = Field(3, ge=1, le=MAX_RESEARCH_ROUNDS)
-    max_active_seconds: int = Field(180, gt=0, le=180)
-    max_concurrency: int = Field(3, ge=1, le=3)
-    max_model_calls: int = Field(24, ge=1, le=24)
-    max_estimated_tokens: int = Field(500_000, ge=2000, le=2_000_000)
+    max_tools: ToolBudget = MAX_TOOL_CALLS
+    max_rounds: RoundBudget = DEFAULT_ROUNDS
+    max_active_seconds: ActiveSeconds = MAX_ACTIVE_SECONDS
+    max_concurrency: Concurrency = MAX_CONCURRENCY
+    max_model_calls: ModelBudget = MAX_MODEL_CALLS
+    max_estimated_tokens: TokenBudget = DEFAULT_TOKEN_BUDGET
     require_approval: bool = False
     user_id: str = Field("local", min_length=1, max_length=64, pattern=r"^[\w.-]+$")
     project_id: str = Field("default", min_length=1, max_length=64, pattern=r"^[\w.-]+$")
@@ -203,6 +217,12 @@ class ToolCall(Contract):
     timeout: float = Field(gt=0)
     cache_key: str
 
+    @model_validator(mode="after")
+    def matching_arguments(self) -> Self:
+        if (self.tool == "search_local") != isinstance(self.validated_args, SearchArgs):
+            raise ValueError("检索参数与工具不匹配")
+        return self
+
 
 class Source(Contract):
     source_id: str
@@ -242,6 +262,12 @@ class Locator(Contract):
     end: int = Field(gt=0)
     page: int | None = Field(None, ge=1)
     section: str | None = None
+
+    @model_validator(mode="after")
+    def nonempty_interval(self) -> Self:
+        if self.end <= self.start:
+            raise ValueError("证据区间必须满足 start < end")
+        return self
 
 
 class Evidence(Contract):

@@ -53,15 +53,15 @@ F、A1、B1 各一次，共 42 次尝试。预览上限为 378 次候选模型�
 
 `max_estimated_tokens` 仅指候选任务的预算，`estimated_token_scope` 为 `candidate_only`。不带裁判时，评审预算为零。使用 `--judge` 时，`max_judge_estimated_tokens` 与 `max_total_estimated_tokens` 为 null，裁判有独立的请求次数限制。费用和真实 Token 消耗以提供方记录为准。
 
-    uv run --frozen researchos eval --dataset runs/qasper-holdout --strategy F --retrieval baseline --dry-run --write-plan runs/phase11-plans/holdout-v1-F-score3.json
-    uv run --frozen researchos eval --dataset runs/qasper-holdout --strategy F --retrieval baseline --dry-run --plan runs/phase11-plans/holdout-v1-F-score3.json
-    uv run --frozen researchos eval --dataset runs/qasper-holdout --strategy F --strategy A1 --strategy B1 --retrieval baseline --dry-run --write-plan runs/phase11-plans/holdout-v1-FAB-score3.json
+    uv run --frozen researchos eval --dataset runs/qasper-holdout --strategy F --retrieval baseline --dry-run --write-plan runs/phase11-plans/holdout-v1-F-score4.json
+    uv run --frozen researchos eval --dataset runs/qasper-holdout --strategy F --retrieval baseline --dry-run --plan runs/phase11-plans/holdout-v1-F-score4.json
+    uv run --frozen researchos eval --dataset runs/qasper-holdout --strategy F --strategy A1 --strategy B1 --retrieval baseline --dry-run --write-plan runs/phase11-plans/holdout-v1-FAB-score4.json
 
 **正式批次核对**　下方首条命令检查完整 14 题与计划，缺少复核文件时会显示待审。第二条再加入人工导出。运行后可用第三条检查实际生成的档案。只有独立集全量题序、标注与预算相符，且提供的运行档案通过核对，才能得到相应的结构确认。检查不计算新分数。正式运行前仍须单独确认费用，核对工具无法证明授权或复核的实际时间。
 
-    uv run --frozen python benchmarks/check_qasper_batch.py --dataset runs/qasper-holdout --reviewer r01 --plan runs/phase11-plans/holdout-v1-F-score3.json
-    uv run --frozen python benchmarks/check_qasper_batch.py --dataset runs/qasper-holdout --reviewer r01 --plan runs/phase11-plans/holdout-v1-F-score3.json --review runs/phase11-annotations/qasper-labels.reviewed.json
-    uv run --frozen python benchmarks/check_qasper_batch.py --dataset runs/qasper-holdout --reviewer r01 --plan runs/phase11-plans/holdout-v1-F-score3.json --review runs/phase11-annotations/qasper-labels.reviewed.json --archive runs/evaluations/原批次
+    uv run --frozen python benchmarks/check_qasper_batch.py --dataset runs/qasper-holdout --reviewer r01 --plan runs/phase11-plans/holdout-v1-F-score4.json
+    uv run --frozen python benchmarks/check_qasper_batch.py --dataset runs/qasper-holdout --reviewer r01 --plan runs/phase11-plans/holdout-v1-F-score4.json --review runs/phase11-annotations/qasper-labels.reviewed.json
+    uv run --frozen python benchmarks/check_qasper_batch.py --dataset runs/qasper-holdout --reviewer r01 --plan runs/phase11-plans/holdout-v1-F-score4.json --review runs/phase11-annotations/qasper-labels.reviewed.json --archive runs/evaluations/原批次
 
 完整归档核对会从原始报告、证据与事件重新计算规则得分、检索去向、目标名次和盲审包。它不调用生成或评审模型。按原评审事件核对可评引用对和请求上限，无法复原裁判当时的判断。若裁判用量缺失，`judge_calls_without_usage` 单独报告缺失数，裁判及全批输入输出 Token 合计保持 null。新增候选消耗仍按已核对的调用统计，共享首轮不重复相加。
 
@@ -69,8 +69,8 @@ F、A1、B1 各一次，共 42 次尝试。预览上限为 378 次候选模型�
 
 **生成事前复核凭据。** 人工导出全部确认后，按每份计划分别运行下列免费命令。第一条仅在状态为 `ready` 时新建文件，拒绝覆盖。第二条检查凭据、版本、完整题序、模型、策略和预算，不启动推理。待审时仍可不带凭据做预算预览。
 
-    uv run --frozen python benchmarks/check_qasper_batch.py --dataset runs/qasper-holdout --reviewer r01 --plan runs/phase11-plans/holdout-v1-F-score3.json --review runs/phase11-annotations/qasper-labels.reviewed.json --write-receipt runs/phase11-plans/holdout-v1-F-ready.json
-    uv run --frozen researchos eval --dataset runs/qasper-holdout --strategy F --retrieval baseline --plan runs/phase11-plans/holdout-v1-F-score3.json --label-receipt runs/phase11-plans/holdout-v1-F-ready.json --dry-run
+    uv run --frozen python benchmarks/check_qasper_batch.py --dataset runs/qasper-holdout --reviewer r01 --plan runs/phase11-plans/holdout-v1-F-score4.json --review runs/phase11-annotations/qasper-labels.reviewed.json --write-receipt runs/phase11-plans/holdout-v1-F-ready.json
+    uv run --frozen researchos eval --dataset runs/qasper-holdout --strategy F --retrieval baseline --plan runs/phase11-plans/holdout-v1-F-score4.json --label-receipt runs/phase11-plans/holdout-v1-F-ready.json --dry-run
 
 独立 QASPER 题集的付费命令必须带 `--label-receipt` 和 `--plan`。只有用户确认该批完整请求上限后，才可将第二条命令中的 `--dry-run` 替换为 `--allow-paid`。独立双篇题使用 `--receipt` 和 `--plan`。旧开发题可单独调试。旧版扩展实验不接收独立留出集的付费请求。凭据只保存版本、数量和摘要，不携带评审意见或题目。若重新导出、修订标注或更换计划，重新核对并另存凭据。凭据不能证明身份、时间或授权。事后对照须保留原始复核文件，旧档缺少启动凭据会显示 `missing`。
 

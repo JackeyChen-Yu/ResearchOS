@@ -265,6 +265,18 @@ BM25 返回 0 段，E5 和 RRF 各返回相同的 5 段。词项通道为空时�
     uv run --frozen --extra retrieval python examples/phase11/probe_regression.py --dataset runs/qasper-frozen --model .researchos/models/multilingual-e5-small --reranker .researchos/models/mmarco-minilm --output runs/m9-local.json
     python examples/phase11/view_probe.py --compare runs/m9-local.json
 
+## 消融实验的对照方式
+
+| 问题 | 固定条件与改动 | 核对指标 |
+| --- | --- | --- |
+| 语义检索能否补足漏检 | 固定查询、语料、候选预算和 K，比较原关键词、向量、融合，关闭重排 | Recall@5、首个目标名次、延迟 |
+| 重排能否让证据前移 | 同一融合候选池，开关重排 | 前五覆盖、进入写作的证据数、重排耗时 |
+| 补检能否填补缺口 | F 与 A1 按题和重复号共享首轮 | 新增目标、最终通过率、新增调用 |
+| 完整流程的收益如何 | F 与固定检索 B0、单智能体 B1 同预算 | 严格和归一化通过率、错误率、费用 |
+| 并发与记忆各自有何影响 | F 与 A2 共用首轮计划，F 与 A3 比较同篇连续两轮 | 前者看 P50/P95，后者看第二轮召回与通过率 |
+
+B0、B1 同时改变多个环节，只能比较整体效果。[扩展实验](../benchmarks/run_qasper_extensions.py)与[配对核验](../benchmarks/compare_live_runs.py)分别处理方案和跨批次的比较。
+
 ## Phase 11 批次与消融
 
 1. 先用[单篇人工复核与计划](../benchmarks/README.md#单篇事前复核与预算计划)核对冻结输入。固定 14 题、模型、温度、提示与评分版本、题序、逐题预算、重复号和种子。一次只改变一个检索配置。14 题按每种题型向上抽取五分之一，选中 3 道单段和 1 道多段题。F、A1、B1 同批时沿用相同题号，每题每策略一份报告时至多 12 份盲审包。缺少报告须单独记录。

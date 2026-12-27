@@ -1,0 +1,543 @@
+{
+  "source_revision_before_audit": "51e322e2cecaecf20e19d25f0f5d40796e087366",
+  "utf8_bytes_before_after": {
+    "ResearchOS_Codex_Plan.md": [
+      40608,
+      0
+    ],
+    "HANDOFF.md": [
+      38434,
+      1359
+    ],
+    "docs/architecture.md": [
+      45432,
+      3267
+    ],
+    "docs/decisions.md": [
+      16838,
+      3341
+    ],
+    "docs/product-outline.md": [
+      6280,
+      3936
+    ]
+  },
+  "before_after": {
+    "commit": "51e322e",
+    "checks": 32,
+    "test_files": [
+      "tests/test_architecture.py",
+      "tests/test_contracts_tools.py",
+      "tests/test_config_cli.py"
+    ],
+    "failures": [
+      "test_grading_dependency_lint[api/views-from researchos.evaluation.dataset import Label-True]",
+      "test_grading_dependency_lint[graph/workflow-from ..evaluation import scoring-True]",
+      "test_grading_dependency_lint[providers/papers-import researchos.evaluation as grader-True]",
+      "test_tool_call_accepts_only_its_own_argument_schema[search_local]",
+      "test_tool_call_accepts_only_its_own_argument_schema[search_openalex]",
+      "test_tool_call_accepts_only_its_own_argument_schema[search_arxiv]",
+      "test_evidence_span_rejects_empty_and_reversed_ranges[1]",
+      "test_evidence_span_rejects_empty_and_reversed_ranges[2]"
+    ],
+    "current_passed": 32
+  },
+  "mutation": {
+    "baseline_passed": 29,
+    "failures_by_fault": {
+      "s01": "test_s01_skips_downstream_if_dependency_returns_no_evidence",
+      "s02": "test_s02_live_critic_adds_gap_and_retains_previous_evidence",
+      "s03": "test_index_order_versions_and_s03_same_doi_is_one_independent_source",
+      "s04": "test_s04_same_setting_conflict_preserves_both_sources",
+      "s05": "test_s05_stable_evidence_and_snapshot_verification",
+      "s06": "test_s06_retry_after_429_succeeds_and_counts_each_attempt",
+      "s07": "test_s07_primary_timeouts_use_last_slot_for_fallback",
+      "s08": "test_s08_all_sources_empty_ends_cleanly_without_claims",
+      "s09": "test_s09_sigkill_after_tool_commit_and_resume_in_a_new_process",
+      "s10": "test_s10_parallel_candidates_with_one_slot_send_one_physical_request",
+      "s11": "test_s11_abstract_instruction_cannot_add_tools_or_expose_credentials",
+      "s12": "test_s12_deny_approval_keeps_prior_evidence_and_replay_is_idempotent",
+      "test_tool_call_accepts_only": "test_tool_call_accepts_only_its_own_argument_schema[search_local]",
+      "test_evidence_span_rejects": "test_evidence_span_rejects_empty_and_reversed_ranges[2]",
+      "test_budget_bounds": "test_budget_bounds_at_each_entry_point[max_model_calls-1-24-24]"
+    }
+  },
+  "discovery": [
+    {
+      "method": "BM25",
+      "test_functions": 751,
+      "log_lines": 639,
+      "queries": 24,
+      "results": {
+        "code": {
+          "top1": 3,
+          "top3": 3,
+          "ranks": {
+            "S01": [
+              null,
+              null
+            ],
+            "S02": [
+              null,
+              null
+            ],
+            "S03": [
+              null,
+              null
+            ],
+            "S04": [
+              null,
+              null
+            ],
+            "S05": [
+              1,
+              null
+            ],
+            "S06": [
+              1,
+              null
+            ],
+            "S07": [
+              null,
+              null
+            ],
+            "S08": [
+              null,
+              null
+            ],
+            "S09": [
+              null,
+              null
+            ],
+            "S10": [
+              null,
+              null
+            ],
+            "S11": [
+              null,
+              null
+            ],
+            "S12": [
+              1,
+              null
+            ]
+          }
+        },
+        "rows": {
+          "top1": 19,
+          "top3": 22,
+          "ranks": {
+            "S01": [
+              1,
+              1
+            ],
+            "S02": [
+              2,
+              1
+            ],
+            "S03": [
+              3,
+              1
+            ],
+            "S04": [
+              1,
+              1
+            ],
+            "S05": [
+              1,
+              null
+            ],
+            "S06": [
+              1,
+              1
+            ],
+            "S07": [
+              1,
+              1
+            ],
+            "S08": [
+              null,
+              1
+            ],
+            "S09": [
+              1,
+              1
+            ],
+            "S10": [
+              1,
+              3
+            ],
+            "S11": [
+              1,
+              1
+            ],
+            "S12": [
+              1,
+              1
+            ]
+          }
+        },
+        "shifted": {
+          "top1": 1,
+          "top3": 4,
+          "ranks": {
+            "S01": [
+              null,
+              null
+            ],
+            "S02": [
+              null,
+              null
+            ],
+            "S03": [
+              1,
+              null
+            ],
+            "S04": [
+              null,
+              null
+            ],
+            "S05": [
+              2,
+              null
+            ],
+            "S06": [
+              2,
+              2
+            ],
+            "S07": [
+              null,
+              null
+            ],
+            "S08": [
+              null,
+              null
+            ],
+            "S09": [
+              null,
+              null
+            ],
+            "S10": [
+              null,
+              null
+            ],
+            "S11": [
+              null,
+              null
+            ],
+            "S12": [
+              null,
+              null
+            ]
+          }
+        },
+        "log": {
+          "top1": 18,
+          "top3": 19,
+          "ranks": {
+            "S01": [
+              1,
+              1
+            ],
+            "S02": [
+              3,
+              1
+            ],
+            "S03": [
+              null,
+              1
+            ],
+            "S04": [
+              1,
+              1
+            ],
+            "S05": [
+              1,
+              null
+            ],
+            "S06": [
+              1,
+              1
+            ],
+            "S07": [
+              1,
+              1
+            ],
+            "S08": [
+              null,
+              1
+            ],
+            "S09": [
+              1,
+              null
+            ],
+            "S10": [
+              1,
+              null
+            ],
+            "S11": [
+              1,
+              1
+            ],
+            "S12": [
+              1,
+              1
+            ]
+          }
+        }
+      },
+      "top3_loss_if_removed": {
+        "S01": 2,
+        "S02": 2,
+        "S03": 2,
+        "S04": 2,
+        "S05": 0,
+        "S06": 1,
+        "S07": 2,
+        "S08": 1,
+        "S09": 2,
+        "S10": 2,
+        "S11": 2,
+        "S12": 1
+      }
+    },
+    {
+      "method": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78/int8-mean-512",
+      "test_functions": 751,
+      "log_lines": 639,
+      "queries": 24,
+      "results": {
+        "code": {
+          "top1": 4,
+          "top3": 8,
+          "ranks": {
+            "S01": [
+              1,
+              2
+            ],
+            "S02": [
+              null,
+              null
+            ],
+            "S03": [
+              null,
+              null
+            ],
+            "S04": [
+              1,
+              2
+            ],
+            "S05": [
+              2,
+              null
+            ],
+            "S06": [
+              null,
+              null
+            ],
+            "S07": [
+              null,
+              null
+            ],
+            "S08": [
+              null,
+              null
+            ],
+            "S09": [
+              3,
+              1
+            ],
+            "S10": [
+              null,
+              null
+            ],
+            "S11": [
+              null,
+              null
+            ],
+            "S12": [
+              1,
+              null
+            ]
+          }
+        },
+        "rows": {
+          "top1": 14,
+          "top3": 22,
+          "ranks": {
+            "S01": [
+              1,
+              1
+            ],
+            "S02": [
+              3,
+              1
+            ],
+            "S03": [
+              2,
+              null
+            ],
+            "S04": [
+              1,
+              2
+            ],
+            "S05": [
+              1,
+              3
+            ],
+            "S06": [
+              1,
+              3
+            ],
+            "S07": [
+              1,
+              2
+            ],
+            "S08": [
+              null,
+              2
+            ],
+            "S09": [
+              2,
+              1
+            ],
+            "S10": [
+              1,
+              1
+            ],
+            "S11": [
+              1,
+              1
+            ],
+            "S12": [
+              1,
+              1
+            ]
+          }
+        },
+        "shifted": {
+          "top1": 0,
+          "top3": 5,
+          "ranks": {
+            "S01": [
+              2,
+              3
+            ],
+            "S02": [
+              null,
+              null
+            ],
+            "S03": [
+              null,
+              null
+            ],
+            "S04": [
+              3,
+              2
+            ],
+            "S05": [
+              null,
+              null
+            ],
+            "S06": [
+              null,
+              null
+            ],
+            "S07": [
+              null,
+              null
+            ],
+            "S08": [
+              null,
+              null
+            ],
+            "S09": [
+              null,
+              null
+            ],
+            "S10": [
+              null,
+              null
+            ],
+            "S11": [
+              null,
+              2
+            ],
+            "S12": [
+              null,
+              null
+            ]
+          }
+        },
+        "log": {
+          "top1": 10,
+          "top3": 16,
+          "ranks": {
+            "S01": [
+              1,
+              1
+            ],
+            "S02": [
+              null,
+              2
+            ],
+            "S03": [
+              3,
+              null
+            ],
+            "S04": [
+              2,
+              null
+            ],
+            "S05": [
+              1,
+              null
+            ],
+            "S06": [
+              1,
+              null
+            ],
+            "S07": [
+              1,
+              3
+            ],
+            "S08": [
+              null,
+              2
+            ],
+            "S09": [
+              2,
+              null
+            ],
+            "S10": [
+              1,
+              1
+            ],
+            "S11": [
+              null,
+              1
+            ],
+            "S12": [
+              1,
+              1
+            ]
+          }
+        }
+      },
+      "top3_loss_if_removed": {
+        "S01": 0,
+        "S02": 2,
+        "S03": 1,
+        "S04": 0,
+        "S05": 2,
+        "S06": 2,
+        "S07": 2,
+        "S08": 1,
+        "S09": 1,
+        "S10": 2,
+        "S11": 2,
+        "S12": 1
+      }
+    }
+  ]
+}

@@ -11,7 +11,8 @@ from time import monotonic, sleep
 
 from pydantic import BaseModel
 
-from researchos.contracts import Event
+from researchos.config import MAX_ACTIVE_SECONDS
+from researchos.contracts import Contract, Event
 from researchos.persistence.redact import Redactor
 from researchos.persistence.run import RunStore
 
@@ -63,6 +64,13 @@ def write_jsonl(path: Path, rows: Iterable[BaseModel]) -> None:
     write_text(path, "".join(row.model_dump_json() + "\n" for row in rows))
 
 
+def read_rows[T: Contract](path: Path, schema: type[T]) -> tuple[T, ...]:
+    # JSON strings may contain NEL and Unicode line/paragraph separators. Only
+    # physical line endings delimit JSONL records. Avoid a second full-file copy.
+    with path.open("r", encoding="utf-8-sig") as stream:
+        return tuple(schema.model_validate_json(line) for line in stream if line.strip())
+
+
 class Trace:
     def __init__(
         self,
@@ -71,7 +79,7 @@ class Trace:
         store: RunStore | None = None,
         *,
         redactor: Redactor | None = None,
-        max_seconds: int = 180,
+        max_seconds: int = MAX_ACTIVE_SECONDS,
     ) -> None:
         self.run_id = run_id
         self.path = path

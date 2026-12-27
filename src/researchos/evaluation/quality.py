@@ -47,7 +47,7 @@ from researchos.evaluation.batch import (
     task_budgets,
     verify_binding,
 )
-from researchos.evaluation.dataset import FrozenDataset, Label, PublicTask, read_rows
+from researchos.evaluation.dataset import Corpus, FrozenDataset, Label, PublicTask, read_rows
 from researchos.evaluation.diagnostics import STAGES, Diagnostic, diagnose
 from researchos.evaluation.formal import PlannedLaunch
 from researchos.evaluation.judge import HumanReview, judge_packet, stratify
@@ -235,7 +235,7 @@ def share_first_round(source: Path, target: Path) -> float:
 
 def execute_public(
     output: Path,
-    dataset: FrozenDataset,
+    corpora: Mapping[str, Corpus],
     tasks: Sequence[PublicTask],
     strategies: Sequence[Strategy],
     *,
@@ -275,7 +275,7 @@ def execute_public(
                     run = execute(
                         public_request(task, strategy, mode, retrieval),
                         parent,
-                        corpus=dataset.corpus_for(task),
+                        corpus=corpora[task.corpus_id].local(),
                         settings=settings,
                         client=client,
                         reserved_directory=directory,
@@ -1226,7 +1226,7 @@ def evaluate(
     with transport as http:
         attempts = execute_public(
             output,
-            dataset,
+            dataset.corpora,
             tasks,
             strategies,
             repeats=repeats,

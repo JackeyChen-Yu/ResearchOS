@@ -1,15 +1,43 @@
 """Exercise the source packager only on a synthetic project in the test directory."""
 
+import re
 import runpy
+import shlex
 import stat
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
 
 import pytest
 
+from researchos.cli import build_parser
+
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGER = runpy.run_path(str(ROOT / "scripts/package_release.py"))
+
+
+def test_guide_links_resolve_in_the_source_archive():
+    paths = set(PACKAGER["source_files"](ROOT))
+    for guide in paths:
+        if guide.suffix != ".md":
+            continue
+        for link in re.findall(r"\]\(([^()\s]+)\)", guide.read_text(encoding="utf-8")):
+            url = urlsplit(link)
+            if not url.scheme and not url.netloc and url.path:
+                assert (guide.parent / unquote(url.path)).resolve() in paths, (guide, link)
+
+
+def test_current_guide_examples_parse_without_executing_commands():
+    parser = build_parser()
+    for name in ("README.md", "benchmarks/README.md", "docs/evaluation.md"):
+        source = (ROOT / name).read_text(encoding="utf-8").replace("\\\n", " ")
+        for line in source.splitlines():
+            if not line.lstrip().startswith("uv run "):
+                continue
+            args = shlex.split(line)
+            if "researchos" in args:
+                parser.parse_args(args[args.index("researchos") + 1 :])
 
 
 def test_source_manifest_includes_public_records_and_developer_tools():
@@ -27,6 +55,9 @@ def test_source_manifest_includes_public_records_and_developer_tools():
         "benchmarks/recover_pdf_export.py",
         "scripts/dev-windows.ps1",
         "scripts/install_e5.py",
+        "scripts/inspect_contracts.py",
+        "benchmarks/probe_context.py",
+        "benchmarks/probe_invariants.py",
         "benchmarks/build_qasper_holdout.py",
         "benchmarks/compare_live_runs.py",
         "benchmarks/check_qasper_batch.py",

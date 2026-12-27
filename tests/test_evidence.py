@@ -4,7 +4,7 @@ from researchos.evidence.report import discard_invalid, invalid_claims, referenc
 from researchos.tools.local import LocalCorpus, default_corpus
 
 
-def test_stable_evidence_and_snapshot_verification():
+def test_s05_stable_evidence_and_snapshot_verification():
     ledger = Ledger()
     fixture = LocalCorpus.load(default_corpus()).documents[0]
     evidence_id = ledger.register("task-1", fixture)
@@ -17,7 +17,7 @@ def test_stable_evidence_and_snapshot_verification():
     assert not ledger.verifies("phantom")
 
 
-def test_claim_validation_drops_unlocatable_and_uncited_facts():
+def test_s05_claim_validation_drops_unlocatable_and_uncited_facts():
     ledger = Ledger()
     fixture = LocalCorpus.load(default_corpus()).documents[0]
     good = ledger.register("task", fixture)

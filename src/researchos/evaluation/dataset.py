@@ -8,7 +8,9 @@ from typing import Literal
 
 from pydantic import Field
 
+from researchos.config import MAX_ACTIVE_SECONDS, MAX_MODEL_CALLS, TokenBudget, ToolBudget
 from researchos.contracts import Contract
+from researchos.storage import read_rows as read_rows
 from researchos.storage import write_json, write_jsonl
 from researchos.tools.local import Fixture, LocalCorpus
 
@@ -27,16 +29,19 @@ class PublicTask(Contract):
     question: str = Field(min_length=1, max_length=4000)
     corpus_id: str
     report_language: Literal["zh", "en"] = Field("zh", exclude_if=lambda value: value == "zh")
-    max_tools: int = Field(6, ge=1, le=18)
+    max_tools: ToolBudget = 6
     max_rounds: int = Field(3, ge=1, le=3)
-    max_models: int = Field(18, ge=4, le=24)
-    max_tokens: int = Field(250_000, ge=2000, le=2_000_000)
-    max_seconds: int = Field(120, ge=1, le=180)
+    max_models: int = Field(18, ge=4, le=MAX_MODEL_CALLS)
+    max_tokens: TokenBudget = 250_000
+    max_seconds: int = Field(120, ge=1, le=MAX_ACTIVE_SECONDS)
 
 
 class Corpus(Contract):
     id: str
     documents: tuple[Fixture, ...]
+
+    def local(self) -> LocalCorpus:
+        return LocalCorpus(list(self.documents))
 
 
 class Aspect(Contract):
@@ -141,14 +146,7 @@ class FrozenDataset:
             raise ValueError("冻结评分文件校验失败，请检查标注、来源与匹配规则") from None
 
     def corpus_for(self, task: PublicTask) -> LocalCorpus:
-        return LocalCorpus(list(self.corpora[task.corpus_id].documents))
-
-
-def read_rows[T: Contract](path: Path, schema: type[T]) -> tuple[T, ...]:
-    # JSON strings may contain NEL and Unicode line/paragraph separators. Only
-    # physical line endings delimit JSONL records. Avoid a second full-file copy.
-    with path.open("r", encoding="utf-8-sig") as stream:
-        return tuple(schema.model_validate_json(line) for line in stream if line.strip())
+        return self.corpora[task.corpus_id].local()
 
 
 def unique[T: PublicTask | Corpus | Label](rows: Iterable[T]) -> dict[str, T]:

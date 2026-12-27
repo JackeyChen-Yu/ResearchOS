@@ -141,15 +141,8 @@ RIS 和 Markdown 都包含**全库已保存的笔记**，即使当前只显示�
     bash scripts/build_macos.sh dist/macos
     uv run python scripts/verify_macos.py dist/macos/ResearchOS.app
 
-回归测试覆盖任务编排、调用预算、进程恢复和证据核验。GitHub Actions 无需模型密钥。
-
-    uv run ruff check .
-    uv run ruff format --check .
-    uv run mypy src/researchos benchmarks scripts macos/notices.py
-    uv run pytest -q -m "not live"
-    npm --prefix web run typecheck
-    npm --prefix web test
-    (cd web && npx playwright install chromium && npm run test:e2e)
+离线回归可运行 `uv run --frozen pytest -q -m "not live"` 和 `npm --prefix web test`。
+完整检查与构建顺序见 [CI](.github/workflows/ci.yml)。[架构索引](docs/architecture.md)提供按需查看运行图、数据契约与专项测试的入口。文档取舍见[上下文审计与复现](docs/context-audit.md)。
 
 ## 多论文对比与补查
 
