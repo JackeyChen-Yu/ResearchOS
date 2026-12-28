@@ -9,10 +9,10 @@
 | 基线材料 | 处置 |
 | --- | --- |
 | ResearchOS_Codex_Plan.md、HANDOFF.md | 移除过期阶段模板与通读要求。旧计划可用 `git show 51e322e:ResearchOS_Codex_Plan.md` 查阅。交接保留授权、待办与手验缺口 |
-| docs 下的 architecture、decisions、product-outline | [运行图和类型](../scripts/inspect_contracts.py)从实现生成。保留设计动机、产品假设和测试入口 |
+| docs 下的 architecture、decisions、product-outline | [运行图和类型](../scripts/inspect_contracts.py)从实现生成。保留设计动机和测试入口，早期产品草案已移除 |
 | PROGRESS.md | 审计后只保留 S01–S12 和查找命令 |
 | README、docs/delivery、docs/evaluation、benchmarks/README | 操作、消融设计和标注流程按需读。检查顺序归入 [CI](../.github/workflows/ci.yml)，[测试](../tests/test_source_package.py)验证命令解析和源码包链接 |
-| docs/demo、docs/macos、5 份发布说明、本机上传指南 | 演示只保留三分钟流程。手验与发布说明保留原文。本机指南不打包 |
+| docs/demo、docs/macos、5 份发布说明、本机上传指南 | 保留三分钟演示、手验流程和 [0.5.0 发布说明](releases/0.5.0.md)。旧版说明可在 Git 历史中查阅。本机指南不打包 |
 | examples/phase6 下的 README、live/connectivity 和 fixtures/synthetic/README | 保留样例来源、运行条件与限制 |
 
 前两行的 5 个文件从 147,592 缩至 11,903 UTF-8 字节，减少 91.94%。这是选定文件的体积变化，未计新增报告，也未测量会话实际用量。
