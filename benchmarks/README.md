@@ -1,5 +1,29 @@
 # ResearchOS 真实模型评测
 
+## Agent Benchmark
+
+在仓库根目录运行。下面的程序只读模型归档，不发起 API 请求。每次新建独立目录，包含可离线打开的 `index.html` 和逐题记录 `results.json`。报告保留匿名题号、各阶段事件与计数，勿公开原始报告或盲审材料。
+
+```bash
+uv run --frozen python benchmarks/agent_benchmark.py
+uv run --frozen python benchmarks/agent_benchmark.py --live-run runs/evaluations/已完成批次
+```
+
+- 默认把 [S01–S12](../PROGRESS.md) 各跑三遍，覆盖依赖调度、补检、证据校验、超时、恢复与审批。每轮用新进程，任一检查失败或跳过即判该场景失败，程序退出码为 1。可用 `--scenario-repeats` 设置 1 到 5 次。这些场景衡量工程回归。
+- `--live-run` 读取当前评分版本的完整批次，核对计划、逐题评分、检索诊断与盲审包。先按题汇总全部重复，超时与失败留在分母。每题 n 次中成功 c 次，Pass@k 为 1 − C(n−c,k)/C(n,k)，Pass^k 为 C(c,k)/C(n,k)。再对题目取平均。相同提示和温度下的重复可能相关。
+- 主指标采用严格规则评分。单段与多段分列，归一化分数另列。F 减对照按题配对，至少 20 个论文组才进行 2,000 次分组重采样。共享首轮仅在 F 统计新增消耗，不能用 A1 的增量当作单独运行成本。引用定位率与规则可判定的支持率分开看。请结合下文人工盲审。
+- 有旧机四份完整归档时可附加 `--legacy-root runs/real-evaluation`，独立重评旧版主批、一次检索、串行与记忆实验。可再加 `--models .researchos/models` 重放旧 F 与 B0 查询，需要安装 retrieval 可选依赖和本机权重。核对原检索前五顺序后，从同一次混合检索读取 BM25、E5、RRF、重排轨迹。MRR@5、二值 nDCG@5 先在题内按查询平均，召回与要点覆盖按题内前五并集去重。仅改变取证，后续行动固定。
+
+### 新建可比较的批次
+
+按下文构建旧 20 题 m9 开发集。以下仅做免费预览。四个方案共 240 次尝试。每次最多 2 轮、6 次本机检索、9 次模型请求。单批上限 2,160 次请求、2,880 万候选预算 Token。需按批确认开销并使用同一计划，已有批次只读复核。独立留出集另走事前人工复核流程。
+
+```bash
+uv run --frozen researchos eval --dataset runs/qasper-frozen --repeat 3 \
+  --strategy F --strategy A1 --strategy B1 --strategy B0 \
+  --dry-run --write-plan runs/agent-plan.json
+```
+
 ## QASPER 真实论文子集
 
 从 QASPER v0.3 官方测试集按固定种子选出 20 道题，每篇论文最多一道。其中 12 道可由单个段落支持，8 道需要多个段落。保留论文的摘要和正文段落供检索，人工标注的答案片段及证据段落只用于评分。[QASPER 数据卡与 CC BY 4.0 许可](https://huggingface.co/datasets/allenai/qasper) · [Dasigi 等，NAACL 2021](https://aclanthology.org/2021.naacl-main.365/)

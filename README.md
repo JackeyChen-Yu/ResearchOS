@@ -16,6 +16,10 @@ ResearchOS 是面向论文研究的 macOS 桌面应用。连接自己的模型 A
 
 如删除历史记录后仍有待清理文件，可在「研究历史」核对记录编号并单条重试。此操作会永久删除该项残留文件。旧版本不带原编号的匿名目录无法自动匹配。
 
+### 运行 Agent Benchmark
+
+用 `uv run --frozen python benchmarks/agent_benchmark.py` 在本机运行 12 个工作流场景，每个场景重复 3 次。打开输出目录中的 `index.html` 查看结果。已有真实评测批次时可追加 `--live-run 批次目录`，查看逐题轨迹、通过率、稳定性、配对差异与用量。详见[评测与复现](benchmarks/README.md#agent-benchmark)。
+
 ### 直接查看本机检索实验
 
 想比较哪些论文受重排影响，可先在仓库根目录运行 `uv run --frozen python examples/phase11/paper_pairs.py --output pairs.html --csv pairs.csv`。打开 HTML，在五种方法之间切换并点选题目，查看只去掉一篇论文时的完整覆盖率差。使用旧开发集的脱敏记录，无需模型。详见[逐篇检索对照](docs/evaluation.md#逐篇检索对照)。

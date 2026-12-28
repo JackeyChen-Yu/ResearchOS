@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ResearchOS · Agent 评测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#18332e;font:15px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1140px;margin:auto;padding:4vw 20px}small,footer,p{color:#49665f}header{border-top:4px solid #16735c;padding:22px 0}h1{margin:6px 0;font-size:clamp(25px,4vw,40px);letter-spacing:-1px}h2{margin:32px 0 8px;font-size:21px}h3{margin:18px 0 6px;font-size:16px}nav{display:flex;gap:8px;flex-wrap:wrap}button,select{border:1px solid #a8c6bb;border-radius:7px;background:white;padding:9px 12px;color:#174f40;font:inherit;cursor:pointer}button[aria-pressed=true]{background:#155c4b;color:white}section{overflow:auto;border:1px solid #dae4df;background:white;border-radius:10px;margin:8px 0 14px}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right}td,th{padding:11px 14px;border-bottom:1px solid #edf1ef}th{color:#406159;background:#e6efeb;font-size:13px}td:first-child,th:first-child{text-align:left;font-weight:600}tr:last-child td{border:0}p{margin:5px 0 12px}footer{border-top:1px solid #b9d1c9;margin-top:28px;padding:14px 0;overflow-wrap:anywhere;font-size:12px}select{max-width:100%}details{margin:12px 0}summary{cursor:pointer}meter{width:60px;accent-color:#16735c;vertical-align:middle}#events section{max-height:340px}
+</style>
+<main>
+<header><small>RESEARCHOS　 /　 AGENT BENCHMARK　 01</small><h1>研究智能体评测</h1><div id="meta"></div></header>
+<nav aria-label="实验分组"></nav><div id="panel"></div><div id="other"></div><footer></footer>
+</main>
+<script type="application/json" id="data">__RESULTS__</script>
+<script>
+const d=JSON.parse(document.querySelector('#data').textContent),hist=d.history
+const $=s=>document.querySelector(s), esc=x=>String(x??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const num=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:2}), pct=x=>(100*x).toFixed(1)+'%', ratio=(n,t)=>n==null||!t?'—':n+'/'+t
+const table=(heads,rows)=>'<section><table><thead><tr>'+heads.split('|').map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>'
+const tabs=[['新批次',d.live],['旧开发集重评',hist?.main],['串并行对照',hist?.schedule],['记忆对照',hist?.memory]].filter(t=>t[1])
+$('#meta').textContent=d.live?d.live.model+'　·　QASPER 开发集　·　'+d.live.batch.tasks+' 题 × '+d.live.batch.strategies.length+' 方案 × '+d.live.batch.repeats+' 次　·　'+d.live.status.known_model_requests+' 次新增模型请求':'本机复核　·　无新增模型请求'
+function show(i){
+ const [name,group]=tabs[i], live=group===d.live
+ document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+ const board=Object.entries(group.board).sort((a,b)=>b[1].strict-a[1].strict)
+ const k=board[0][1].repeats
+ let html='<h2>'+name+' · 规则评分</h2><p>F 完整方案　A1 关闭补检　B1 单智能体　B0 原题检索　A2 串行　A3 关闭记忆读取</p>'
+ html+=live?'<p>每次最多 9 次模型请求、6 次检索、2 轮。评分采用草稿标注。通过要求答全、引用可定位且满足预算。归一化另接受部分等价措辞。</p>':'<p>历史单次答卷按当前规则重评。旧 B1 存在轮次超限及每次返回超过五段的记录。历史各组与新批次分开统计。</p>'
+ html+=table('方案|严格通过|归一化|单段|多段|Pass@1|Pass@'+k+' 至少一次|Pass^'+k+' 全部'+(live?'':'|旧版通过'),board.map(([s,b])=>[s,ratio(b.strict,b.attempts),ratio(b.normalized,b.attempts),b.fact_check.join('/'),b.synthesis.join('/'),...['pass@1','pass@'+k,'pass^'+k].map(m=>pct(b.reliability[m])),...live?[]:[b.legacy]]))
+ html+='<p>每题等权，Pass@1 汇总该题全部尝试。相同问题的重复生成只用于估计稳定性。</p>'
+ html+='<h3>同题配对 · 严格通过率</h3>'+table('比较|差值（百分点）|95% 区间|改善题数|持平|退步',Object.entries(group.pairs).map(([s,b])=>['F − '+s,num(b.success_delta_pp),b.bootstrap_95_pp?.map(num).join(' 至 ')??'论文组不足 20',b.improved_tasks,b.tied_tasks,b.regressed_tasks]))
+ html+='<p>按论文组重采样 2,000 次，题内先平均。区间包含零时无法确认优势。各比较未经多重校正。</p>'
+ html+='<h3>计划、取证与引用</h3>'+table('方案|已完成子任务|非空检索|证据齐全|答中要点|引用可定位|规则支持 / 可判定|超轮次|返回超五段',board.map(([s,b])=>[s,ratio(b.completed,b.planned),ratio(b.nonempty,b.searches),ratio(b.complete,b.attempts),ratio(b.matched,b.required),ratio(b.valid,b.citations),ratio(b.supported,b.judged),b.over_rounds,b.over_five]))
+ html+='<p>证据齐全按尝试计数。规则只能判断部分引用的支持关系。未评引用不计入语义判断。</p>'
+ html+='<h3>消耗与延迟</h3>'+table('方案|新增请求|共享请求|新增输入 Token|新增输出 Token|P50 秒|P95 秒',board.map(([s,b])=>[s,b.model_calls,b.shared_model_calls,num(b.input_tokens),num(b.output_tokens),num(b.p50),num(b.p95)]))
+ html+='<p>共享首轮只在 F 计入新增用量，逻辑耗时含共享部分。费用未知，缺失值显示为横线。</p><h3>失败与补检</h3>'
+ html+=table('方案|失败原因（可重叠）|执行补检|新增证据|新增覆盖要点',board.map(([s,b])=>[s,Object.entries(b.failures).map(([r,n])=>r+' × '+n).join('，')||'无',b.executed,b.new_evidence,b.gained]))
+ html+='<h3>逐次轨迹</h3><select aria-label="选择题目与方案" id="run">'+group.rows.map((r,j)=>'<option value="'+j+'">'+esc(r.task+'　'+r.strategy+'　#'+r.repeat+'　'+(r.strict?'通过':r.failures.join('，')) )+'</option>').join('')+'</select><div id="events"></div>'
+ $('#panel').innerHTML=html
+ function trace(){const r=group.rows[+$('#run').value];$('#events').innerHTML='<p>答中 '+esc(r.matched)+' / '+esc(r.required)+' 个要点，耗时 '+num(r.seconds)+' 秒</p>'+table('序号|阶段|事件|毫秒',r.trajectory)}
+ $('#run').onchange=trace;trace()
+}
+tabs.forEach(([name],i)=>{const button=document.createElement('button');button.textContent=name;button.onclick=()=>show(i);$('nav').append(button)})
+if(tabs.length)show(0)
+let other=''
+if(hist?.replay){
+ other+='<h2>旧查询重放 · 仅评检索</h2><p>每次取前五段，题内合并去重。MRR 和 nDCG 先按查询求均值，再按题平均。未生成反事实回答。</p>'
+ for(const [s,x] of Object.entries(hist.replay.results))other+=table(s+' 查询|查询数|目标命中|要点覆盖|证据齐全题数|MRR@5|nDCG@5',Object.entries(x.modes).map(([m,r])=>[m,r.queries,ratio(r.hits,r.targets),ratio(r.covered,r.required),r.complete,r.mrr.toFixed(3),r.ndcg.toFixed(3)]))
+}
+const a=d.offline.trials
+other+='<h2>离线场景 · 工程回归</h2><p>每轮该场景的所有检查均通过才算成功。模拟工具及故障，单独统计。</p>'+table('场景|检查内容|通过轮数|总检查数',[...new Set(a.map(r=>r.case))].map(id=>{const rs=a.filter(r=>r.case===id);return [id,rs[0].title,ratio(rs.filter(r=>r.passed).length,rs.length),rs.reduce((n,r)=>n+r.checks,0)]}))
+$('#other').innerHTML=other
+$('footer').textContent=d.schema+' · '+d.scoring+' · Python '+d.python+' · 代码摘要 '+d.code_sha256
+</script></html>
