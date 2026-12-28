@@ -35,7 +35,10 @@ const initializing = ref(false)
 const config = ref<Config | null>(null)
 const showReport = ref(false)
 const question = ref('')
-const output = ref<'report' | 'literature'>('report')
+const output = ref<'report' | 'literature' | 'study'>('report')
+const studyIdentifiers = ref('')
+const studyPapers = computed(() => studyIdentifiers.value.split(/\r?\n/).map(id => id.trim()).filter(Boolean))
+const allowOpenPdf = ref(false)
 const firstDate = ref('')
 const lastDate = ref('')
 const paperSort = ref<'auto' | 'relevance' | 'recent' | 'citations'>('auto')
@@ -65,6 +68,10 @@ const active = computed(() => isActive(running.value?.status))
 const canResume = computed(() => running.value?.mode === 'offline' || connectionLoaded.value)
 const modelReady = computed(() => !!(profile.value?.has_key && profile.value.model))
 const sourcesReady = computed(() => !!(profile.value?.arxiv_enabled || profile.value?.openalex_enabled))
+const modelHost = computed(() => {
+  try { return profile.value ? new URL(profile.value.base_url).host : '' }
+  catch { return '' }
+})
 const title = computed(() => ({ research: selected.value ? '研究详情' : '新建研究', history: '研究历史', library: '论文库', settings: '设置' })[view.value])
 let source: EventSource | undefined
 let refreshTimer: number | undefined
@@ -274,9 +281,18 @@ async function openSubmitted(id: string) {
   clearReceipt()
   await chooseRun(id)
 }
+function fillStudyExample() {
+  studyIdentifiers.value = '2210.03629\n2303.11366'
+  question.value = '对比 ReAct 和 Reflexion 怎样使用环境反馈，以及反馈能否在不同尝试之间保留。请引用两篇论文的方法段落说明差异。'
+}
 async function start() {
-  if (busy.value || submissionLocked.value || !question.value.trim() || !modelReady.value || !sourcesReady.value) return
-  if ((firstDate.value === '') !== (lastDate.value === '')) {
+  const study = output.value === 'study'
+  if (busy.value || submissionLocked.value || !question.value.trim() || !modelReady.value || (!study && !sourcesReady.value)) return
+  if (study && (studyPapers.value.length < 1 || studyPapers.value.length > 3)) {
+    error.value = '请填写 1 至 3 个论文标识，每行一个。'
+    return
+  }
+  if (!study && (firstDate.value === '') !== (lastDate.value === '')) {
     error.value = '请同时填写起始日期和结束日期'
     return
   }
@@ -284,14 +300,23 @@ async function start() {
   error.value = ''
   try {
     const run = await submitRun('/api/runs', {
-      question: question.value, mode: 'live', output: output.value, report_language: language.value,
-      paper_sort: paperSort.value === 'auto' || (paperSort.value === 'citations' && !profile.value?.openalex_enabled) ? undefined : paperSort.value,
-      publication_dates: firstDate.value && lastDate.value ? [firstDate.value, lastDate.value] : null,
+      question: question.value, mode: 'live', output: study ? 'report' : output.value, report_language: language.value,
+      paper_study: study ? {
+        identifiers: studyPapers.value, allow_download: allowOpenPdf.value,
+        sources: [profile.value?.arxiv_enabled ? 'search_arxiv' : null,
+          profile.value?.openalex_enabled ? 'search_openalex' : null].filter(Boolean),
+      } : undefined,
+      paper_sort: study || paperSort.value === 'auto' || (paperSort.value === 'citations' && !profile.value?.openalex_enabled) ? undefined : paperSort.value,
+      publication_dates: !study && firstDate.value && lastDate.value ? [firstDate.value, lastDate.value] : null,
       max_tools: maxTools.value, max_rounds: maxRounds.value, max_model_calls: maxModels.value,
       require_approval: needsApproval.value, allow_external: true,
     })
     if (!run) return
     question.value = ''
+    if (study) {
+      studyIdentifiers.value = ''
+      allowOpenPdf.value = false
+    }
     firstDate.value = lastDate.value = ''
     if (view.value === 'research' && !selected.value) await chooseRun(run.run_id)
     void reloadRuns()
@@ -318,7 +343,7 @@ function explanationDraft() {
 function hasEdits() {
   if (recovery.value) return recovery.value.length > 0
   return !!(submissionLocked.value || library.value?.editing || settings.value?.editing || question.value.trim() ||
-      drafts.editing.value || hasExplanation() || explanationDraft() || busy.value || deleting.value)
+      studyIdentifiers.value.trim() || drafts.editing.value || hasExplanation() || explanationDraft() || busy.value || deleting.value)
 }
 function checkForEdits(event: Event) {
   if (hasEdits()) {
@@ -331,6 +356,7 @@ function disconnected() {
   // Explicit allowlist only. Never enumerate settings, passwords or API headers.
   const entries = library.value?.recoveryText() ?? []
   if (question.value.trim()) entries.push({ label: '研究问题', text: question.value })
+  if (studyIdentifiers.value.trim()) entries.push({ label: '指定论文', text: studyIdentifiers.value })
   const full = drafts.state.fullText
   if (full) entries.push({ label: '全文研究问题', text: full.text })
   for (const [id, item] of drafts.state.followups) {
@@ -484,15 +510,26 @@ onUnmounted(() => {
               <div class="mode-list research-outputs">
                 <button type="button" class="mode-button" :aria-pressed="output === 'report'" @click="output = 'report'">研究报告</button>
                 <button type="button" class="mode-button" :aria-pressed="output === 'literature'" @click="output = 'literature'">论文检索</button>
+                <button type="button" class="mode-button" :aria-pressed="output === 'study'" @click="output = 'study'">指定论文全文研究</button>
               </div>
             </fieldset>
+            <template v-if="output === 'study'">
+              <label for="study-papers">指定论文</label>
+              <textarea id="study-papers" v-model="studyIdentifiers" rows="3" maxlength="1540" required
+                placeholder="填写 1 至 3 篇论文的 arXiv ID 或 DOI，每行一个"></textarea>
+              <button v-if="!question.trim() && !studyIdentifiers.trim()" type="button" class="text-button"
+                @click="fillStudyExample">填入 ReAct 与 Reflexion 示例</button>
+              <label class="check-row"><input v-model="allowOpenPdf" type="checkbox">允许获取缺失的开放 PDF</label>
+              <p class="muted">已启用的文献源接收论文标识，{{ modelHost || '模型服务' }} 接收研究问题、论文标题与相关正文片段。匹配的论文保存在本机论文库。</p>
+              <p class="muted">获取全文与本机检索共用 {{ maxTools }} 次额度，其中最多 {{ Math.max(0, maxTools - 1) }} 次可用于联网。</p>
+            </template>
             <div v-if="modelReady && profile" class="tag-row"><span class="tag">{{ profile.model }}</span></div>
             <details class="advanced-options">
               <summary>高级选项</summary>
               <div class="settings-fields">
-                <label>起始日期<input v-model="firstDate" type="date" min="1800-01-01" max="2100-12-31"></label>
-                <label>结束日期<input v-model="lastDate" type="date" min="1800-01-01" max="2100-12-31"></label>
-                <label>论文排序
+                <label v-if="output !== 'study'">起始日期<input v-model="firstDate" type="date" min="1800-01-01" max="2100-12-31"></label>
+                <label v-if="output !== 'study'">结束日期<input v-model="lastDate" type="date" min="1800-01-01" max="2100-12-31"></label>
+                <label v-if="output !== 'study'">论文排序
                   <select v-model="paperSort">
                     <option value="auto">自动判断</option><option value="relevance">相关性</option><option value="recent">发表时间</option>
                     <option v-if="profile?.openalex_enabled" value="citations">OpenAlex 引用次数</option>
@@ -509,7 +546,7 @@ onUnmounted(() => {
             </details>
             <div class="start-row">
               <span v-if="modelReady" class="muted">最多 {{ maxModels }} 次模型请求，可能产生费用。</span>
-              <button class="button primary" type="submit" :disabled="busy || submissionLocked || !modelReady || !question.trim() || !sourcesReady">
+              <button class="button primary" type="submit" :disabled="busy || submissionLocked || !modelReady || !question.trim() || (output === 'study' ? !studyPapers.length : !sourcesReady)">
                 开始研究 <ArrowRight :size="17" />
               </button>
             </div>
@@ -529,6 +566,7 @@ onUnmounted(() => {
         </div>
         <RunUsage v-if="showReport && running" :run="running" report />
         <ReportView v-if="showReport" :run-id="selected" :ready="running?.report_ready ?? false"
+          :study-revision="running?.study_revision"
           :model="modelReady ? profile?.model : undefined" @open-library="openLibrary" @started="chooseRun" />
         <RunTimeline v-else :run="running" :events="events" :connected="connected">
           <section v-if="running && (running.error || active || running.status === 'awaiting_approval' || running.status === 'incomplete')"

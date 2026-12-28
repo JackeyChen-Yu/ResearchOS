@@ -1,5 +1,7 @@
 # 回归场景索引
 
+**Research Agent Benchmark v1 进展**　已补充[固定实验设计、归档接口与结果格式](docs/research-agent-benchmark.md)，新增合成契约测试源码。按要求未运行，暂无验收结论或新增成绩。以下工程场景独立维护。
+
 在仓库根目录运行 `uv run --frozen python benchmarks/probe_context.py --find '主源持续超时、备用源正常'` 查找对应测试。旧开发日志可用 `git show 00b2177:PROGRESS.md` 查看。
 
 | 场景 | 回归行为 |

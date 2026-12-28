@@ -2,6 +2,14 @@
 
 ## Agent Benchmark
 
+### 标准化协议 v1
+
+[协议说明](../docs/research-agent-benchmark.md) · [固定设计](agent_protocol.json) · [归档入口](research_agent.py)
+
+使用 `describe` 与 `schema` 查看约定，`register` 绑定已有计划，`export` 和 `verify` 从原始档案导出与复算。独立集需要原标注复核凭据。新入口不启动生成、检索回放或工程场景。协议及其契约测试尚未执行。
+
+### 兼容入口与工程回归
+
 在仓库根目录运行。下面的程序只读模型归档，不发起 API 请求。每次新建独立目录，包含可离线打开的 `index.html` 和逐题记录 `results.json`。报告保留匿名题号、各阶段事件与计数，勿公开原始报告或盲审材料。
 
 ```bash
@@ -52,6 +60,24 @@ uv run researchos eval --mode live --suite frozen \
 `benchmarks/run_qasper_extensions.py` 接收三套冻结输入。运行 `--dry-run` 可分别查看三个对照的请求上限。串行对照输入另外包含 `initial_plans.json`，来自同题的已归档完整方案。
 
 ## Phase 11 单篇留出集
+
+### 独立集 v2 修订
+
+新版保留同一份 14 题论文语料、来源映射、题序和预算。第 02 题按十个方言名称分别计分。第 09、11 题明确所问的服务类型和基线范围。第 13 题分别核对首个模型的词向量算法、第三个模型的训练目标和 SSWE 的作用。[v2 冻结清单](../examples/phase11/holdout-v2.json)记录改动题号及摘要。
+
+从已核对的 v1 目录和本机保存的私有修订文件重建。修订文件包含评分标签，应随本机评测材料保存。
+
+```bash
+uv run --frozen python benchmarks/revise_qasper_holdout.py \
+  --base runs/qasper-holdout --revision runs/holdout-v2-revisions.json \
+  --output runs/qasper-holdout-v2
+uv run --frozen python benchmarks/review_qasper_labels.py \
+  --dataset runs/qasper-holdout-v2 --reviewer r01 --workspace runs/holdout-v2.local.html
+```
+
+新版计划需指向 v2。重新导出复核结果后，沿用下方流程生成匹配的复核凭据。标准报告入口依据数据清单选用相应的协议版本。
+
+### v1 构建与历史记录
 
 旧的 20 道问题在 Phase 7 已经运行过。新的[构建工具](build_qasper_holdout.py)先从官方 v0.3 压缩包重建旧版 m9、两轮记忆样本，验证旧题集三个摘要和本次重建的记忆论文集合。按 arXiv 标识去掉版本号，再排除这两组论文和 ReAct、Reflexion。维持原有资格要求，采用固定种子 202611，优先分配较少的多段论文。每篇最多一题。
 

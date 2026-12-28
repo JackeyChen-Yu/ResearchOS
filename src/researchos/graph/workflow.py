@@ -36,6 +36,7 @@ from researchos.evidence.report import (
 )
 from researchos.graph.researcher import Job, Outcome, PaperPolicy, Researcher
 from researchos.providers.chat import ModelError, operation_scope
+from researchos.providers.library import LibraryAdapter
 from researchos.providers.offline import ResearchAdapter
 from researchos.providers.papers import PAPER_TOOLS, LiveAdapter, SemanticReview
 from researchos.providers.strategies import fixed_query
@@ -78,6 +79,7 @@ class State(TypedDict, total=False):
     repairs: int
     can_repair: bool
     report: Report
+    study_revision: int
 
 
 def unconfirmed_plan(state: State) -> bool:
@@ -134,6 +136,8 @@ class Workflow:
 
     def tool_count(self, state: State) -> int:
         if self.trace.store:
+            if state["request"].paper_study:
+                return self.trace.store.count("local") + self.trace.store.count("tool")
             return self.trace.store.count("local" if self.worker.corpus is not None else "tool")
         return len(state.get("queries", ()))
 
@@ -233,6 +237,12 @@ class Workflow:
                     )
             return {"results": results, "queries": tuple(queries), "jobs": ()}
         seen_queries = {query_signature(request, query) for query in queries}
+        seen_scoped = {
+            (task.library_ids, query_signature(request, task.query))
+            for plan in state["plans"]
+            for task in plan.tasks
+            if task.library_ids and task.id in results and results[task.id].status != "skipped"
+        }
         current = state["plans"][-1].tasks
         pending = {task.id: task for task in current if task.id not in results}
         jobs: list[Job] = []
@@ -259,6 +269,7 @@ class Workflow:
             and len(state["plans"]) == 1
             and request.max_rounds > 1
             and request.max_tools > 1
+            and (remaining > 1 or queries)
         ):
             remaining = max(0, remaining - 1)
         concurrency = 1 if request.strategy in ("A2", "B1") else request.max_concurrency
@@ -279,7 +290,11 @@ class Workflow:
                 reason = "model_budget"
             elif any(results[key].status != "completed" for key in task.depends_on):
                 reason = "dependency_incomplete"
-            elif query_signature(request, task.query) in seen_queries:
+            elif (
+                (task.library_ids, query_signature(request, task.query)) in seen_scoped
+                if task.library_ids
+                else query_signature(request, task.query) in seen_queries
+            ):
                 reason = "equivalent_query"
             if reason:
                 results[task.id] = TaskResult(task_id=task.id, status="skipped", reason=reason)
@@ -287,6 +302,8 @@ class Workflow:
                 continue
             queries.append(task.query)
             seen_queries.add(query_signature(request, task.query))
+            if task.library_ids:
+                seen_scoped.add((task.library_ids, query_signature(request, task.query)))
             dependencies = self.ledger.independent(
                 tuple(key for dep in task.depends_on for key in results[dep].evidence_ids)
             )
@@ -294,7 +311,11 @@ class Workflow:
                 Job(
                     task=task,
                     max_attempts=1,
-                    budget_limit=request.max_tools,
+                    budget_limit=(
+                        request.max_tools - self.trace.store.count("tool")
+                        if request.paper_study and self.trace.store
+                        else request.max_tools
+                    ),
                     dependencies=dependencies,
                 )
             )
@@ -756,7 +777,13 @@ class Workflow:
             "draft": draft,
             "repairs": repairs,
             "writer_error": writer_error,
-            "writer_input": tuple(item.evidence_id for item in evidence),
+            "writer_input": (
+                self.adapter.writer_ids
+                if isinstance(self.adapter, LibraryAdapter)
+                and not writer_error
+                and self.adapter.writer_ids is not None
+                else tuple(item.evidence_id for item in evidence)
+            ),
         }
 
     def comparison_gap(self, draft: ReportDraft, invalid: dict[str, str]) -> str | None:

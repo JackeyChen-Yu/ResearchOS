@@ -2,7 +2,8 @@
 
 import json
 import re
-from contextlib import closing
+from collections.abc import Callable
+from contextlib import AbstractContextManager, closing, nullcontext
 from time import monotonic
 from urllib.parse import quote
 
@@ -65,7 +66,12 @@ def _trusted(url: httpx.URL) -> bool:
 
 
 def _fetch(
-    client: httpx.Client, url: httpx.URL, deadline: float, *, metadata: bool = False
+    client: httpx.Client,
+    url: httpx.URL,
+    deadline: float,
+    *,
+    metadata: bool = False,
+    attempt: Callable[[], AbstractContextManager[None]] = nullcontext,
 ) -> bytes:
     limit = _MAX_METADATA_BYTES if metadata else MAX_PDF_BYTES
     too_large = "OpenAlex 返回的元数据过大，请手动导入 PDF。" if metadata else _TOO_LARGE
@@ -86,7 +92,10 @@ def _fetch(
             },
             extensions={"timeout": httpx.Timeout(min(15, remaining)).as_dict()},
         )
-        with closing(client.send(request, stream=True, auth=None, follow_redirects=False)) as res:
+        with (
+            attempt(),
+            closing(client.send(request, stream=True, auth=None, follow_redirects=False)) as res,
+        ):
             if not metadata and res.has_redirect_location:
                 url = url.join(res.headers["location"])
                 continue
@@ -177,8 +186,10 @@ def download_pdf(
     doi: str | None,
     canonical_url: str | None,
     openalex_key: str = "",
+    deadline: float = float("inf"),
+    attempt: Callable[[], AbstractContextManager[None]] = nullcontext,
 ) -> bytes:
-    deadline = monotonic() + 45
+    deadline = min(deadline, monotonic() + 45)
     try:
         doi = normalize_doi(doi) or normalize_doi(canonical_url)
         url = _arxiv(arxiv_id, canonical_url) or _arxiv(canonical_url)
@@ -186,9 +197,9 @@ def download_pdf(
             url = _arxiv(doi.removeprefix("10.48550/arxiv."))
         if not url:
             lookup = _lookup(doi, canonical_url, openalex_key)
-            raw = _fetch(client, lookup, deadline, metadata=True)
+            raw = _fetch(client, lookup, deadline, metadata=True, attempt=attempt)
             url = _open_copy(json.loads(raw))
-        body = _fetch(client, url, deadline)
+        body = _fetch(client, url, deadline, attempt=attempt)
         validate_pdf(body)
         return body
     except FullTextError:

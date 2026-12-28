@@ -56,6 +56,48 @@ class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
 
+class PaperStudy(Contract):
+    identifiers: tuple[Annotated[str, Field(min_length=1, max_length=512)], ...] = Field(
+        min_length=1, max_length=3
+    )
+    sources: tuple[PaperTool, ...] = Field(("search_arxiv",), max_length=2)
+    allow_download: bool = False
+    max_context_tokens: int | None = Field(
+        None, ge=12_000, le=64_000, exclude_if=lambda v: v is None
+    )
+
+    @field_validator("identifiers")
+    @classmethod
+    def normalize_identifiers(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        from researchos.tools.papers import study_identifier
+
+        normalized: dict[str, str] = {}
+        for value in values:
+            identity, version = study_identifier(value)
+            previous = normalized.get(identity, "")
+            if previous and version and previous != version:
+                raise ValueError("同一篇论文指定了不同版本，请选择一个版本")
+            normalized[identity] = version or previous
+        return tuple(identity + version for identity, version in normalized.items())
+
+    @field_validator("sources")
+    @classmethod
+    def unique_sources(cls, value: tuple[PaperTool, ...]) -> tuple[PaperTool, ...]:
+        return tuple(dict.fromkeys(value))
+
+
+class StudyPaper(Contract):
+    identifier: str
+    status: Literal["local", "downloaded", "duplicate", "missing"]
+    title: str | None = None
+    library_id: LibraryID | None = None
+    sha256: str | None = None
+    version: str | None = None
+    provider: PaperTool | None = None
+    reason: str | None = None
+    reason_code: str | None = Field(None, exclude_if=lambda value: value is None)
+
+
 class Request(Contract):
     question: str = Field(min_length=1, max_length=4000)
     mode: Mode = "offline"
@@ -79,12 +121,26 @@ class Request(Contract):
     paper_sort: PaperSort = "relevance"
     report_language: Literal["zh", "en"] = "zh"
     library_ids: LibraryIDs | None = None
+    paper_study: PaperStudy | None = Field(None, exclude_if=lambda value: value is None)
     parent_run_id: str | None = Field(
         None, pattern=r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", exclude_if=lambda v: v is None
     )
 
     @model_validator(mode="after")
     def live_model_floor(self) -> Self:
+        if self.paper_study and (
+            self.mode != "live"
+            or self.output != "report"
+            or self.strategy != "F"
+            or self.paper_sources
+            or self.publication_dates
+            or self.publication_years
+            or self.paper_sort != "relevance"
+            or self.remember
+            or self.parent_run_id
+            or self.retrieval != "baseline"
+        ):
+            raise ValueError("指定论文研究仅支持 live 全文报告")
         if self.parent_run_id and (not self.library_ids or len(self.library_ids) != 1):
             raise ValueError("定向补查只研究一篇原版 PDF")
         if self.library_ids and (
@@ -131,6 +187,7 @@ class Task(Contract):
     allowed_tools: tuple[ToolName, ...] = ("search_local",)
     status: Literal["pending"] = "pending"
     query: SearchArgs
+    library_ids: LibraryIDs | None = Field(None, exclude_if=lambda value: value is None)
 
 
 class Plan(Contract):
@@ -425,6 +482,7 @@ class Report(ReportDraft):
     research_date: date | None = None
     library_titles: tuple[str, ...] = ()
     comparison: ComparisonTable | None = None
+    study_papers: tuple[StudyPaper, ...] = Field((), exclude_if=lambda papers: not papers)
 
     @model_validator(mode="after")
     def grounded_cells(self) -> Self:

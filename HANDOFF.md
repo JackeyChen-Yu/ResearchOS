@@ -1,6 +1,18 @@
 # ResearchOS 0.5.0 交接
 
+## Research Agent Benchmark 框架草案
+
+[协议与交付格式](docs/research-agent-benchmark.md) · [标准入口](benchmarks/research_agent.py) · [契约测试源码](tests/test_research_agent_protocol.py)
+
+按用户要求只搭建框架。尚未执行命令入口、单元测试、评测、构建或模型调用。历史 240 次开发集记录没有在本轮复跑。新入口只绑定已有预算与真实归档，原 `agent_benchmark.py` 的默认行为仍会运行工程回归。
+
+恢复验证须先得到用户运行许可，优先检查合成契约用例与打包范围。独立集仍需标注复核。生成另行预览预算并逐批授权。
+
+## 项目交接事项
+
 目前只做本机验证，新增付费请求上限为 **0**。第 6 题和 ReAct / Reflexion 的两次单次授权均已用完。新批次先预览并说明请求上限，逐批取得明确授权。上传数据、推送与发布另需明确授权。
+
+本轮 Phase 12 的两个公开双篇题已用完预览的 **8 次 DeepSeek 请求**。ReAct / Reflexion 生成完成报告，Transformer / ViT 在单轮内生成部分报告，缺少 ViT 主实验的数值与训练资源。两次各有 8 条引用核对到原件。记录见[路线图验收](docs/roadmap.md#验收记录)。
 
 | 待办 | 验收依据 |
 | --- | --- |

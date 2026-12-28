@@ -16,7 +16,9 @@ from researchos.contracts import Request
 from researchos.persistence.run import RunStore, exclusive_run
 from researchos.service import (
     Decision,
+    continue_study,
     execute,
+    initialize_study,
     redactor_for,
     reserve_run_directory,
     resume_run,
@@ -154,8 +156,9 @@ class Jobs:
             },
         )
         # This also lets an immediate cancel reach the durable flag before a worker starts.
-        with closing(RunStore(directory / "run.sqlite3")):
-            pass
+        with closing(RunStore(directory / "run.sqlite3")) as store:
+            if request.paper_study:
+                initialize_study(directory, store, request, settings)
 
         def start() -> None:
             if request.mode == "offline":
@@ -191,6 +194,13 @@ class Jobs:
                 decision=decision,
             ),
         )
+
+    def continue_study(self, directory: Path, settings: Settings, choices: dict[str, str]) -> None:
+        def work() -> None:
+            with httpx.Client(follow_redirects=False, trust_env=False) as client:
+                continue_study(directory, settings, client, choices)
+
+        self._submit(directory, settings, work)
 
     def _check_directory(self, directory: Path, *, inspect: bool = False) -> os.stat_result:
         _plain_directory(self.root)

@@ -1,0 +1,31 @@
+{
+  "protocol": "researchos-research-agent-v1",
+  "scoring": "phase11-v4",
+  "primary": "strict_success",
+  "candidate": "F",
+  "controls": ["A1", "B1", "B0"],
+  "seed": 2026,
+  "repeats": 3,
+  "passage_limit": 5,
+  "temperature": 0,
+  "judge_enabled": false,
+  "limits": {
+    "max_models": 9,
+    "max_tools": 6,
+    "max_rounds": 2,
+    "max_tokens": 120000,
+    "max_seconds": 120
+  },
+  "suites": {
+    "m9-dev": {
+      "dataset": "qasper-v0.3-extractive-20-m9",
+      "categories": {"fact_check": 12, "synthesis": 8},
+      "review_required": false
+    },
+    "m9-holdout": {
+      "dataset": "qasper-v0.3-holdout-v1-14-m9",
+      "categories": {"fact_check": 12, "synthesis": 2},
+      "review_required": true
+    }
+  }
+}

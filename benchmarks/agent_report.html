@@ -1,51 +1,304 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ResearchOS · Agent 评测</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ResearchOS · 研究智能体评测</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#18332e;font:15px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1140px;margin:auto;padding:4vw 20px}small,footer,p{color:#49665f}header{border-top:4px solid #16735c;padding:22px 0}h1{margin:6px 0;font-size:clamp(25px,4vw,40px);letter-spacing:-1px}h2{margin:32px 0 8px;font-size:21px}h3{margin:18px 0 6px;font-size:16px}nav{display:flex;gap:8px;flex-wrap:wrap}button,select{border:1px solid #a8c6bb;border-radius:7px;background:white;padding:9px 12px;color:#174f40;font:inherit;cursor:pointer}button[aria-pressed=true]{background:#155c4b;color:white}section{overflow:auto;border:1px solid #dae4df;background:white;border-radius:10px;margin:8px 0 14px}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right}td,th{padding:11px 14px;border-bottom:1px solid #edf1ef}th{color:#406159;background:#e6efeb;font-size:13px}td:first-child,th:first-child{text-align:left;font-weight:600}tr:last-child td{border:0}p{margin:5px 0 12px}footer{border-top:1px solid #b9d1c9;margin-top:28px;padding:14px 0;overflow-wrap:anywhere;font-size:12px}select{max-width:100%}details{margin:12px 0}summary{cursor:pointer}meter{width:60px;accent-color:#16735c;vertical-align:middle}#events section{max-height:340px}
+:root {
+  color-scheme: light dark;
+  --bg:#f5f6f8; --surface:#fff; --head:#edf1f6; --line:#dfe4ec;
+  --ink:#192230; --secondary:#535f72; --accent:#245abc;
+  font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+@media (prefers-color-scheme:dark) {
+  :root { --bg:#171b22; --surface:#212730; --head:#293240; --line:#3a4658;
+    --ink:#f3f6fb; --secondary:#bdc8d9; --accent:#a0c2ff; }
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); overflow-wrap:anywhere }
+main { max-width:1180px; padding:clamp(16px,4vw,48px) clamp(14px,3vw,32px); margin:auto }
+header { margin-bottom:20px }
+small { color:var(--accent); font-size:12px; letter-spacing:.07em; font-weight:650 }
+h1 { margin:5px 0; font-size:clamp(24px,4vw,36px); line-height:1.25; letter-spacing:-.035em }
+h2 { margin:28px 0 10px; font-size:21px; letter-spacing:-.02em }
+h3 { margin:22px 0 8px; font-size:16px }
+p,footer { margin:6px 0 12px; font-size:14px; color:var(--secondary) }
+nav { display:flex; flex-wrap:wrap; gap:6px }
+nav[hidden] { display:none }
+summary { color:var(--accent); cursor:pointer; font-size:14px }
+button,select { color:inherit; background:var(--surface); font:inherit; cursor:pointer;
+  border:1px solid var(--line); border-radius:9px; padding:7px 13px; max-width:100% }
+button[aria-pressed=true] { background:var(--accent); color:var(--surface); border-color:var(--accent) }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
+dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr)); gap:10px; margin:12px 0 }
+dl div,.scroll { border-radius:13px; border:1px solid var(--line); background:var(--surface); overflow:hidden }
+dl div { padding:12px 15px }
+dt { color:var(--secondary); font-size:13px }
+dd { margin:2px 0 0; font-size:16px; font-weight:600 }
+.scroll { overflow:auto; margin:8px 0 12px }
+table { width:100%; border-collapse:collapse; font-size:14px; text-align:right; white-space:nowrap }
+th,td { padding:10px 13px; border-bottom:1px solid var(--line) }
+th { font-size:13px; color:var(--secondary); background:var(--head); position:sticky; top:0 }
+td:first-child,th:first-child { text-align:left; font-weight:600 }
+tbody tr:last-child td { border-bottom:0 }
+td.long { min-width:12em; white-space:normal; text-align:left }
+#events .scroll { max-height:360px }
+footer { border-top:1px solid var(--line); padding-top:14px; margin-top:32px; font-size:12px }
+@media (max-width:600px) {
+  dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
+  dl div { padding:10px } dd { font-size:14px }
+  td,th { padding:8px 10px }
+}
 </style>
+</head>
+<body>
 <main>
-<header><small>RESEARCHOS　 /　 AGENT BENCHMARK　 01</small><h1>研究智能体评测</h1><div id="meta"></div></header>
-<nav aria-label="实验分组"></nav><div id="panel"></div><div id="other"></div><footer></footer>
+  <header>
+    <small>RESEARCHOS　/　RESEARCH AGENT BENCHMARK</small>
+    <h1>研究智能体评测</h1>
+    <p>只读报告 · 查看和切换分组不会发送请求。N/A 表示缺少记录、无法判定或不适用。</p>
+  </header>
+  <nav id="tabs" aria-label="实验分组"></nav>
+  <div id="panel"></div>
+  <div id="other"></div>
+  <footer id="footer"></footer>
 </main>
 <script type="application/json" id="data">__RESULTS__</script>
 <script>
-const d=JSON.parse(document.querySelector('#data').textContent),hist=d.history
-const $=s=>document.querySelector(s), esc=x=>String(x??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-const num=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:2}), pct=x=>(100*x).toFixed(1)+'%', ratio=(n,t)=>n==null||!t?'—':n+'/'+t
-const table=(heads,rows)=>'<section><table><thead><tr>'+heads.split('|').map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>'
-const tabs=[['新批次',d.live],['旧开发集重评',hist?.main],['串并行对照',hist?.schedule],['记忆对照',hist?.memory]].filter(t=>t[1])
-$('#meta').textContent=d.live?d.live.model+'　·　QASPER 开发集　·　'+d.live.batch.tasks+' 题 × '+d.live.batch.strategies.length+' 方案 × '+d.live.batch.repeats+' 次　·　'+d.live.status.known_model_requests+' 次新增模型请求':'本机复核　·　无新增模型请求'
-function show(i){
- const [name,group]=tabs[i], live=group===d.live
- document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
- const board=Object.entries(group.board).sort((a,b)=>b[1].strict-a[1].strict)
- const k=board[0][1].repeats
- let html='<h2>'+name+' · 规则评分</h2><p>F 完整方案　A1 关闭补检　B1 单智能体　B0 原题检索　A2 串行　A3 关闭记忆读取</p>'
- html+=live?'<p>每次最多 9 次模型请求、6 次检索、2 轮。评分采用草稿标注。通过要求答全、引用可定位且满足预算。归一化另接受部分等价措辞。</p>':'<p>历史单次答卷按当前规则重评。旧 B1 存在轮次超限及每次返回超过五段的记录。历史各组与新批次分开统计。</p>'
- html+=table('方案|严格通过|归一化|单段|多段|Pass@1|Pass@'+k+' 至少一次|Pass^'+k+' 全部'+(live?'':'|旧版通过'),board.map(([s,b])=>[s,ratio(b.strict,b.attempts),ratio(b.normalized,b.attempts),b.fact_check.join('/'),b.synthesis.join('/'),...['pass@1','pass@'+k,'pass^'+k].map(m=>pct(b.reliability[m])),...live?[]:[b.legacy]]))
- html+='<p>每题等权，Pass@1 汇总该题全部尝试。相同问题的重复生成只用于估计稳定性。</p>'
- html+='<h3>同题配对 · 严格通过率</h3>'+table('比较|差值（百分点）|95% 区间|改善题数|持平|退步',Object.entries(group.pairs).map(([s,b])=>['F − '+s,num(b.success_delta_pp),b.bootstrap_95_pp?.map(num).join(' 至 ')??'论文组不足 20',b.improved_tasks,b.tied_tasks,b.regressed_tasks]))
- html+='<p>按论文组重采样 2,000 次，题内先平均。区间包含零时无法确认优势。各比较未经多重校正。</p>'
- html+='<h3>计划、取证与引用</h3>'+table('方案|已完成子任务|非空检索|证据齐全|答中要点|引用可定位|规则支持 / 可判定|超轮次|返回超五段',board.map(([s,b])=>[s,ratio(b.completed,b.planned),ratio(b.nonempty,b.searches),ratio(b.complete,b.attempts),ratio(b.matched,b.required),ratio(b.valid,b.citations),ratio(b.supported,b.judged),b.over_rounds,b.over_five]))
- html+='<p>证据齐全按尝试计数。规则只能判断部分引用的支持关系。未评引用不计入语义判断。</p>'
- html+='<h3>消耗与延迟</h3>'+table('方案|新增请求|共享请求|新增输入 Token|新增输出 Token|P50 秒|P95 秒',board.map(([s,b])=>[s,b.model_calls,b.shared_model_calls,num(b.input_tokens),num(b.output_tokens),num(b.p50),num(b.p95)]))
- html+='<p>共享首轮只在 F 计入新增用量，逻辑耗时含共享部分。费用未知，缺失值显示为横线。</p><h3>失败与补检</h3>'
- html+=table('方案|失败原因（可重叠）|执行补检|新增证据|新增覆盖要点',board.map(([s,b])=>[s,Object.entries(b.failures).map(([r,n])=>r+' × '+n).join('，')||'无',b.executed,b.new_evidence,b.gained]))
- html+='<h3>逐次轨迹</h3><select aria-label="选择题目与方案" id="run">'+group.rows.map((r,j)=>'<option value="'+j+'">'+esc(r.task+'　'+r.strategy+'　#'+r.repeat+'　'+(r.strict?'通过':r.failures.join('，')) )+'</option>').join('')+'</select><div id="events"></div>'
- $('#panel').innerHTML=html
- function trace(){const r=group.rows[+$('#run').value];$('#events').innerHTML='<p>答中 '+esc(r.matched)+' / '+esc(r.required)+' 个要点，耗时 '+num(r.seconds)+' 秒</p>'+table('序号|阶段|事件|毫秒',r.trajectory)}
- $('#run').onchange=trace;trace()
+'use strict'
+const get = id => document.getElementById(id)
+const d = JSON.parse(get('data').textContent)
+const NA = 'N/A'
+const list = x => Array.isArray(x) ? x : []
+const entries = x => Object.entries(x ?? {})
+const text = x => x == null || x === '' ? NA : String(x)
+const num = (x, places = 2) => Number.isFinite(x) ? x.toLocaleString('zh-CN', {maximumFractionDigits:places}) : NA
+const pct = x => Number.isFinite(x) ? (100 * x).toFixed(1) + '%' : NA
+const ratio = (n, t) => Number.isFinite(n) && Number.isFinite(t) && t > 0 ? n + '/' + t : NA
+const yes = x => x === true ? '是' : x === false ? '否' : NA
+const names = items => list(items).map(text).join('、') || NA
+const counts = x => entries(x).map(([key, n]) => key + ' × ' + num(n)).join('，') || NA
+
+// Keep all archive values in text nodes, including strategy names and trace events.
+function add(parent, tag, content, cls) {
+  const node = document.createElement(tag)
+  if (content !== undefined) node.textContent = text(content)
+  if (cls) node.className = cls
+  parent.append(node)
+  return node
 }
-tabs.forEach(([name],i)=>{const button=document.createElement('button');button.textContent=name;button.onclick=()=>show(i);$('nav').append(button)})
-if(tabs.length)show(0)
-let other=''
-if(hist?.replay){
- other+='<h2>旧查询重放 · 仅评检索</h2><p>每次取前五段，题内合并去重。MRR 和 nDCG 先按查询求均值，再按题平均。未生成反事实回答。</p>'
- for(const [s,x] of Object.entries(hist.replay.results))other+=table(s+' 查询|查询数|目标命中|要点覆盖|证据齐全题数|MRR@5|nDCG@5',Object.entries(x.modes).map(([m,r])=>[m,r.queries,ratio(r.hits,r.targets),ratio(r.covered,r.required),r.complete,r.mrr.toFixed(3),r.ndcg.toFixed(3)]))
+function facts(parent, items) {
+  const dl = add(parent, 'dl')
+  for (const [label, value] of items) {
+    const box = add(dl, 'div')
+    add(box, 'dt', label)
+    add(box, 'dd', text(value))
+  }
 }
-const a=d.offline.trials
-other+='<h2>离线场景 · 工程回归</h2><p>每轮该场景的所有检查均通过才算成功。模拟工具及故障，单独统计。</p>'+table('场景|检查内容|通过轮数|总检查数',[...new Set(a.map(r=>r.case))].map(id=>{const rs=a.filter(r=>r.case===id);return [id,rs[0].title,ratio(rs.filter(r=>r.passed).length,rs.length),rs.reduce((n,r)=>n+r.checks,0)]}))
-$('#other').innerHTML=other
-$('footer').textContent=d.schema+' · '+d.scoring+' · Python '+d.python+' · 代码摘要 '+d.code_sha256
-</script></html>
+function table(parent, title, heads, rows, wrap = -1) {
+  add(parent, 'h3', title)
+  if (!rows.length) return add(parent, 'p', NA)
+  const box = add(parent, 'div', undefined, 'scroll')
+  box.tabIndex = 0
+  box.setAttribute('role', 'region')
+  box.setAttribute('aria-label', title)
+  const grid = add(box, 'table')
+  const head = add(add(grid, 'thead'), 'tr')
+  for (const label of heads) add(head, 'th', label).scope = 'col'
+  const body = add(grid, 'tbody')
+  for (const values of rows) {
+    const row = add(body, 'tr')
+    heads.forEach((_, i) => add(row, 'td', text(values[i]), i === wrap ? 'long' : ''))
+  }
+}
+function showBatch(parent, group) {
+  const batch = group.batch ?? {}, status = group.status ?? {}
+  if (d.suite === 'm9-dev' || d.suite === 'm9-holdout') {
+    add(parent, 'strong', d.suite === 'm9-dev'
+      ? '开发集 · 仅用于回归，题目已参与调试'
+      : '独立留出集 · 标注凭据已核对，回答盲审结果另计')
+    add(parent, 'p', 'F 完整流程　A1 关闭补检并共享首轮　B1 单智能体　B0 固定检索一次')
+    const rates = list(d.metrics)
+    const find = (strategy, name) => rates.find(m => m.strategy === strategy && m.name === name)
+    const support = m => ratio(m?.numerator, m?.denominator)
+    const primary = entries(group.board).map(([s]) => {
+      const score = find(s, d.primary)
+      return [s, pct(score?.value), support(score), support(find(s, 'candidate_recall')),
+        support(find(s, 'returned_recall')), support(find(s, 'rule_coverage_of_valid')),
+        support(find(s, 'gain_given_supplement')), support(find(s, 'complete_trajectory'))]
+    })
+    table(parent, '主指标与证据诊断',
+      ['方案','严格通过率','通过 / 全部','候选召回','返回召回','可判定 / 已定位引用','补检有增益 / 可判定补检','完整轨迹 / 全部'],
+      primary)
+    add(parent, 'p', '严格通过率保留失败和超时。召回按命中段落数与目标段落数计算，缺少可核对证据时不计入召回分母。')
+  }
+  facts(parent, [
+    ['数据集', batch.dataset], ['划分', batch.suite], ['模型', group.model ?? batch.model],
+    ['标注状态', names(group.labels)], ['题数', num(batch.tasks)], ['策略', names(batch.strategies)],
+    ['每题每策略重复次数', num(batch.repeats)], ['已评分 / 计划尝试', ratio(status.scored, status.planned ?? batch.attempts)],
+    ['题型分布', counts(batch.categories)], ['检索方式', batch.retriever?.mode],
+    ['批次状态', status.state], ['启用模型评审', yes(batch.judge_enabled)]
+  ])
+  table(parent, '批次模型用量', ['用途','实际请求','请求上限','预估 Token 上限'], [
+    ['候选 · Candidate', num(status.new_model_requests), num(batch.max_model_requests), num(batch.max_estimated_tokens)],
+    ['评审 · Judge', num(status.judge_requests), num(batch.max_judge_requests), num(batch.max_judge_estimated_tokens)],
+    ['新增合计', num(status.total_model_requests), num(status.max_total_model_requests ?? batch.max_total_model_requests), num(batch.max_total_estimated_tokens)],
+    ['共享前缀 · Shared', num(status.shared_prefix_requests), NA, NA]
+  ])
+  add(parent, 'p', '已知候选请求 ' + num(status.known_model_requests) + ' 次，候选请求数未知的尝试 ' +
+    num(status.unknown_request_counts) + ' 次。共享前缀复用已有结果，不重复计入新增合计。预估费用 ' + num(batch.estimated_cost) + '。')
+  const limits = group.task_limits ?? {}
+  table(parent, '单题预算', ['范围','候选请求','工具调用','轮次','时间（秒）','Token'], [
+    ['每次尝试的上限', ...['max_models','max_tools','max_rounds','max_seconds','max_tokens']
+      .map(k => list(limits[k]).map(x => num(x)).join('、') || NA)]
+  ])
+  add(parent, 'p', '同列多个值代表不同任务的上限。批次本地检索上限 ' + num(batch.max_local_searches) +
+    ' 次，外部检索上限 ' + num(batch.max_external_retrieval_requests) + ' 次。每次检索最多返回 ' +
+    num(batch.passage_limit) + ' 段，单次尝试最高 ' + num(batch.max_rounds_per_attempt) + ' 轮。')
+  const audit = add(parent, 'details')
+  add(audit, 'summary', '查看批次与归档记录')
+  facts(audit, [
+    ['评分版本', batch.scoring_version], ['归档版本', batch.archive_version],
+    ['随机种子', num(batch.seed)], ['报告摘要状态', status.report_hash_status],
+    ['生成错误', num(status.generation_errors)], ['生成未确认', num(status.generation_unconfirmed)],
+    ['评分未确认', num(status.score_unconfirmed)], ['复核包数量', num(group.review_packets)]
+  ])
+  add(audit, 'p', '批次 SHA-256　' + text(batch.batch_sha256 ?? status.batch_sha256))
+  add(audit, 'p', '清单 SHA-256　' + text(group.manifest_sha256))
+  if (d.registration_sha256) add(audit, 'p', '登记 SHA-256　' + text(d.registration_sha256))
+}
+
+function pairs(parent, title, comparisons) {
+  if (!comparisons.length) return
+  table(parent, title, ['比较','差值（百分点）','95% 区间','配对题数','论文组','改善','持平','退步'],
+    comparisons.map(([label, p]) => [label, num(p.success_delta_pp),
+      list(p.bootstrap_95_pp).length === 2 ? p.bootstrap_95_pp.map(x => num(x)).join(' 至 ') : NA,
+      num(p.paired_tasks), num(p.paired_groups), num(p.improved_tasks), num(p.tied_tasks), num(p.regressed_tasks)]))
+  add(parent, 'p', '同题先平均，按论文组重采样。分组未知或组数不足时不报告区间。各比较未经多重校正。')
+}
+
+function traces(parent, rows) {
+  if (!rows.length) return
+  add(parent, 'h3', '逐次轨迹')
+  const select = add(parent, 'select')
+  select.id = 'run'
+  select.setAttribute('aria-label', '选择题目与方案')
+  rows.forEach((r, i) => {
+    const result = r.strict === true ? '通过' : r.strict === false ? '未通过' : NA
+    add(select, 'option', [text(r.task), text(r.strategy), '#' + num(r.repeat), result].join('　')).value = String(i)
+  })
+  const out = add(parent, 'div')
+  out.id = 'events'
+  function refresh() {
+    const r = rows[select.selectedIndex]
+    out.replaceChildren()
+    if (!r) return
+    facts(out, [
+      ['题型', r.category], ['停止原因', r.stop_reason], ['有可用答案', yes(r.answer_available)], ['超时', yes(r.timeout)],
+      ['答中要点', ratio(r.matched, r.required)], ['证据齐全', yes(r.evidence_complete)],
+      ['耗时（秒）', num(r.seconds)], ['轨迹状态', r.trajectory_status],
+      ['预算状态', r.budget_status], ['用量有缺失', yes(r.unknown_usage)],
+      ['候选输入 Token', num(r.input_tokens)], ['候选输出 Token', num(r.output_tokens)]
+    ])
+    add(out, 'p', '候选请求 ' + num(r.model_calls) + ' · 评审请求 ' + num(r.judge_calls) +
+      ' · 共享请求 ' + num(r.shared_model_calls) + ' · 失败原因 ' +
+      (Array.isArray(r.failures) && !r.failures.length ? '无' : names(r.failures)))
+    table(out, '事件记录', ['序号','阶段','事件','毫秒'], list(r.trajectory), 2)
+  }
+  select.onchange = refresh
+  refresh()
+}
+
+function showGroup(parent, name, group, live) {
+  parent.replaceChildren()
+  add(parent, 'h2', name)
+  if (live) showBatch(parent, group)
+  else facts(parent, [['历史数据集', group.dataset?.version], ['模型', d.history?.model], ['来源版本', d.history?.source_version]])
+  const rows = list(group.rows)
+  const board = entries(group.board)
+  const categories = new Set([...Object.keys(group.batch?.categories ?? {}), ...rows.map(r => r.category).filter(Boolean)])
+  if (!categories.size) {
+    for (const [, b] of board) for (const [key, value] of entries(b)) {
+      if (Array.isArray(value) && value.length === 2 && value[1] > 0) categories.add(key)
+    }
+  }
+  function byCategory(strategy, b, key) {
+    if (Array.isArray(b[key])) return ratio(...b[key])
+    const subset = rows.filter(r => r.strategy === strategy && r.category === key)
+    return subset.every(r => typeof r.strict === 'boolean') ? ratio(subset.filter(r => r.strict).length, subset.length) : NA
+  }
+  table(parent, '规则评分', ['策略','严格通过','归一化通过', ...categories, ...(live ? [] : ['旧版通过'])],
+    board.map(([s, b]) => [s, ratio(b.strict, b.attempts), ratio(b.normalized, b.attempts),
+      ...[...categories].map(key => byCategory(s, b, key)), ...(live ? [] : [ratio(b.legacy, b.attempts)])]))
+  const metrics = new Set(['pass@1'])
+  for (const [, b] of board) for (const key of Object.keys(b.reliability ?? {})) {
+    if (/^pass[@^][1-9][0-9]*$/.test(key) && key !== 'pass^1') metrics.add(key)
+  }
+  table(parent, '重复尝试稳定性', ['策略', ...metrics], board.map(([s, b]) =>
+    [s, ...[...metrics].map(key => pct(b.reliability?.[key]))]))
+  add(parent, 'p', '每题等权。pass@k 表示抽取 k 次尝试至少通过一次，pass^k 表示全部通过。重复尝试不增加独立题数。')
+  pairs(parent, '同题配对 · 严格通过率', entries(group.pairs).map(([s, p]) => ['F − ' + s, p]))
+  table(parent, '计划、取证与引用', ['策略','完成子任务','非空检索','证据齐全 / 可判定','证据未知','答中要点','引用可定位','规则支持 / 可判定'],
+    board.map(([s, b]) => [s, ratio(b.completed, b.planned), ratio(b.nonempty, b.searches),
+      ratio(b.complete, b.complete_known),
+      Number.isFinite(b.complete_known) && Number.isFinite(b.attempts) ? num(b.attempts - b.complete_known) : NA,
+      ratio(b.matched, b.required), ratio(b.valid, b.citations), ratio(b.supported, b.judged)]))
+  add(parent, 'p', '证据齐全只统计可判定的尝试。旧档缺少该分母时显示 N/A。引用支持仅针对规则能够判断的引用。')
+  table(parent, '候选用量与延迟', ['策略','候选新增','评审新增','共享请求','候选输入 Token','候选输出 Token','用量未知次数','P50 秒','P95 秒'],
+    board.map(([s, b]) => [s, b.model_calls, b.judge_calls, b.shared_model_calls, num(b.input_tokens),
+      num(b.output_tokens), b.unknown_usage, num(b.p50), num(b.p95)]))
+  table(parent, '失败与补检', ['策略','失败原因（可重叠）','建议补检','执行补检','新增证据','新增覆盖要点','超轮次','返回超五段'],
+    board.map(([s, b]) => [s, b.failures && !entries(b.failures).length ? '无' : counts(b.failures),
+      b.proposed, b.executed, b.new_evidence, b.gained, b.over_rounds, b.over_five]), 1)
+  traces(parent, rows)
+}
+
+const panel = get('panel'), other = get('other'), nav = get('tabs')
+const historyNames = new Map([['main','历史主实验'], ['schedule','串并行对照'], ['memory','记忆对照']])
+const groups = []
+if (d.live) groups.push(['批次评测', d.live, true])
+for (const [key, group] of entries(d.history)) {
+  if (group?.board) groups.push([historyNames.get(key) ?? key, group, false])
+}
+const buttons = groups.map(([name], index) => {
+  const button = add(nav, 'button', name)
+  button.setAttribute('aria-controls', 'panel')
+  button.onclick = () => {
+    buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(index === j)))
+    showGroup(panel, ...groups[index])
+  }
+  return button
+})
+nav.hidden = groups.length < 2
+if (buttons.length) buttons[0].onclick()
+
+if (d.history?.replay) {
+  add(other, 'h2', '历史查询重放 · 仅评检索')
+  add(other, 'p', '每次查询取前五段，题内合并去重。Macro 为各题召回率的平均值，Micro 为全部命中数除以全部目标数。MRR 和 nDCG 先按题内查询平均，再按题平均。重放不生成回答。')
+  for (const [s, result] of entries(d.history.replay.results)) {
+    table(other, s + ' 查询', ['检索方式','查询数','目标召回 Macro','目标召回 Micro','命中 / 目标','覆盖 / 要点','证据齐全题数','MRR@5','nDCG@5'],
+      entries(result.modes).map(([m, r]) => [m, num(r.queries), pct(r.recall),
+        Number.isFinite(r.hits) && Number.isFinite(r.targets) && r.targets > 0 ? pct(r.hits / r.targets) : NA,
+        ratio(r.hits, r.targets), ratio(r.covered, r.required), num(r.complete), num(r.mrr, 3), num(r.ndcg, 3)]))
+    if (result.rerank_vs_rrf) pairs(other, s + ' 查询 · 证据齐全率', [['rerank − rrf', result.rerank_vs_rrf]])
+  }
+}
+if (d.offline) {
+  const trials = list(d.offline.trials)
+  add(other, 'h2', '离线场景 · 工程回归')
+  add(other, 'p', '每轮该场景的所有检查均通过才算成功。模拟工具及故障，单独统计。')
+  table(other, '按场景汇总', ['场景','检查内容','通过轮数','总检查数'], [...new Set(trials.map(r => r.case))].map(id => {
+    const part = trials.filter(r => r.case === id)
+    return [id, part[0].title, part.every(r => typeof r.passed === 'boolean') ? ratio(part.filter(r => r.passed).length, part.length) : NA,
+      part.every(r => Number.isFinite(r.checks)) ? num(part.reduce((n, r) => n + r.checks, 0)) : NA]
+  }), 1)
+}
+if (!groups.length && !d.history?.replay && !d.offline) add(other, 'p', '未提供评测记录。')
+get('footer').textContent = [text(d.schema), d.protocol, text(d.scoring), 'Python ' + text(d.python),
+  '代码摘要 ' + text(d.code_sha256)].filter(Boolean).join(' · ')
+</script>
+</body>
+</html>

@@ -109,8 +109,17 @@ def run_header(directory: Path, active: bool) -> tuple[dict[str, object], Reques
     request_data = read_json(directory / "request.json")
     request = Request.model_validate(request_data) if request_data is not None else None
     status = run_status(directory, active, manifest)
+    if request and request.paper_study and status in ("partial", "insufficient_evidence"):
+        try:
+            revision = select(directory, "SELECT value FROM state WHERE key='study_revision'")
+            if revision and json.loads(revision[0][0]) != manifest.get("study_revision", 0):
+                status = "incomplete"
+        except (OSError, sqlite3.DatabaseError, TypeError, ValueError):
+            pass  # The exported report can still be read if the ledger is unavailable.
     # report.json precedes the Markdown export, final manifest and release of the run lock.
     ready = status not in ("running", "queued") and (directory / "report.json").is_file()
+    if request and request.paper_study and status == "incomplete":
+        ready = False
     return {
         **manifest,
         "run_id": directory.name,
@@ -177,7 +186,9 @@ def run_view(directory: Path, active: bool) -> dict[str, object]:
         "usage": usage,
         "model_audit": audit,
         "source_count": source_count,
-        "library_count": len(request.library_ids) if request and request.library_ids else 0,
+        "library_count": len(request.library_ids or ())
+        if request and not request.paper_study
+        else header.get("library_count", 0),
         "publication_years": request.publication_years if request else None,
         "publication_dates": request.publication_dates if request else None,
         "research_date": request.research_date if request else None,
@@ -215,7 +226,7 @@ def recent_runs(root: Path) -> Iterator[Path]:
 def history_source(request: Request | None, retrieval: object) -> HistorySource | None:
     if not request or "mode" not in request.model_fields_set:
         return None  # The Request default is not evidence of a legacy run's origin.
-    if request.library_ids:
+    if request.library_ids or request.paper_study:
         return "library"
     if request.mode == "offline":
         return "offline"
@@ -364,7 +375,9 @@ def history_items(
             "finished_at": finished,
             "model": model,
             "source": origin,
-            "library_count": len(request.library_ids) if request and request.library_ids else 0,
+            "library_count": len(request.library_ids or ())
+            if request and not request.paper_study
+            else header.get("library_count", 0),
         }
 
 

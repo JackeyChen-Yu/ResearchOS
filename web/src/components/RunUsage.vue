@@ -10,7 +10,12 @@ const usage = computed(() => runUsage(props.run))
 </script>
 
 <template>
-  <div v-if="!report || usage.warning" class="usage" :class="{ 'report-usage': report }">
+  <div v-if="!report || run.mode === 'live' || usage.warning" class="usage" :class="{ 'report-usage': report }">
+    <div v-if="report && run.mode === 'live'" class="run-budget" role="group" aria-label="本次实际用量">
+      <span>模型请求 <strong>{{ usage.models ?? '未知' }}</strong></span>
+      <span>检索与获取 <strong>{{ usage.tools ?? '未知' }}</strong></span>
+      <span>Token 合计 <strong>{{ usage.tokens ?? '未知' }}</strong></span>
+    </div>
     <div v-if="!report" class="run-budget" role="group" aria-label="研究用量">
       <span v-if="run.remaining">轮次 <strong>{{ run.plans.length }} / {{ run.remaining.rounds }}</strong></span>
       <span v-if="run.mode !== 'offline' && run.source_count">已找到 <strong>{{ run.source_count }}</strong> 条来源</span>

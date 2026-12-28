@@ -38,6 +38,7 @@ from researchos.api.views import (
     history_items,
     run_status,
     run_view,
+    select,
     user_run,
 )
 from researchos.config import (
@@ -56,12 +57,14 @@ from researchos.contracts import (
     LibraryID,
     LibraryIDs,
     PaperSort,
+    PaperStudy,
     PaperTool,
     Report,
     Request,
     ResearchOutput,
     Retriever,
 )
+from researchos.paper_study import StudyCandidate, study_candidates
 from researchos.persistence.library import Library
 from researchos.persistence.memory import Memory, Scope
 from researchos.publication_dates import DateRange, relative_publication_dates, validate_date_range
@@ -97,11 +100,20 @@ class CreateRun(Contract):
         Field(None, min_length=1, max_length=3)
     )
     retrieval: Retriever = "baseline"
+    paper_study: PaperStudy | None = None
 
 
 class ResumeRun(Contract):
     decision: Decision | None = None
     allow_external: bool = False
+
+
+class ContinueStudy(Contract):
+    allow_external: bool = False
+    choices: dict[LibraryID, Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]] = Field(
+        default_factory=dict,
+        max_length=3,
+    )
 
 
 def local_hostname(authority: str) -> str | None:
@@ -316,6 +328,37 @@ def create_app(
             raise HTTPException(422, "请同时指定要研究的 PDF")
         if data.retrieval != "baseline" and not data.library_ids:
             raise HTTPException(422, "请选择全文 PDF 后使用检索策略")
+        sources: tuple[PaperTool, ...] = ("search_arxiv",) if profile.arxiv_enabled else ()
+        if profile.openalex_enabled:
+            sources += ("search_openalex",)
+        if data.paper_study:
+            if (
+                data.mode != "live"
+                or data.output != "report"
+                or data.library_ids
+                or data.paper_sources
+                or data.publication_dates
+                or data.publication_years
+                or data.paper_sort
+            ):
+                raise HTTPException(422, "指定论文研究使用全文报告和单独的资料范围")
+            if not set(data.paper_study.sources) <= set(sources):
+                raise HTTPException(422, "请选择已启用的资料来源")
+            request = Request(
+                question=data.question,
+                mode="live",
+                paper_study=data.paper_study,
+                report_language=data.report_language,
+                max_tools=min(data.max_tools or DEFAULT_DESKTOP_SEARCHES, settings.max_tool_calls),
+                max_rounds=data.max_rounds or DEFAULT_DESKTOP_ROUNDS,
+                max_model_calls=cap,
+                require_approval=data.require_approval,
+                max_estimated_tokens=settings.max_estimated_tokens,
+                max_concurrency=settings.max_concurrency,
+                max_active_seconds=settings.max_active_seconds,
+            )
+            directory = jobs.start(request, current)
+            return {"run_id": directory.name, "status": "queued"}
         if data.library_ids:
             if (
                 data.mode != "live"
@@ -366,9 +409,6 @@ def create_app(
             )
             directory = jobs.start(request, current, corpus=corpus)
             return {"run_id": directory.name, "status": "queued"}
-        sources: tuple[PaperTool, ...] = ("search_arxiv",) if profile.arxiv_enabled else ()
-        if profile.openalex_enabled:
-            sources += ("search_openalex",)
         selected_sources = data.paper_sources or sources
         if mode == "live" and not selected_sources:
             raise HTTPException(422, "请在设置中启用至少一个资料来源")
@@ -551,6 +591,49 @@ def create_app(
             return cancel_run(runs_dir, directory.name)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+
+    @app.get("/api/runs/{run_id}/study-sources")
+    def local_study_sources(run_id: str) -> tuple[StudyCandidate, ...]:
+        directory = lookup(run_id)
+        if jobs.active(directory.name) or not (directory / "report.json").is_file():
+            raise HTTPException(409, "请等待研究报告生成")
+        saved = Report.model_validate_json((directory / "report.json").read_bytes())
+        return study_candidates(saved.study_papers, Library(settings.researchos_data_dir))
+
+    @app.get("/api/runs/{run_id}/previous-study-report")
+    def previous_study_report(run_id: str) -> Response:
+        rows = select(lookup(run_id), "SELECT value FROM state WHERE key='study_prior_report'")
+        if not rows:
+            raise HTTPException(404, "没有上一份研究报告")
+        report = Report.model_validate_json(rows[0][0])
+        return Response(
+            report.model_dump_json(),
+            media_type="application/json",
+            headers={
+                "Content-Disposition": 'attachment; filename="previous-study-report.json"',
+            },
+        )
+
+    @app.post("/api/runs/{run_id}/continue-study", status_code=202)
+    def add_study_sources(
+        run_id: str,
+        data: ContinueStudy,
+        connection_revision: ConnectionRevision = None,
+        submission: SubmissionKey = None,
+    ) -> dict[str, str]:
+        def enqueue_continuation() -> dict[str, str]:
+            directory = lookup(run_id)
+            current = preferences.settings(revision=connection_revision)
+            access("live", data.allow_external, current)
+            if not run_view(directory, jobs.active(directory.name))["report_ready"]:
+                raise HTTPException(409, "请等待研究报告生成")
+            try:
+                jobs.continue_study(directory, current, data.choices)
+            except BusyError as exc:
+                raise HTTPException(409, str(exc)) from None
+            return {"run_id": directory.name, "status": "queued"}
+
+        return submissions.submit(submission, enqueue_continuation)
 
     @app.get("/api/runs/{run_id}/report", response_model=None)
     def report(

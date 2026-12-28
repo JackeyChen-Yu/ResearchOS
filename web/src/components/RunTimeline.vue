@@ -35,6 +35,7 @@ const searchScope = computed(() => {
 const clock = (time: string) => new Date(time).toLocaleTimeString('zh-CN', {
   hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit',
 })
+const paperTitles = (ids?: string[]) => ids?.flatMap(id => props.run?.study_source_titles?.[id] ?? []).join(' · ')
 </script>
 
 <template>
@@ -73,6 +74,7 @@ const clock = (time: string) => new Date(time).toLocaleTimeString('zh-CN', {
           <div class="event-body">
             <div><strong>{{ eventLabels[event.event_type] }}</strong><time :datetime="event.timestamp">{{ clock(event.timestamp) }}</time></div>
             <p>{{ label(event.public_summary) }}</p>
+            <small v-if="paperTitles(event.details?.library_ids)">{{ paperTitles(event.details?.library_ids) }}</small>
             <small v-if="event.details?.task_ids?.length">{{ event.details.task_ids.join(' · ') }}</small>
           </div>
         </li>

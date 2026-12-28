@@ -50,6 +50,9 @@ class Aspect(Contract):
     source_groups: tuple[tuple[str, ...], ...] = ()
     kinds: tuple[ClaimKind, ...] = ("fact", "inference")
     summary_only: bool = False
+    review_anchor: str | None = Field(
+        default=None, min_length=1, max_length=100, exclude_if=lambda value: value is None
+    )
 
 
 class Label(Contract):

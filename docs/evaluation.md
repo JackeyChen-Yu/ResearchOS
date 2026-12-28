@@ -1,5 +1,9 @@
 # 真实论文问答评测
 
+## 统一评测协议草案
+
+[Research Agent Benchmark v1](research-agent-benchmark.md) 将单篇研究、检索回放、双论文核对与工程回归分开，规定绑定计划、核对失败分母及逐题配对的方法。本轮只搭建框架，未运行评测。下文已有的 240 次记录属于历史开发集，不能作为新框架的验证或独立集成绩。
+
 ## Agent Benchmark · 2026-12-28
 
 用 DeepSeek Flash、温度 0 和默认词项检索，在旧 QASPER m9 开发集上重跑。20 篇各一题，单段 12 题、多段 8 题，每方案每题重复三次。采用 `phase11-v4` 规则和草稿标签。批次摘要为 `0819f7513d0cbb89ca1818c6c00d21b3cccdbd1ebb94a7edc60568e19a1e88c5`。详见[复现方法](../benchmarks/README.md#agent-benchmark)。

@@ -29,7 +29,7 @@ if (process.env.RESEARCHOS_E2E_MODELS) {
 // Use the disposable profile as the working directory so Settings cannot load a developer's .env.
 const server = spawn(binary, [
   'serve', '--port', process.env.RESEARCHOS_E2E_PORT || '8795',
-  '--runs-dir', runs, '--web-dir', join(repo, 'web', 'dist'),
+  '--runs-dir', runs, '--web-dir', process.env.RESEARCHOS_E2E_WEB_DIR || join(repo, 'web', 'dist'),
 ], { cwd: testRoot, env, stdio: 'inherit' })
 process.on('SIGTERM', () => server.kill('SIGTERM'))
 process.on('SIGINT', () => server.kill('SIGINT'))

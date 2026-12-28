@@ -238,7 +238,7 @@ input[type=number], select { width: 100%; min-height: 39px; border: 1px solid va
 .advanced-options { border-top: 1px solid var(--line); padding-top: 12px; font-size: 13px; }
 .advanced-options > summary, .gap-note > summary, .plan-region > summary { cursor: pointer; font-weight: 660; }
 .advanced-options > div, .advanced-options > label { margin-top: 12px; }
-.research-outputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.research-outputs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .gap-note, .plan-region { display: block; }
 .gap-note > p { margin-top: 6px; }
 .gap-note svg, .plan-region svg { vertical-align: middle; }

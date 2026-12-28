@@ -1,0 +1,29 @@
+{
+  "dataset": {
+    "version": "qasper-v0.3-holdout-v2-14-m9",
+    "provenance": "published_papers",
+    "sha256": {
+      "public.jsonl": "3e45d1030b160f731eb5f4cd390e1f86eeabed6a0fe774b7ae8f14b537f3c30f",
+      "corpora.jsonl": "34bcf86245321c6346cd784ca2db0abf94f6bc245b8184b9724d376f8434313e",
+      "grader_only.jsonl": "4218ba7c3b12f0944f3626c2b5ad295e290fbad950c876b8a7487e706b7b223c"
+    },
+    "split_counts": {
+      "dev": 0,
+      "frozen": 14
+    }
+  },
+  "archive_sha256": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72",
+  "alignment_sha256": "43c3a9eb2c2dcc14ae5e7758c9cd476d74d6ab741967794d0cd811794cfd2bf4",
+  "base_dataset": "qasper-v0.3-holdout-v1-14-m9",
+  "revision_sha256": "4db67adb98ff36c0cabd1c0c7351637edc6aa21a519c7258bcd83e957ee4d0ca",
+  "revised_task_ids": [
+    "qasper-holdout-02",
+    "qasper-holdout-09",
+    "qasper-holdout-11",
+    "qasper-holdout-13"
+  ],
+  "categories": {
+    "fact_check": 12,
+    "synthesis": 2
+  }
+}

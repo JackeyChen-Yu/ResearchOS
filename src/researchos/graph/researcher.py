@@ -106,7 +106,13 @@ class Researcher:
 
     def select(self, state: WorkerState) -> WorkerState:
         job = state["job"]
-        self.trace.emit("researcher", "worker_started", job.task.objective, task_id=job.task.id)
+        self.trace.emit(
+            "researcher",
+            "worker_started",
+            job.task.objective,
+            task_id=job.task.id,
+            details={"library_ids": job.task.library_ids} if job.task.library_ids else None,
+        )
         if self.trace.store and self.trace.store.cancelled():
             return {"error": "cancelled"}
         if self.policy is None:
@@ -149,6 +155,15 @@ class Researcher:
             args = args.model_copy(update={"limit": PAPER_LIMIT})
         if tool not in job.task.allowed_tools:
             return {"error": "tool_not_allowed"}
+        if job.task.library_ids:
+            index = self.corpus.pdf_index if self.corpus else None
+            if (
+                tool != "search_local"
+                or index is None
+                or (self.corpus is not None and self.corpus.index is not None)
+                or not set(job.task.library_ids) <= index.versions.keys()
+            ):
+                return {"error": "tool_not_allowed"}
         remaining = max(0.001, self.trace.deadline - monotonic())
         call = ToolCall(
             call_id=f"{self.trace.run_id}-{job.task.id}-1",
@@ -177,7 +192,10 @@ class Researcher:
             "tool_started",
             job.task.objective,
             task_id=job.task.id,
-            details=call.model_dump(mode="json"),
+            details={
+                **call.model_dump(mode="json"),
+                **({"library_ids": job.task.library_ids} if job.task.library_ids else {}),
+            },
         )
         if self.corpus is not None:
             return self._execute_local(self.corpus, job, call, started)
@@ -230,13 +248,21 @@ class Researcher:
                 if corpus.is_paper:
                     before = perf_counter()
                     try:
-                        ranked = (
-                            publication.enter_context(
-                                self._searches.pending(query, self.check_search)
+                        if job.task.library_ids:
+                            assert corpus.pdf_index
+                            ranked = corpus.pdf_index.search_ranked(
+                                query,
+                                check=self.check_search,
+                                paper_ids=job.task.library_ids,
                             )
-                            if self._searches is not None
-                            else corpus.search_ranked(query, check=self.check_search)
-                        )
+                        else:
+                            ranked = (
+                                publication.enter_context(
+                                    self._searches.pending(query, self.check_search)
+                                )
+                                if self._searches is not None
+                                else corpus.search_ranked(query, check=self.check_search)
+                            )
                     except SearchStopped as stopped:
                         result = InterruptedSearch(reason=stopped.reason)
                     else:

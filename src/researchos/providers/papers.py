@@ -369,20 +369,48 @@ class LiveAdapter:
                 "不能跨不同数据集、指标或预算直接断言优劣。"
             )
         ids = {key for item in claims(draft) for key in item.evidence_ids}
-        return self.chat.structured(
-            "verify",
+        instruction = (
             "独立逐条核验主张和各自绑定的证据。每个 claim_id 返回一次。"
             "支持用 supported，部分支持用 partial，与证据相反用 contradicted，"
             "无法判断用 insufficient。摘要不能证明未披露的实验条件。"
             "对明确的待验证提议和如实说明的研究局限可给 supported。"
             "kind 为 proposal 或 limitation 的句子若包含事实，仍须核实事实。给出简短可公开理由。"
-            + check_fields,
-            {
-                "claims": items,
-                "cited_evidence": evidence_payload(
-                    [item for item in evidence if item.evidence_id in ids], self.sources
-                ),
-            },
+            + check_fields
+        )
+        excerpts = evidence_payload(
+            [item for item in evidence if item.evidence_id in ids], self.sources
+        )
+        if self.chat.max_context_tokens is not None:
+            # Retain the complete citation set for a claim or leave that claim unverified.
+            chosen: list[dict[str, object]] = []
+            cited: set[str] = set()
+            available = {row["evidence_id"] for row in excerpts}
+            for row in items:
+                required = set(row["evidence_ids"])
+                if not required <= available:
+                    continue
+                combined = cited | required
+                candidate: dict[str, object] = {
+                    "claims": [*chosen, row],
+                    "cited_evidence": [e for e in excerpts if e["evidence_id"] in combined],
+                }
+                if self.chat.fits("verify", instruction, candidate, SemanticReview):
+                    cited = combined
+                    chosen.append(row)
+            self.chat.trace.emit(
+                "verify",
+                "pdf_context_selected",
+                f"在输入预算内逐条核验 {len(chosen)} 项主张",
+                details={"candidate_count": len(items), "claim_count": len(chosen)},
+            )
+            items = chosen
+            excerpts = [row for row in excerpts if row["evidence_id"] in cited]
+            if not items:
+                return SemanticReview(items=())
+        return self.chat.structured(
+            "verify",
+            instruction,
+            {"claims": items, "cited_evidence": excerpts},
             SemanticReview,
             repair=False,
         )

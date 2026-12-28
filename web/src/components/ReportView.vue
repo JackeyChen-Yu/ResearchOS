@@ -2,15 +2,16 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { BookOpen, Download, ExternalLink, FileText, TextSearch, X } from 'lucide-vue-next'
 import { api, type Card, type PdfLocation, type Report, type Source } from '../api'
-import { label, modeLabel, safeSourceUrl } from '../display'
+import { eventLabels, label, modeLabel, safeSourceUrl } from '../display'
 import { matchesReference } from '../reportEvidence'
 import ReportConversation from './ReportConversation.vue'
 import ComparisonTable from './ComparisonTable.vue'
 import ReportClaim from './ReportClaim.vue'
 import SavePaper from './SavePaper.vue'
 import PdfPreview from './PdfPreview.vue'
+import StudySources from './StudySources.vue'
 
-const props = defineProps<{ runId: string; ready: boolean; model?: string }>()
+const props = defineProps<{ runId: string; ready: boolean; model?: string; studyRevision?: number }>()
 const emit = defineEmits<{ openLibrary: [id: string]; started: [id: string] }>()
 const saved = ref(new Map<string, string>())
 const report = ref<Report | null>(null)
@@ -158,8 +159,26 @@ async function openEvidence(id: string, jump = false) {
       <div class="download-actions">
         <a class="button secondary compact" :href="`/api/runs/${runId}/report?format=md&download=true`"><Download :size="15" /> Markdown</a>
         <a class="button secondary compact" :href="`/api/runs/${runId}/report?format=json&download=true`">JSON</a>
+        <a v-if="studyRevision" class="button secondary compact" :href="`/api/runs/${runId}/previous-study-report`">上一份报告 JSON</a>
       </div>
     </div>
+    <section v-if="report.study_papers?.length" class="report-section">
+      <h3>指定论文与全文范围</h3>
+      <ul>
+        <li v-for="paper in report.study_papers" :key="paper.identifier">
+          <button v-if="paper.library_id" type="button" class="text-button"
+            @click="emit('openLibrary', paper.library_id)">{{ paper.title || paper.identifier }}</button>
+          <span v-else>{{ paper.title || paper.identifier }}</span>
+          · {{ eventLabels['paper_study_' + paper.status] }}<template v-if="paper.version"> · {{ paper.version }}</template>
+          <template v-if="paper.reason"> · {{ paper.reason }}</template>
+        </li>
+      </ul>
+      <template v-if="report.study_papers.some(paper => paper.status === 'missing')">
+        <p class="muted">涉及缺失论文的方法、结果和跨篇差异仍需原文核实。</p>
+        <StudySources :run-id="runId" :model="model" @started="emit('started', $event)"
+          @open-library="emit('openLibrary', $event)" />
+      </template>
+    </section>
     <ReportConversation :key="runId" :run-id="runId" :report="report" @evidence="openEvidence" />
     <ComparisonTable v-if="report.comparison" :key="'comparison-' + runId" :run-id="runId"
       :comparison="report.comparison" :model="model" @started="emit('started', $event)" v-slot="{ claim }">

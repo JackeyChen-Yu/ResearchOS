@@ -170,6 +170,22 @@ def markdown(
         lines.extend(
             ("**所选 PDF** " + " · ".join(escape_markdown(t) for t in report.library_titles), "")
         )
+    if report.study_papers:
+        lines.extend(("## 指定论文与全文范围", ""))
+        for paper in report.study_papers:
+            statuses = {
+                "local": "复用本机 PDF",
+                "downloaded": "获取开放 PDF",
+                "duplicate": "已合并到同一篇论文",
+                "missing": "缺少可用全文",
+            }
+            fields = [statuses[paper.status], paper.version, paper.reason]
+            title = f"《{paper.title}》" if paper.title else ""
+            detail = " · ".join(escape_markdown(field) for field in fields if field)
+            lines.append(f"- {escape_markdown(paper.identifier + ' ' + title)} · {detail}")
+        if any(paper.status == "missing" for paper in report.study_papers):
+            lines.extend(("", "涉及缺失论文的方法、结果和跨篇差异仍需原文核实。"))
+        lines.append("")
     if table := report.comparison:
         pages = {r.evidence.evidence_id: r.evidence.locator.page for r in report.references}
         titles = " | ".join(escape_markdown(p.title) for p in table.papers)

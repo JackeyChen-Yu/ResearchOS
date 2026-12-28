@@ -66,6 +66,8 @@ export interface Usage {
   cost?: number | null
 }
 export interface Run extends JobListItem {
+  study_revision?: number
+  study_source_titles?: Record<string, string>
   parent_run_id?: string | null
   plans: Plan[]
   tasks: Record<string, JobTask>
@@ -91,7 +93,7 @@ export interface TraceEvent {
   event_type: string
   public_summary: string
   timestamp: string
-  details: { task_ids?: string[]; provider?: string; error_code?: string }
+  details: { task_ids?: string[]; library_ids?: string[]; provider?: string; error_code?: string }
 }
 interface Evidence {
   evidence_id: string
@@ -134,6 +136,10 @@ export interface Report {
   title: string
   comparison?: Comparison | null
   library_titles?: string[]
+  study_papers?: {
+    identifier: string; status: 'local' | 'downloaded' | 'duplicate' | 'missing'
+    title: string | null; library_id: string | null; version: string | null; reason: string | null
+  }[]
   question: string
   mode: Mode
   status: JobState

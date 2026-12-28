@@ -12,12 +12,15 @@ from local_workspace import write_workspace
 from pydantic import ConfigDict, Field
 
 from researchos.contracts import Contract
+from researchos.evaluation.batch import read_record
 from researchos.evaluation.dataset import Aspect, FrozenDataset, Label, PublicTask, file_hash
 from researchos.tools.local import Fixture
 
 TEMPLATE = Path(__file__).with_name("qasper_labels.html")
 SLOT = "__QASPER_LABELS__"
 HOLDOUT = TEMPLATE.parents[1] / "examples/phase11/holdout.json"
+HOLDOUT_V2 = HOLDOUT.with_name("holdout-v2.json")
+HOLDOUT_V2_VERSION = "qasper-v0.3-holdout-v2-14-m9"
 
 
 class Source(Contract):
@@ -73,17 +76,30 @@ def fingerprint(value: object) -> str:
     return sha256(canonical.encode()).hexdigest()
 
 
-def display_aspect(aspect: Aspect, docs: dict[str, Fixture]) -> dict[str, object]:
-    # Invert only the literal, whitespace-tolerant format from build_qasper.
-    # Never compile a pattern supplied directly by a label file.
+def holdout_metadata(version: str) -> dict[str, Any]:
+    path = HOLDOUT_V2 if version == HOLDOUT_V2_VERSION else HOLDOUT
+    return read_record(path)
+
+
+def display_aspect(
+    aspect: Aspect, docs: dict[str, Fixture], *, allow_review_anchor: bool = False
+) -> dict[str, object]:
+    # The published revision may name a literal evidence anchor for a rubric with
+    # acceptable paraphrases. Compile only a pattern derived from literal text here.
     (pattern,) = aspect.patterns
     (ids,) = aspect.source_groups
-    body = pattern.removeprefix(r"(?<!\w)").removesuffix(r"(?!\w)")
-    span = re.sub(r"\\(.)", r"\1", body.replace(r"\s+", " "))
+    if aspect.review_anchor is None:
+        body = pattern.removeprefix(r"(?<!\w)").removesuffix(r"(?!\w)")
+        span = re.sub(r"\\(.)", r"\1", body.replace(r"\s+", " "))
+        if span_pattern(span) != pattern:
+            raise ValueError("不支持的抽取式评分方面")
+    elif allow_review_anchor:
+        span = aspect.review_anchor
+    else:
+        raise ValueError("仅已冻结的修订版可使用单独的复核锚点")
     if (
         not 1 <= len(span) <= 100
         or span != normalized(span)
-        or span_pattern(span) != pattern
         or aspect.summary_only
         or aspect.kinds != ("fact", "inference")
         or not ids
@@ -97,7 +113,12 @@ def display_aspect(aspect: Aspect, docs: dict[str, Fixture]) -> dict[str, object
 
 
 def question(
-    task: PublicTask, label: Label, source: Source, documents: tuple[Fixture, ...]
+    task: PublicTask,
+    label: Label,
+    source: Source,
+    documents: tuple[Fixture, ...],
+    *,
+    allow_review_anchor: bool = False,
 ) -> Question:
     docs = {doc.id: doc for doc in documents}
     if (
@@ -118,7 +139,10 @@ def question(
         or len({a.id for a in label.aspects}) != len(label.aspects)
     ):
         raise ValueError("题目、标签或来源与 QASPER 草稿不一致")
-    aspects = [display_aspect(a, docs) for a in label.aspects]
+    aspects = [
+        display_aspect(aspect, docs, allow_review_anchor=allow_review_anchor)
+        for aspect in label.aspects
+    ]
     cited = {key for a in label.aspects for key in a.source_groups[0]}
     passages = {key: {"title": docs[key].title, "text": docs[key].text} for key in sorted(cited)}
     origin = source.model_dump(mode="json")
@@ -141,15 +165,11 @@ def prepare(root: Path, reviewer: str) -> Workspace:
     raw = (root / "alignment.json").read_bytes()
     alignment = Alignment.model_validate_json(raw)
     if (
-        not re.fullmatch(r"qasper-v0\.3-(holdout-v1|extractive)-\d+-m\d+", data.manifest.version)
+        not re.fullmatch(r"qasper-v0\.3-(holdout-v[12]|extractive)-\d+-m\d+", data.manifest.version)
         or alignment.archive_sha256 != ARCHIVE_SHA256
     ):
         raise ValueError("需要 QASPER v0.3 单篇冻结集")
-    questions = [
-        question(task, labels[task.id], source, data.corpora[task.corpus_id].documents)
-        for task, source in zip(data.tasks, alignment.tasks, strict=True)
-    ]
-    published = json.loads(HOLDOUT.read_bytes())
+    published = holdout_metadata(data.manifest.version)
     alignment_hash = sha256(raw).hexdigest()
     manifest = data.manifest.model_dump(mode="json")
     matches = (
@@ -157,6 +177,16 @@ def prepare(root: Path, reviewer: str) -> Workspace:
         and published["alignment_sha256"] == alignment_hash
         and published["archive_sha256"] == ARCHIVE_SHA256
     )
+    questions = [
+        question(
+            task,
+            labels[task.id],
+            source,
+            data.corpora[task.corpus_id].documents,
+            allow_review_anchor=matches and data.manifest.version == HOLDOUT_V2_VERSION,
+        )
+        for task, source in zip(data.tasks, alignment.tasks, strict=True)
+    ]
     dataset = fingerprint([file_hash(root / "manifest.json"), manifest, alignment_hash])
     batch = fingerprint(
         ["qasper-labels-v1", reviewer, dataset, [q["task_sha256"] for q in questions]]

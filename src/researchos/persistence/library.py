@@ -259,6 +259,17 @@ class Library:
         with self._db() as db:
             return self._read(db, paper_id)
 
+    def find(self, *, doi: str | None = None, arxiv_id: str | None = None) -> LibraryPaper | None:
+        if not self.path.exists():
+            return None
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT id FROM papers WHERE doi=? OR arxiv=?", (doi, arxiv_parts(arxiv_id)[0])
+            ).fetchall()
+            if len(rows) > 1:
+                raise LibraryConflict("编号分别对应库中的不同论文，请先核对已有条目")
+            return self._read(db, rows[0][0]) if rows else None
+
     def add(self, paper: LibraryPaper, *, from_report: bool = False) -> LibraryPaper:
         with self._db(write=True) as db:
             rows = db.execute(
@@ -308,6 +319,7 @@ class Library:
         paper_id: str | None = None,
         title: str = "",
         revision: str | None = None,
+        arxiv_version: str | None = None,
     ) -> LibraryPaper:
         digest = sha256(data).hexdigest()
         with self._db(write=True) as db:
@@ -332,7 +344,12 @@ class Library:
                 saved = self._save(
                     db,
                     paper.model_copy(
-                        update={"pdf_bytes": len(data), "pdf_sha256": digest, "page": 1}
+                        update={
+                            "pdf_bytes": len(data),
+                            "pdf_sha256": digest,
+                            "page": 1,
+                            **({"arxiv_id": arxiv_version} if arxiv_version else {}),
+                        }
                     ),
                 )
                 db.execute("INSERT INTO pdfs VALUES (?,?,?)", (saved.id, digest, data))

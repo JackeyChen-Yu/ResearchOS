@@ -235,13 +235,21 @@ class PDFIndex:
         return self.search_ranked(query).hits
 
     def search_ranked(
-        self, query: SearchArgs, *, check: Callable[[], None] | None = None
+        self,
+        query: SearchArgs,
+        *,
+        check: Callable[[], None] | None = None,
+        paper_ids: tuple[str, ...] | None = None,
     ) -> RankedSearch:
         words = query_terms(" ".join(query.terms))
         scores, matched = self.bm25.search_with_matches(
             words, require_all=query.match == "all", check=check
         )
         raw = sorted(scores, key=lambda j: (-scores[j], j))
+        if paper_ids is not None:
+            raw = [
+                i for i in raw if (pdf := self.passages[i].doc.pdf) and pdf.paper_id in paper_ids
+            ]
         ranks = {idx: pos for pos, idx in enumerate(raw, 1)} if len(self.versions) > 1 else {}
         ordered = cover_papers(raw, self.passages)
         ids = tuple(self.passages[i].evidence_id for i in ordered)

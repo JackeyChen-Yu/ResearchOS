@@ -18,9 +18,12 @@ def build_parser() -> argparse.ArgumentParser:
     run = commands.add_parser("run", help="运行研究并导出 Markdown、JSON 和执行轨迹")
     run.add_argument("--mode", choices=("offline", "papers", "live"))
     run.add_argument("--question", required=True)
+    run.add_argument("--paper", action="append", help="指定全文研究的 arXiv ID 或 DOI，可重复使用")
+    run.add_argument("--allow-open-pdf", action="store_true", help="允许下载缺失的开放 PDF")
     run.add_argument("--max-tools", type=int, help="检索尝试次数上限")
     run.add_argument("--max-models", type=int, help="模型请求次数上限")
     run.add_argument("--max-tokens", type=int, help="模型 Token 预留上限")
+    run.add_argument("--max-context", type=int, help="指定论文研究的单次输入与预留输出估算上限")
     run.add_argument("--require-approval", action="store_true", help="在补检之前暂停等待审批")
     run.add_argument("--remember", action="store_true", help="获准时保存本次有效查询与失败经验")
     add_scope(run)
@@ -35,12 +38,20 @@ def build_parser() -> argparse.ArgumentParser:
         ("inspect", "查看运行状态和产物"),
         ("resume", "使用原 SQLite 检查点恢复"),
         ("cancel", "通知当前运行停止派发新请求"),
+        ("continue-study", "在剩余预算内将新导入的论文纳入已有研究"),
     ):
         option = commands.add_parser(command, help=help_text)
         option.add_argument("--run-id", required=True)
         option.add_argument("--runs-dir", type=Path, default=Path("runs"))
         if command == "resume":
             option.add_argument("--decision", choices=("approve", "deny"))
+        if command == "continue-study":
+            option.add_argument(
+                "--use-version",
+                action="append",
+                metavar="ID=SHA256",
+                help="明确接受论文库中与原指定版本不同的 PDF",
+            )
     from researchos.evaluation.cli import arguments as evaluation_arguments
 
     evaluation_arguments(commands.add_parser("eval", help="真实模型论文评测与论文接口连通性检查"))
@@ -132,16 +143,36 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.paper_source and mode != "papers":
                 raise ConfigError("--paper-source 仅适用于 papers 模式")
 
-            from researchos.contracts import PaperTool, Request
+            from researchos.contracts import PaperStudy, PaperTool, Request
             from researchos.service import memory_for, run_offline, run_online
             from researchos.tools.local import LocalCorpus, default_corpus
 
             scope = Scope(args.user_id, args.project_id)
+            if args.paper and mode != "live":
+                raise ConfigError("--paper 仅适用于 --mode live")
+            if args.allow_open_pdf and not args.paper:
+                raise ConfigError("--allow-open-pdf 需要同时使用 --paper")
+            if args.max_context is not None and not args.paper:
+                raise ConfigError("--max-context 需要同时使用 --paper")
+            study_sources: tuple[PaperTool, ...] = ("search_arxiv",)
+            if settings.openalex_api_key.get_secret_value().strip():
+                study_sources += ("search_openalex",)
+            paper_study = (
+                PaperStudy(
+                    identifiers=tuple(args.paper),
+                    sources=study_sources,
+                    allow_download=args.allow_open_pdf,
+                    max_context_tokens=args.max_context,
+                )
+                if args.paper
+                else None
+            )
             memory = memory_for(settings)
             preferences = memory.preferences(scope) if memory else {}
             request = Request(
                 question=args.question,
                 mode=mode,
+                paper_study=paper_study,
                 user_id=scope.user_id,
                 project_id=scope.project_id,
                 require_approval=args.require_approval,
@@ -183,8 +214,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                     from urllib.parse import urlsplit
 
                     hostname = urlsplit(settings.llm_base_url).hostname or ""
-                    destinations[hostname] = "问题、任务、摘要片段和引用复核内容"
-                if mode != "offline":
+                    destinations[hostname] = (
+                        "问题、论文标题、检索到的正文片段和引用复核内容"
+                        if paper_study
+                        else "问题、任务、摘要片段和引用复核内容"
+                    )
+                if paper_study:
+                    destinations["export.arxiv.org"] = "arXiv 论文标识"
+                    if "search_openalex" in paper_study.sources:
+                        destinations["api.openalex.org"] = "论文标识及已配置的 OpenAlex 密钥"
+                    if paper_study.allow_download:
+                        destinations["开放全文来源"] = "论文标识和 PDF 获取请求"
+                elif mode != "offline":
                     destinations["api.openalex.org"] = "论文查询词、过滤条件"
                     destinations["export.arxiv.org"] = "论文查询词、过滤条件"
                 print(
@@ -192,7 +233,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                         {
                             "mode": mode,
                             "destinations": destinations,
-                            "max_external_requests": request.max_tools if mode != "offline" else 0,
+                            "max_external_requests": (
+                                request.max_tools - 1
+                                if paper_study
+                                else request.max_tools
+                                if mode != "offline"
+                                else 0
+                            ),
+                            **({"max_total_tool_calls": request.max_tools} if paper_study else {}),
+                            **(
+                                {"max_context_tokens": paper_study.max_context_tokens or 24_000}
+                                if paper_study
+                                else {}
+                            ),
                             "max_model_requests": request.max_model_calls if mode == "live" else 0,
                             "estimated_cost": None,
                             "max_estimated_tokens": request.max_estimated_tokens
@@ -217,6 +270,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                     run = run_online(
                         request, settings, args.runs_dir, client, paper_source=preferred
                     )
+            result = inspect_result(run.directory)
+        elif args.command == "continue-study":
+            import httpx
+
+            from researchos.service import continue_study, run_directory
+
+            pairs = [value.partition("=") for value in (args.use_version or [])]
+            if any(not key or not separator or not value for key, separator, value in pairs):
+                raise ConfigError("--use-version 应为 ID=SHA256")
+            choices = {key: value for key, _, value in pairs}
+            with httpx.Client(follow_redirects=False, trust_env=False) as client:
+                run = continue_study(
+                    run_directory(args.runs_dir, args.run_id), load_settings(), client, choices
+                )
             result = inspect_result(run.directory)
         elif args.command == "resume":
             from researchos.service import resume_run

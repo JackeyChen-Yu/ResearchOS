@@ -143,6 +143,7 @@ class ChatClient:
         max_estimated_tokens: int = DEFAULT_TOKEN_BUDGET,
         *,
         read_timeout: float = 25,
+        max_context_tokens: int | None = None,
     ) -> None:
         self.client = client
         self.url = base_url.rstrip("/") + "/chat/completions"
@@ -158,6 +159,7 @@ class ChatClient:
         self.deadline = deadline
         self.read_timeout = read_timeout
         self.max_estimated_tokens = max_estimated_tokens
+        self.max_context_tokens = max_context_tokens
         self.store = trace.store
         self.lock = Lock()
 
@@ -183,6 +185,9 @@ class ChatClient:
         instruction: str,
         context: dict[str, object],
     ) -> dict[str, object]:
+        output_limit = {"writer": 3600, "agent": 3600, "verify": 2400}.get(role, 1600)
+        if self.max_context_tokens is not None:
+            output_limit = min(output_limit, self.max_context_tokens // 6)
         return {
             "model": self.model,
             "messages": [
@@ -194,7 +199,7 @@ class ChatClient:
                 },
                 {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
             ],
-            "max_tokens": {"writer": 3600, "agent": 3600, "verify": 2400}.get(role, 1600),
+            "max_tokens": output_limit,
             "temperature": TEMPERATURE,
             **({"thinking": {"type": "disabled"}} if self.deepseek else {}),
         }
@@ -255,6 +260,8 @@ class ChatClient:
         if not isinstance(output_limit, int) or output_limit <= 0:
             raise ModelError("invalid_output_limit")
         estimate = len(encoded) + output_limit
+        if self.max_context_tokens is not None and estimate > self.max_context_tokens:
+            raise ModelError("context_budget")
         for index in range(1, 4):
             key = f"{stem}:{index}"
             result = self._attempt(role, cleaned, task_id, key, estimate)
@@ -379,6 +386,27 @@ class ChatClient:
         )
         return result
 
+    def structured_data[T: Contract](
+        self, role: Role, instruction: str, context: dict[str, object], schema: type[T]
+    ) -> dict[str, object]:
+        serialized_schema = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+        guidance = f"{instruction} 返回 JSON 对象，遵循 JSON Schema：{serialized_schema}"
+        return {**self.data(role, guidance, context), "response_format": {"type": "json_object"}}
+
+    def fits[T: Contract](
+        self, role: Role, instruction: str, context: dict[str, object], schema: type[T]
+    ) -> bool:
+        if self.max_context_tokens is None:
+            return True
+        data = self.structured_data(role, instruction, context, schema)
+        cleaned = self.trace.redactor.value(data)
+        output_limit = data["max_tokens"]
+        assert isinstance(output_limit, int)
+        estimate = (
+            len(json.dumps(cleaned, ensure_ascii=False, sort_keys=True).encode()) + output_limit
+        )
+        return estimate <= self.max_context_tokens
+
     def structured[T: Contract](
         self,
         role: Role,
@@ -389,10 +417,7 @@ class ChatClient:
         repair: bool = True,
         task_id: str | None = None,
     ) -> T:
-        serialized_schema = json.dumps(schema.model_json_schema(), ensure_ascii=False)
-        guidance = f"{instruction} 返回 JSON 对象，遵循 JSON Schema：{serialized_schema}"
-        data = self.data(role, guidance, context)
-        data["response_format"] = {"type": "json_object"}
+        data = self.structured_data(role, instruction, context, schema)
         for attempt in range(2 if repair else 1):
             message = self._post(role, data, task_id, attempt)
             raw = (message.content or "").strip()
@@ -414,15 +439,15 @@ class ChatClient:
                 if not repair or attempt:
                     raise ModelError("invalid_output") from None
                 self.trace.emit(role, "model_output_rejected", "输出不符合结构，尝试修复一次")
-                data = self.data(
+                data = self.structured_data(
                     role,
-                    guidance,
+                    instruction,
                     {
                         **context,
                         "validation_feedback": "上次输出未通过 schema，重做完整 JSON 对象",
                     },
+                    schema,
                 )
-                data["response_format"] = {"type": "json_object"}
         raise AssertionError("unreachable structured response loop")
 
     def action(

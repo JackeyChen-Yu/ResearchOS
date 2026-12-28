@@ -83,12 +83,16 @@ class RunStore:
         self.db.close()
 
     def put(self, key: str, value: object) -> None:
-        encoded = json.dumps(value, ensure_ascii=False)
+        self.put_many({key: value})
+
+    def put_many(self, values: dict[str, object], *, clear: tuple[str, ...] = ()) -> None:
+        rows = [(key, json.dumps(value, ensure_ascii=False)) for key, value in values.items()]
         with self.lock, self.db:
-            self.db.execute(
+            self.db.executemany("DELETE FROM state WHERE key=?", ((key,) for key in clear))
+            self.db.executemany(
                 "INSERT INTO state VALUES (?, ?) "
                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (key, encoded),
+                rows,
             )
 
     def get(self, key: str) -> str | None:
@@ -130,6 +134,16 @@ class RunStore:
                     "SELECT 1 FROM operations WHERE category='model' "
                     "AND status IN ('unknown','pending') AND key GLOB ? LIMIT 1",
                     (f"model:v1:{role}:{version}:{role}:-:*",),
+                ).fetchone()
+                is not None
+            )
+
+    def has_unconfirmed_models(self) -> bool:
+        with self.lock:
+            return (
+                self.db.execute(
+                    "SELECT 1 FROM operations WHERE category='model' "
+                    "AND status IN ('pending','unknown') LIMIT 1"
                 ).fetchone()
                 is not None
             )

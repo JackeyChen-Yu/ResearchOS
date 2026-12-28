@@ -51,6 +51,27 @@ def arxiv_parts(value: str | None) -> tuple[str | None, str | None]:
     return None, None
 
 
+def study_identifier(value: str) -> tuple[str, str]:
+    doi = normalize_doi(value)
+    arxiv_id, version = arxiv_parts(
+        doi.removeprefix("10.48550/arxiv.") if doi and doi.startswith("10.48550/arxiv.") else value
+    )
+    if (
+        arxiv_id
+        and len(arxiv_id) <= 80
+        and (version is None or re.fullmatch(r"v[1-9][0-9]{0,5}", version.lower()))
+    ):
+        return "arxiv:" + arxiv_id, (version or "").lower()
+    if (
+        doi
+        and not doi.startswith("10.48550/arxiv.")
+        and len(doi) <= 496
+        and not any(c in doi for c in ",|\\")
+    ):
+        return "doi:" + doi, ""
+    raise ValueError("请填写有效的 arXiv ID、DOI 或对应的论文链接")
+
+
 def reconstruct_abstract(index: object) -> str | None:
     if not isinstance(index, dict):
         return None
@@ -357,7 +378,12 @@ class PaperTools:
         return reply, physical
 
     def search(
-        self, action: PaperAction, deadline: float, *, key: str | None = None
+        self,
+        action: PaperAction,
+        deadline: float,
+        *,
+        key: str | None = None,
+        exact: bool = False,
     ) -> PaperResult:
         start = self.clock()
         tool = action.tool
@@ -365,6 +391,14 @@ class PaperTools:
             params = query_parameters(tool, action.args)
         except ValueError:
             return PaperResult(ok=False, provider=tool, error_code="invalid_query")
+        if exact:
+            identifier = action.args.query
+            if tool == "search_arxiv":
+                params.pop("search_query")
+                params["id_list"] = identifier
+            else:
+                params.pop("search")
+                params["filter"] = "doi:" + identifier
         cache_key = (
             "paper-cache:" + sha256(repr((tool, sorted(params.items()))).encode()).hexdigest()
         )
@@ -407,6 +441,11 @@ class PaperTools:
             if self.store:
                 self.store.put(f"rate:{tool}", time())
             result = self._request(tool, params, action.args, deadline, start)
+            unconfirmed = exact and result.error_code in ("timeout", "connection_error")
+            if unconfirmed:
+                result = result.model_copy(
+                    update={"error_code": "unknown_operation", "retryable": False}
+                )
             if self.trace:
                 result = PaperResult.model_validate(
                     self.trace.redactor.value(result.model_dump(mode="json"))
@@ -415,6 +454,7 @@ class PaperTools:
                 self.store.finish(
                     key,
                     result.model_dump_json(),
+                    status="unknown" if unconfirmed else "done",
                     cache_key=cache_key if result.data else None,
                     disable_provider=tool
                     if result.error_code in ("http_401", "http_403")

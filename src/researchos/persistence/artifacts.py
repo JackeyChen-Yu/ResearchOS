@@ -33,12 +33,14 @@ def artifacts(
     report = state["report"]
     usage = store.usage()
     approval = json.loads(store.get("approval_decision") or "null")
+    earlier_wait = store.get("study_approval_wait")
     usage.update(
         {
             "rounds": len(state["plans"]),
             "supplement_plans": sum(p.gap_id is not None for p in state["plans"]),
             "active_seconds": seconds,
-            "approval_wait_seconds": approval["wait_seconds"] if approval else 0,
+            "approval_wait_seconds": (float(earlier_wait) if earlier_wait else 0)
+            + (approval["wait_seconds"] if approval else 0),
         }
     )
     yield "plan_versions.json", body([p.model_dump(mode="json") for p in state["plans"]])

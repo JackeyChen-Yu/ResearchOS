@@ -23,11 +23,13 @@ from researchos.contracts import (
     Request,
     Review,
     SearchArgs,
+    StopReason,
     TaskResult,
 )
 from researchos.evidence.ledger import Ledger, digest
 from researchos.graph.researcher import LOCAL_RESULT, InterruptedSearch, PaperPolicy
 from researchos.graph.workflow import State, Workflow, compile_workflow
+from researchos.paper_study import STUDY_RESULTS, continuation_sources, prepare_study
 from researchos.persistence.artifacts import artifacts, pdf_receipt
 from researchos.persistence.checkpoint import checkpointer, heartbeat
 from researchos.persistence.library import Library, PaperMissing
@@ -48,6 +50,7 @@ from researchos.tools.pdf_index import CONTEXT_POLICY
 
 type Decision = Literal["approve", "deny"]
 FIXTURES = TypeAdapter(list[Fixture])
+PLANS = TypeAdapter(tuple[Plan, ...])
 
 
 @dataclass(frozen=True)
@@ -129,6 +132,25 @@ def execute(
     expected_inference: dict[str, object] | None = None,
     pdf_budget_sha256: str | None = None,
 ) -> Run:
+    if request.paper_study:
+        if (
+            settings is None
+            or client is None
+            or corpus is not None
+            or adapter is not None
+            or request.library_ids
+            or initial_plan
+            or expected_inference is not None
+            or pdf_budget_sha256 is not None
+        ):
+            raise ValueError("指定论文研究需要模型连接，并从论文标识开始获取全文")
+        settings.check_mode(request.mode)
+        directory = reserved_directory or reserve_run_directory(runs_dir)
+        with exclusive_run(directory), closing(RunStore(directory / "run.sqlite3")) as store:
+            if not store.get("request"):
+                initialize_study(directory, store, request, settings)
+            saved = Request.model_validate_json(store.get("request") or "null")
+            return drive_study(directory, store, saved, settings, client)
     if pdf_budget_sha256 is not None and (
         request.mode != "live"
         or len(request.library_ids or ()) < 2
@@ -249,6 +271,199 @@ def model_identity(settings: Settings) -> str:
     return digest(f"{settings.llm_base_url.rstrip('/')}\n{settings.llm_model}")
 
 
+def initialize_study(
+    directory: Path, store: RunStore, request: Request, settings: Settings
+) -> None:
+    cleaned = Request.model_validate(redactor_for(settings).value(request.model_dump(mode="json")))
+    if cleaned.paper_study != request.paper_study:
+        raise ValueError("论文标识包含敏感信息，请核对输入")
+    assert cleaned.paper_study
+    if cleaned.paper_study.max_context_tokens is None:
+        cleaned = cleaned.model_copy(
+            update={
+                "paper_study": cleaned.paper_study.model_copy(
+                    update={"max_context_tokens": 24_000},
+                )
+            }
+        )
+    store.put("thread_id", str(uuid4()))
+    store.put("model_identity", model_identity(settings))
+    store.put("request", cleaned.model_dump(mode="json"))
+    write_json(directory / "request.json", cleaned.model_dump(mode="json"))
+
+
+def drive_study(
+    directory: Path, store: RunStore, request: Request, settings: Settings, client: httpx.Client
+) -> Run:
+    redactor = redactor_for(settings)
+    trace = Trace(
+        directory.name,
+        directory / "events.jsonl",
+        store,
+        redactor=redactor,
+        max_seconds=request.max_active_seconds,
+    )
+    meta: dict[str, object] = {
+        "run_id": directory.name,
+        "status": "running",
+        "mode": "live",
+        "model": settings.llm_model,
+        "retrieval": "paper_study",
+    }
+    write_json(directory / "manifest.json", meta)
+    trace.emit("input", "paper_study_started", "开始获取指定论文的原文", once="paper-study")
+    with heartbeat(store, trace.started):
+        papers, corpus = prepare_study(request, settings, client, store, trace)
+    study_papers = STUDY_RESULTS.dump_python(papers, mode="json")
+    store.put("study_papers", study_papers)
+    if corpus is None:
+        reason: StopReason = "insufficient_evidence"
+        if store.cancelled():
+            reason = "cancelled"
+        elif store.active_seconds() >= request.max_active_seconds:
+            reason = "time_budget"
+        report = Report(
+            title="指定论文全文研究",
+            question=request.question,
+            mode="live",
+            status="insufficient_evidence",
+            stop_reason=reason,
+            study_papers=papers,
+        )
+        state: State = {"report": report, "plans": (), "results": {}, "reviews": ()}
+        ledger = Ledger()
+        final = publication_metadata(meta, report, ledger, None, "PaperStudy", (), False)
+        export(
+            directory,
+            final,
+            trace,
+            artifacts(store, state, ledger, paper=False, seconds=store.active_seconds()),
+        )
+        return Run(directory.name, directory, report)
+
+    corpus = _clean_corpus(corpus, redactor)
+    assert corpus.pdf_index
+    request = request.model_copy(update={"library_ids": tuple(corpus.pdf_index.versions)})
+    store.put("retriever", profile(request.retrieval))
+    store.put("pdf_versions", corpus.pdf_index.versions)
+    store.put("pdf_titles", corpus.pdf_index.titles)
+    store.put("pdf_index_sha256", corpus.pdf_index_fingerprint())
+    store.put("request", request.model_dump(mode="json"))
+    return drive(
+        directory,
+        store,
+        request,
+        corpus=corpus,
+        settings=settings,
+        client=client,
+        redactor=redactor,
+    )
+
+
+def continue_study(
+    directory: Path, settings: Settings, client: httpx.Client, choices: dict[str, str]
+) -> Run:
+    with exclusive_run(directory), closing(RunStore(directory / "run.sqlite3")) as store:
+        manifest = read_manifest(directory)
+        if "report" not in manifest:
+            raise ValueError("研究尚未交付部分报告，请先恢复原运行")
+        request = Request.model_validate_json(store.get("request") or "null")
+        report = Report.model_validate_json((directory / "report.json").read_bytes())
+        if not request.paper_study or not any(p.status == "missing" for p in report.study_papers):
+            raise ValueError("该报告没有待补入的指定论文")
+        settings.check_mode("live")
+        if json.loads(store.get("model_identity") or "null") != model_identity(settings):
+            raise ValueError("继续研究需沿用原模型和服务地址")
+        if store.has_unconfirmed_models():
+            raise ValueError("原任务有结果未确认的模型请求，已保留现有报告")
+
+        plans = PLANS.validate_json((directory / "plan_versions.json").read_bytes())
+        remaining = request.max_tools - store.count("local") - store.count("tool")
+        if (
+            remaining <= 0
+            or len(plans) >= request.max_rounds
+            or request.max_model_calls - store.count("model") < (3 if plans else 4)
+            or store.active_seconds() >= request.max_active_seconds
+        ):
+            raise ValueError("原任务的剩余预算不足以继续全文研究")
+
+        library = Library(settings.researchos_data_dir)
+        papers, added = continuation_sources(report.study_papers, library, choices)
+        versions = {
+            paper.library_id: paper.sha256
+            for paper in papers
+            if paper.status in ("local", "downloaded") and paper.library_id and paper.sha256
+        }
+        original_titles = json.loads(store.get("pdf_titles") or "{}")
+        redactor = redactor_for(settings)
+        try:
+            if request.library_ids:
+                original = _clean_corpus(
+                    library.corpus(request.library_ids), redactor, original_titles
+                )
+                _check_pdf_index(original, store, manifest)
+            corpus = library.corpus(tuple(versions))
+        except PaperMissing:
+            raise ValueError("研究所需的 PDF 已移除，请恢复相同版本后继续") from None
+        if not corpus.pdf_index or corpus.pdf_index.versions != versions:
+            raise ValueError("确认的 PDF 已变化，请重新检查原文版本")
+        corpus = _clean_corpus(corpus, redactor, corpus.pdf_index.titles | original_titles)
+        assert corpus.pdf_index
+
+        revision = int(store.get("study_revision") or "0") + 1
+        plan = None
+        if plans:
+            # Use the existing research questions and terms to read only the newly added works.
+            queries = {
+                task.query.signature: task for item in reversed(plans) for task in item.tasks
+            }
+            tasks = tuple(queries.values())[: min(4, remaining)]
+            plan = Plan(
+                version=len(plans) + 1,
+                tasks=tuple(
+                    task.model_copy(
+                        update={
+                            "id": f"study-{revision}-{i}",
+                            "depends_on": (),
+                            "library_ids": added,
+                        }
+                    )
+                    for i, task in enumerate(tasks, 1)
+                ),
+            )
+        request = request.model_copy(update={"library_ids": tuple(versions)})
+        approval = json.loads(store.get("approval_decision") or "null")
+        waited = float(store.get("study_approval_wait") or 0)
+        if approval:
+            waited += float(approval["wait_seconds"])
+        store.put_many(
+            {
+                "request": request.model_dump(mode="json"),
+                "study_revision": revision,
+                "study_continuation_plan": plan.model_dump(mode="json") if plan else None,
+                "study_prior_report": report.model_dump(mode="json"),
+                "study_papers": STUDY_RESULTS.dump_python(papers, mode="json"),
+                "pdf_versions": versions,
+                "pdf_titles": corpus.pdf_index.titles,
+                "pdf_index_sha256": corpus.pdf_index_fingerprint(),
+                "retriever": profile(request.retrieval),
+                "cancelled": False,
+                "study_approval_wait": waited,
+            },
+            clear=("approval_decision", "paused_at"),
+        )
+        return drive(
+            directory,
+            store,
+            request,
+            corpus=corpus,
+            settings=settings,
+            client=client,
+            redactor=redactor,
+            resuming=True,
+        )
+
+
 def _legacy_pdf_matches(corpus: LocalCorpus, store: RunStore) -> bool:
     # Before the full index was pinned we can only check the recorded candidates
     # and pages. Never promote that partial evidence to a full index fingerprint.
@@ -285,7 +500,9 @@ def _check_pdf_index(corpus: LocalCorpus, store: RunStore, manifest: dict[str, o
             # A crash before drive() can leave only the initial queue stub.
             pinned = manifest.get("pdf_index_sha256")
             if "pdf_index_sha256" not in manifest and (
-                not manifest or manifest.get("status") == "queued"
+                not manifest
+                or manifest.get("status") == "queued"
+                or manifest.get("retrieval") == "paper_study"
             ):
                 pinned = current
             if json.loads(saved) == current == pinned:
@@ -316,7 +533,9 @@ def resume_run(
         if recorded is not None and decision and decision != recorded["value"]:
             raise ValueError("审批已提交，不能改写之前的决定")
         manifest = read_manifest(directory)
-        if manifest and "report" in manifest:
+        study_revision = int(store.get("study_revision") or "0")
+        pending_study = study_revision != manifest.get("study_revision", 0)
+        if manifest and "report" in manifest and not pending_study:
             if decision and recorded is None:
                 raise ValueError("已完成的运行没有待处理审批")
             return Run(
@@ -329,6 +548,14 @@ def resume_run(
             store.get("model_identity") or "null"
         ) != model_identity(settings):
             raise ValueError("恢复需沿用原模型和服务地址")
+        if request.paper_study and not request.library_ids:
+            if decision:
+                raise ValueError("当前运行没有待处理审批")
+            store.recover_pending()
+            if client is not None:
+                return drive_study(directory, store, request, settings, client)
+            with httpx.Client(follow_redirects=False, trust_env=False) as transport:
+                return drive_study(directory, store, request, settings, transport)
         local = store.get("corpus")
         corpus = LocalCorpus(FIXTURES.validate_json(local)) if local else None
         if request.library_ids:
@@ -348,7 +575,7 @@ def resume_run(
             ):
                 raise ValueError("PDF 标题记录与原研究不一致，请核对原记录或新建研究")
             corpus = _clean_corpus(corpus, redactor_for(settings), titles)
-            _check_pdf_index(corpus, store, manifest)
+            _check_pdf_index(corpus, store, {} if pending_study else manifest)
         if request.retrieval != "baseline" and not (corpus and corpus.is_paper):
             raise ValueError("检查点缺少原论文语料，无法核实检索配置，请新建研究")
         if corpus and corpus.is_paper:
@@ -465,11 +692,21 @@ def drive(
                 trace.deadline,
                 request.max_estimated_tokens,
                 read_timeout=70 if request.library_ids else 25,
+                max_context_tokens=request.paper_study.max_context_tokens
+                if request.paper_study
+                else None,
             )
             if request.library_ids:
                 if not corpus or not corpus.pdf_index:
                     raise ValueError("全文索引不可用，无法启动研究")
-                selected = LibraryAdapter(chat, ledger.sources, request, corpus.pdf_index.titles)
+                pdf_request = request
+                if request.paper_study:
+                    pdf_request = request.model_copy(
+                        update={"max_tools": request.max_tools - store.count("tool")}
+                    )
+                selected = LibraryAdapter(
+                    chat, ledger.sources, pdf_request, corpus.pdf_index.titles
+                )
             else:
                 selected = LiveAdapter(
                     chat,
@@ -504,6 +741,15 @@ def drive(
             else "online_papers"
         ),
     }
+    if request.paper_study:
+        meta["library_count"] = len(request.library_ids or ())
+        if corpus and corpus.pdf_index:
+            meta["study_source_titles"] = corpus.pdf_index.titles
+        study_revision = int(store.get("study_revision") or "0")
+        if study_revision:
+            meta["study_revision"] = study_revision
+    else:
+        study_revision = 0
     if corpus and corpus.is_paper:
         meta["retriever"] = profile(request.retrieval)
         if corpus.pdf_index and (pin := store.get("pdf_index_sha256")) is not None:
@@ -525,6 +771,45 @@ def drive(
         )
         graph = compile_workflow(workflow, saver)
         previous = graph.get_state(config, subgraphs=True) if resuming else None
+        if study_revision and (continuation := store.get("study_continuation_plan")) != "null":
+            if continuation is None or previous is None:
+                raise ValueError("继续研究的原运行检查点缺失")
+            if previous.values.get("study_revision") != study_revision:
+                plan = Plan.model_validate_json(continuation)
+                previous_plans = tuple(previous.values["plans"])
+                if previous.next or plan.version != len(previous_plans) + 1:
+                    raise ValueError("继续研究的原计划和检查点不一致")
+                graph.update_state(
+                    config,
+                    {
+                        "request": request,
+                        "plans": (*previous_plans, plan),
+                        "study_revision": study_revision,
+                        "stop_reason": None,
+                        "invalid": {},
+                        "repairs": 0,
+                        "writer_error": None,
+                        "comparison_issue": None,
+                    },
+                    as_node="planner",
+                )
+                previous = graph.get_state(config, subgraphs=True)
+            plan = Plan.model_validate_json(continuation)
+            trace.emit(
+                "planner",
+                "plan_created",
+                "沿用原研究问题，阅读补入的原文",
+                details=plan.model_dump(mode="json"),
+                once=f"plan:{plan.version}",
+            )
+        if study_revision:
+            trace.emit(
+                "input",
+                "paper_study_continued",
+                "已确认新原文，继续原研究",
+                details={"revision": study_revision},
+                once=f"study-continuation:{study_revision}",
+            )
         payload: State | Command[str] | None = None
         # Earlier versions could continue after an unconfirmed plan, selection or review.
         # Do not consume an approval, replay a queued writer or change END.
@@ -664,6 +949,13 @@ def drive(
             )
             return Run(run_id, directory, None)
     report = state["report"]
+    if request.paper_study:
+        papers = STUDY_RESULTS.validate_json(store.get("study_papers") or "[]")
+        missing = any(paper.status == "missing" for paper in papers)
+        changes: dict[str, object] = {"study_papers": papers}
+        if missing and report.status == "completed":
+            changes.update(status="partial", stop_reason="incomplete_comparison")
+        report = state["report"] = report.model_copy(update=changes)
     if request.remember and memory and request.strategy != "A3":
         remember_run(memory, request, state, run_id, redactor)
     final = publication_metadata(

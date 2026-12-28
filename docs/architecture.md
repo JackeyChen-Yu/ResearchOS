@@ -20,6 +20,10 @@ uv run --frozen python scripts/inspect_contracts.py Report
 | 会话、历史与记忆 | [接口](../src/researchos/api/app.py) · [追问](../src/researchos/conversation.py) | [提交回执](../tests/test_run_submission.py) · [上下文](../tests/test_conversation_context.py) · [记忆隔离](../tests/test_phase3_memory.py) |
 | 论文库与桌面 | [本机文库](../src/researchos/persistence/library.py) · [桌面服务](../src/researchos/desktop.py) | [版本冲突](../tests/test_library_revision.py) · [备份](../tests/test_library_backup.py) · [退出保护](../web/e2e/desktop-safety.spec.ts) |
 
+## 研究智能体评测边界
+
+[标准入口](../benchmarks/research_agent.py) 通过[实验协议](../benchmarks/agent_protocol.py) 绑定数据与批次计划，复用[原归档分析](../benchmarks/agent_benchmark.py) 核对运行记录。[计分模块](../benchmarks/agent_scorecard.py) 生成逐次记录、分母和按题配对的比较。评测层只读取已封存的模型输出，研究工作流不接收评测标签。详见[协议说明](research-agent-benchmark.md)。
+
 ## Phase 9.1 证据链诊断
 
 [检索轨迹](../src/researchos/retrieval.py)对照[事后归因](../src/researchos/evaluation/diagnostics.py)。[回归用例](../tests/test_retrieval_diagnostics.py)区分候选、返回、写作输入和最终引用。旧记录缺少候选顺序时无法推断当时的排名。

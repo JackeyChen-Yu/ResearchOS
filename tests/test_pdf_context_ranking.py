@@ -96,3 +96,112 @@ def test_equal_logits_preserve_rrf_without_baking_in_coverage():
     tied = HybridIndex(docs, pdf, "rerank", Axes(), Scorer(lambda text: 0)).search(query)
     assert tied.ranking.candidate_ids == rrf.ranking.candidate_ids
     assert tied.ranking.relevance_ranks == rrf.ranking.relevance_ranks == (1, 6, 2, 3, 4)
+
+
+def test_bounded_role_context_preserves_counterevidence_and_exact_citations(tmp_path):
+    import json
+    from time import monotonic
+
+    import httpx
+    from test_phase2_live import output
+
+    from researchos.contracts import PaperStudy, Request, Review
+    from researchos.providers.chat import ChatClient
+    from researchos.providers.library import LibraryAdapter
+    from researchos.storage import Trace
+
+    keys = ("a" * 32, "b" * 32)
+    ledger = Ledger()
+    docs = [
+        doc
+        for key, title in zip(keys, ("Alpha", "Beta"), strict=True)
+        for doc in page_documents(
+            key,
+            title,
+            key * 2,
+            [f"{title} 条件 {page} " + "研究环境反馈" * 115 for page in range(4)],
+        )
+    ]
+    evidence_ids = [ledger.register("feedback", doc) for doc in docs]
+    evidence = tuple(ledger.evidence[key] for key in evidence_ids)
+    counter_id = evidence_ids[-1]
+    question = "比较反馈条件和反例"
+    role_payloads = {}
+
+    def respond(http):
+        data = json.loads(http.content)
+        assert (
+            len(json.dumps(data, ensure_ascii=False, sort_keys=True).encode()) + data["max_tokens"]
+            <= 12_000
+        )
+        system, user = data["messages"]
+        role = system["content"].split("的 ")[1].split("。")[0]
+        body = json.loads(user["content"])
+        role_payloads[role] = body
+        if role == "writer":
+            assert body["question"] == question
+            assert {row["title"] for row in body["evidence"]} == {"Alpha", "Beta"}
+            first = next(row["evidence_id"] for row in body["evidence"] if row["title"] == "Alpha")
+            assert counter_id in {row["evidence_id"] for row in body["evidence"]}
+            assert body["review"]["counter_ids"] == [counter_id]
+            return output(
+                {
+                    "summary_claims": [
+                        {
+                            "claim_id": "conditions",
+                            "kind": "inference",
+                            "text": "两篇的条件不同",
+                            "evidence_ids": [first, counter_id],
+                        }
+                    ]
+                }
+            )
+        assert role == "verify"
+        assert {row["evidence_id"] for row in body["cited_evidence"]} == set(
+            body["claims"][0]["evidence_ids"]
+        )
+        for row in body["cited_evidence"]:
+            original = ledger.evidence[row["evidence_id"]]
+            assert row["text"] == original.exact_span and row["page"] == original.locator.page
+        return output(
+            {
+                "items": [
+                    {"claim_id": "conditions", "verdict": "supported", "reason": "测试依据匹配"}
+                ]
+            }
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        chat = ChatClient(
+            client,
+            "https://api.deepseek.com",
+            "test",
+            "fixture",
+            8,
+            Trace("test", tmp_path / "events.jsonl"),
+            monotonic() + 20,
+            max_context_tokens=12_000,
+        )
+        request = Request(
+            question=question,
+            mode="live",
+            library_ids=keys,
+            paper_study=PaperStudy(
+                identifiers=("2401.00001", "2401.00002"), max_context_tokens=12_000
+            ),
+        )
+        titles = dict(zip(keys, ("Alpha", "Beta"), strict=True))
+        adapter = LibraryAdapter(chat, ledger.sources, request, titles)
+        review = Review(
+            task_id="scope",
+            verdict="conflict",
+            support_ids=(evidence_ids[0],),
+            counter_ids=(counter_id,),
+            summary="需要保留反例",
+            stop_recommendation=True,
+        )
+        draft = adapter.write(question, evidence, review)
+        result = adapter.verify(draft, evidence, set())
+    assert result.items[0].verdict == "supported"
+    assert 2 <= len(role_payloads["writer"]["evidence"]) < len(evidence_ids)
+    assert len(role_payloads["verify"]["cited_evidence"]) == 2
