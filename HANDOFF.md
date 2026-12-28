@@ -12,4 +12,4 @@
 
 [0.5.0](docs/releases/0.5.0.md) 已验证 DMG 和打包服务。原生菜单、触控板、拖放安装与打包版旧资料升级待验。
 
-[检查命令](.github/workflows/ci.yml) · [运行图与测试](docs/architecture.md) · [消融设计](docs/evaluation.md#消融实验的对照方式) · [历史记录](PROGRESS.md)
+[检查命令](.github/workflows/ci.yml) · [运行图与测试](docs/architecture.md) · [消融设计](docs/evaluation.md#消融实验的对照方式) · [回归场景](PROGRESS.md)

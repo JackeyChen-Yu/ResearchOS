@@ -9,7 +9,7 @@ export const paperLabels = {
 }
 export type Field = keyof typeof paperLabels
 const keys = Object.keys(paperLabels) as Field[]
-export type PaperDraft = Record<Field, string> & { status: LibraryPaper['status'] }
+type PaperDraft = Record<Field, string> & { status: LibraryPaper['status'] }
 
 export function paperFields(paper: LibraryPaper): PaperDraft {
   return {

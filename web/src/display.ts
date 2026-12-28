@@ -1,6 +1,6 @@
 import type { JobState, TraceEvent } from './api'
 
-export const labels: Record<string, string> = {
+const labels: Record<string, string> = {
   queued: '排队中', running: '研究中', completed: '已完成', partial: '部分完成',
   insufficient_evidence: '证据不足', awaiting_approval: '等待审批', incomplete: '可恢复',
   failed: '执行失败', empty: '无命中', skipped: '已跳过', pending: '待执行',

@@ -149,16 +149,6 @@ class RankedSearch(Contract):
         return self
 
 
-class SearchResult(Contract):
-    ok: Literal[True] = True
-    data: tuple[Hit, ...]
-    error_code: None = None
-    retryable: Literal[False] = False
-    duration_ms: float = Field(ge=0)
-    cache_hit: Literal[False] = False
-    provider: Literal["local"] = "local"
-
-
 def default_corpus() -> Path:
     package = Path(__file__).resolve().parents[1]
     included = package / "data" / "synthetic" / "corpus.json"

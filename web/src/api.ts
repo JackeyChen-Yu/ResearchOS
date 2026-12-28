@@ -1,6 +1,6 @@
 import { computed, shallowRef } from 'vue'
 
-export type Mode = 'offline' | 'papers' | 'live'
+type Mode = 'offline' | 'papers' | 'live'
 export type RetrievalMode = 'baseline' | 'embedding' | 'rrf' | 'rerank'
 export type Decision = 'approve' | 'deny'
 export type JobState = 'queued' | 'running' | 'completed' | 'partial' | 'insufficient_evidence'
@@ -31,14 +31,14 @@ export interface ConnectionProfile {
   editable: boolean
   storage_error: string | null
 }
-export interface Task {
+interface Task {
   id: string
   objective: string
   depends_on: string[]
   query: { terms: string[] }
 }
-export interface Plan { version: number; gap_id?: string; tasks: Task[] }
-export interface JobTask { task_id: string; status: string; reason?: string }
+interface Plan { version: number; gap_id?: string; tasks: Task[] }
+interface JobTask { task_id: string; status: string; reason?: string }
 export interface JobListItem {
   run_id: string
   question: string
@@ -93,7 +93,7 @@ export interface TraceEvent {
   timestamp: string
   details: { task_ids?: string[]; provider?: string; error_code?: string }
 }
-export interface Evidence {
+interface Evidence {
   evidence_id: string
   source_id?: string
   exact_span: string

@@ -12,7 +12,7 @@ export interface ComparedHit {
   change: 'entered' | 'left' | 'moved' | 'stayed'
 }
 
-export function spanKey(hit: SearchHit) {
+function spanKey(hit: SearchHit) {
   return JSON.stringify([hit.paper_id, hit.sha256, hit.page, hit.start, hit.end])
 }
 

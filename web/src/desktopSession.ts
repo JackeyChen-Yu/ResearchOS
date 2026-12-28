@@ -1,6 +1,6 @@
 import { api, observeWrites } from './api'
 
-export type CloseState = 'safe' | 'active' | 'edits' | 'both' | 'unknown'
+type CloseState = 'safe' | 'active' | 'edits' | 'both' | 'unknown'
 export type RecoveryText = { label: string; text: string }
 
 declare global {

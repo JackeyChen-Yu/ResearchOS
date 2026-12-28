@@ -1,9 +1,9 @@
 import { computed, inject, reactive, type InjectionKey } from 'vue'
 import type { LibraryPaper, RetrievalMode } from './api'
 
-export type FollowupDraft = { text: string; limit: 0 | 3 | 6 }
-export type PaperVersion = Pick<LibraryPaper, 'id' | 'pdf_sha256'>
-export type FullTextDraft = { text: string; mode: RetrievalMode; papers: PaperVersion[] }
+type FollowupDraft = { text: string; limit: 0 | 3 | 6 }
+type PaperVersion = Pick<LibraryPaper, 'id' | 'pdf_sha256'>
+type FullTextDraft = { text: string; mode: RetrievalMode; papers: PaperVersion[] }
 
 // One instance per workbench. Never persist questions, page text, credentials or confirmations.
 export function createDrafts() {

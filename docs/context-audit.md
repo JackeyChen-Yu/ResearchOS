@@ -1,6 +1,6 @@
 # 哪些文字值得读
 
-**接手工作时**读[交接](../HANDOFF.md)中的授权边界和未决事项。**按症状找测试时**，检索进度日志中的 12 条场景记录。没有证据支持每次会话加载完整日志或规格书。
+**接手工作时**读[交接](../HANDOFF.md)中的授权边界和未决事项。**按症状找测试时**，检索[12 条回归记录](../PROGRESS.md)。没有证据支持每次会话加载完整日志或规格书。
 
 ## 审计范围与处置
 
@@ -10,9 +10,9 @@
 | --- | --- |
 | ResearchOS_Codex_Plan.md、HANDOFF.md | 移除过期阶段模板与通读要求。旧计划可用 `git show 51e322e:ResearchOS_Codex_Plan.md` 查阅。交接保留授权、待办与手验缺口 |
 | docs 下的 architecture、decisions、product-outline | [运行图和类型](../scripts/inspect_contracts.py)从实现生成。保留设计动机、产品假设和测试入口 |
-| PROGRESS.md | 保留历史原文。检索时只抽取 S01–S12 |
+| PROGRESS.md | 审计后只保留 S01–S12 和查找命令 |
 | README、docs/delivery、docs/evaluation、benchmarks/README | 操作、消融设计和标注流程按需读。检查顺序归入 [CI](../.github/workflows/ci.yml)，[测试](../tests/test_source_package.py)验证命令解析和源码包链接 |
-| docs/demo、docs/macos、5 份发布说明、本机上传指南 | 面向演示、手验与发布，保留原文。本机指南不打包 |
+| docs/demo、docs/macos、5 份发布说明、本机上传指南 | 演示只保留三分钟流程。手验与发布说明保留原文。本机指南不打包 |
 | examples/phase6 下的 README、live/connectivity 和 fixtures/synthetic/README | 保留样例来源、运行条件与限制 |
 
 前两行的 5 个文件从 147,592 缩至 11,903 UTF-8 字节，减少 91.94%。这是选定文件的体积变化，未计新增报告，也未测量会话实际用量。
@@ -40,11 +40,13 @@
 
 ## 离线复现
 
-[逐题排名、故障和基线失败项](../benchmarks/context-results.json)中，每对名次依次对应输入、断言，空值表示未进前三。E5 命令需要预先准备本机模型。
+[逐题排名、故障和基线失败项](../benchmarks/context-results.json)中，每对名次依次对应输入、断言，空值表示未进前三。E5 命令需要预先准备本机模型。当前 `log` 只包含精简后的索引及表头。要复现原来的 639 行对照，请在有 Git 历史的仓库中先导出原版，用其中的脚本和语料运行。
 
 ```sh
-uv run --frozen python benchmarks/probe_context.py
+snapshot=$(mktemp -d)
+git archive 00b2177 PROGRESS.md tests benchmarks/probe_context.py | tar -x -C "$snapshot"
+uv run --frozen python "$snapshot/benchmarks/probe_context.py"
 uv run --frozen python benchmarks/probe_context.py --find '主源持续超时、备用源正常'
-uv run --frozen --extra retrieval python benchmarks/probe_context.py --e5 .researchos/models/multilingual-e5-small
+uv run --frozen --extra retrieval python "$snapshot/benchmarks/probe_context.py" --e5 .researchos/models/multilingual-e5-small
 uv run --frozen python benchmarks/probe_invariants.py
 ```

@@ -1,6 +1,6 @@
 # ResearchOS 交付与验收
 
-[源码运行与日常检查](../README.md) · [架构](architecture.md) · [三分钟演示](demo.md) · [macOS 构建](macos.md) · [真实模型评测](evaluation.md) · [开发进度](../PROGRESS.md)
+[源码运行与日常检查](../README.md) · [架构](architecture.md) · [三分钟演示](demo.md) · [macOS 构建](macos.md) · [真实模型评测](evaluation.md) · [开发交接](../HANDOFF.md)
 
 ## 源码与 Python 包
 
