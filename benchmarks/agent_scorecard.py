@@ -203,11 +203,7 @@ RATES: dict[str, dict[str, Callable[[Attempt], Ratio | None]]] = {
 def metrics(arm: Arm, attempts: Sequence[Attempt], board: Record) -> list[Metric]:
     """Micro rates carry their denominators. Pass@k and Pass^k are task averages."""
     part = [r for r in attempts if r.strategy == arm]
-    if (
-        not part
-        or board["attempts"] != len(part)
-        or board["strict"] != sum(r.strict for r in part)
-    ):
+    if not part or board["attempts"] != len(part) or board["strict"] != sum(r.strict for r in part):
         raise ValueError("标准行与原评分汇总不一致")
     output = []
     for layer, rates in RATES.items():

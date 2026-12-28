@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 DATA = '<script type="application/json" id="data">'
-PROBE = "</script><img src=x onerror=alert(1)>&\""
+PROBE = '</script><img src=x onerror=alert(1)>&"'
 
 
 @pytest.fixture
