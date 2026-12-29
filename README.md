@@ -105,6 +105,27 @@ python examples/phase11/view_probe.py --depth examples/phase11/m9-depth.json exa
 
 RIS 和 Markdown 都包含**全库已保存的笔记**，即使当前只显示筛选结果。导出前请核对篇数。若其他窗口刚更改了条目、笔记或阅读页码，请刷新论文库，核对后再导出。
 
+### PDF 结构化解析
+
+论文详情的「结构化解析」可以在本机提取段落、图注和表格。点「在本机解析」后，可按表题、指标或数值查找表格，或跳到对应 PDF 文件页核对。「导出 JSON」保留 Docling 的文档层次、页码、坐标、合并单元格和 PDF 的 SHA-256。「导出 Markdown」用于阅读和编辑。跨页表格按检测到的原页片段保存。
+
+处理时关闭 OCR。表格预览的「原生文字对照」由 pdfplumber 读取表格区域的原生文字行，方便发现相邻行合并或数值错列。多级表头及纯图片页面可打开原页核对。
+
+完成本机解析后，新建「全文研究」或「指定论文全文研究」会一起检索所选 PDF 的正文和表格。命中的表格带原页、表头和数值，可进入审查、写作与逐条引用核验。任务恢复时沿用原表格片段，引用仍绑定同一 PDF 版本。研究过程中会按已授权的模型调用发送命中的片段。
+
+第一次使用先安装解析器和公开模型权重。源码版默认数据目录为 `.researchos`。桌面版用「文件 → 打开数据目录」查找实际路径，再把下方命令中的 `researchos_data` 设置为该目录。
+
+```sh
+researchos_data="$PWD/.researchos"
+uv venv --python 3.12 "$researchos_data/tools/docling"
+uv pip install --python "$researchos_data/tools/docling/bin/python" \
+  'docling==2.159.2' 'pdfplumber==0.11.11'
+HF_HUB_DISABLE_IMPLICIT_TOKEN=1 "$researchos_data/tools/docling/bin/docling-tools" \
+  models download layout tableformer --output-dir "$researchos_data/models/docling"
+```
+
+Windows 使用隔离环境的 `Scripts` 目录。已有安装可在源码服务的 `.env` 中通过 `DOCLING_EXECUTABLE` 和 `DOCLING_MODEL_DIR` 指定路径。安装后重新打开论文详情即可使用。解析时只读取本机权重，PDF 和解析结果留在本机。解析结果可由原件重建，论文库 ZIP 保存原件及书目笔记。
+
 ### 备份与恢复论文库
 
 在源码工作台打开「论文库」，先保存正在编辑的笔记，再点「备份与恢复」。下载前确认论文数、PDF 数和附件大小。ZIP 保存书目、原件、笔记、标签、阅读状态和页码。研究历史、连接配置、索引缓存和未保存草稿不在备份内。

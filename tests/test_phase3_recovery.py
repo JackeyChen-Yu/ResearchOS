@@ -3,12 +3,14 @@ import signal
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 from researchos.config import Settings
 from researchos.contracts import Request
+from researchos.graph.researcher import Researcher
 from researchos.persistence.run import RunStore, exclusive_run
 from researchos.service import cancel_run, resume_run, run_offline
 from researchos.tools.local import LocalCorpus, default_corpus
@@ -148,6 +150,31 @@ def test_s09_uncertain_external_request_is_not_repeated_after_sigkill(tmp_path):
     usage = json.loads((directory / "usage.json").read_text())
     assert usage["unknown_operations"] == usage["external_tool_calls"] == 1
     assert usage["cost"] is None
+
+
+def test_resume_a_legacy_worker_waiting_at_observe(tmp_path, monkeypatch):
+    compile_worker = Researcher.compile
+
+    def pause_before_observe(worker, **_):
+        graph = compile_worker(worker, legacy_observe=True)
+        graph.interrupt_before_nodes = ["observe"]
+        return graph
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Researcher, "compile", pause_before_observe)
+        with pytest.raises(RuntimeError, match="运行暂停"):
+            run_offline(Request(question=QUESTION), LocalCorpus.load(default_corpus()), tmp_path)
+    (directory,) = tmp_path.iterdir()
+    with closing(RunStore(directory / "run.sqlite3")) as store:
+        assert store.count("local") == 2
+        store.put_many({}, clear=("worker_graph_version",))
+
+    resumed = resume_run(directory.name, tmp_path, Settings(_env_file=None))
+    assert resumed.report and resumed.report.status == "completed"
+    usage = json.loads((directory / "usage.json").read_text(encoding="utf-8"))
+    assert usage["local_tool_calls"] == 3
+    finished = [event for event in event_rows(directory) if event["event_type"] == "tool_finished"]
+    assert len({event["task_id"] for event in finished}) == len(finished) == 3
 
 
 def test_s12_deny_approval_keeps_prior_evidence_and_replay_is_idempotent(tmp_path):

@@ -250,7 +250,7 @@ class HybridIndex:
         if self.pdf:
             if len(self.pdf.versions) > 1:
                 ranks = {idx: pos for pos, idx in enumerate(order, 1)}
-            order = cover_papers(order, self.rows)
+            order = cover_papers(order, self.rows, matched=matched)
         ids = tuple(self.ids[i] for i in order)
         hits = tuple(
             Hit(

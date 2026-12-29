@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from lineage_validation import PATHS, K, validate
-from view_probe import read_trial, require
+from view_probe import read_trial, require, write_report
 
 SOURCE = Path(__file__).with_name("m9-lineage.json")
 TEMPLATE = SOURCE.with_name("lineage_view.html")
@@ -232,11 +232,7 @@ def main(argv: list[str] | None = None) -> None:
             args.dense_replay.read_bytes() if args.dense_replay else None,
         )
         if args.output:
-            template = TEMPLATE.read_text(encoding="utf-8")
-            require(template.count(SLOT) == 1)
-            encoded = json.dumps(data, allow_nan=False, separators=(",", ":"))
-            with args.output.open("x", encoding="utf-8", newline="\n") as out:
-                out.write(template.replace(SLOT, encoded.replace("<", r"\u003c")))
+            write_report(TEMPLATE, SLOT, data, args.output)
         if args.csv:
             export_csv(data, args.csv)
         print(json.dumps({**data["groups"]["all"], "dense": data["dense"]["all"]}, allow_nan=False))

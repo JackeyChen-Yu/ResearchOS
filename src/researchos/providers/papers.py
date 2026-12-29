@@ -24,6 +24,10 @@ from researchos.providers.chat import ChatClient, ModelError
 
 PROMPT_VERSION = "phase7-roles-v1"
 PAPER_TOOLS: tuple[PaperTool, ...] = ("search_openalex", "search_arxiv")
+TABLE_EVIDENCE_GUIDANCE = (
+    "表格证据源自 PDF 原生文字行或版面重建。逐项核对行、列、表头、单位和实验配置。"
+    "行列关系不明确、合并单元格含义不明，或两种提取结果冲突时，保留为待核对，勿推断数值归属。"
+)
 
 
 class PaperTask(Task):
@@ -50,6 +54,16 @@ class Verdict(Contract):
 
 class SemanticReview(Contract):
     items: tuple[Verdict, ...]
+
+
+class ResearchGoalCheck(Contract):
+    goal_id: str
+    status: Literal["covered", "open"]
+    claim_ids: tuple[str, ...] = Field((), max_length=20)
+
+
+class StudySemanticReview(SemanticReview):
+    coverage: tuple[ResearchGoalCheck, ...] = Field((), max_length=6)
 
 
 class PapersAdapter:
@@ -350,7 +364,12 @@ class LiveAdapter:
         )
 
     def verify(
-        self, draft: ReportDraft, evidence: Sequence[Evidence], already_invalid: set[str]
+        self,
+        draft: ReportDraft,
+        evidence: Sequence[Evidence],
+        already_invalid: set[str],
+        *,
+        goals: dict[str, str] | None = None,
     ) -> SemanticReview:
         items = [
             item.model_dump(mode="json")
@@ -377,9 +396,19 @@ class LiveAdapter:
             "kind 为 proposal 或 limitation 的句子若包含事实，仍须核实事实。给出简短可公开理由。"
             + check_fields
         )
+        schema = StudySemanticReview if goals else SemanticReview
+        constraints: dict[str, object] = {"research_goals": goals} if goals else {}
+        if goals:
+            instruction += (
+                "再逐项返回 coverage，覆盖原问题 question 和计划中的每个子问题。"
+                "只有通过核验的事实或推论直接回答全部必答条件时才标 covered，并标注 claim_ids。"
+                "承认材料缺口、只有部分数值或缺少相同实验配置时标 open。相关性不能代替覆盖。"
+            )
         excerpts = evidence_payload(
             [item for item in evidence if item.evidence_id in ids], self.sources
         )
+        if any("table_index" in row for row in excerpts):
+            instruction += TABLE_EVIDENCE_GUIDANCE
         if self.chat.max_context_tokens is not None:
             # Retain the complete citation set for a claim or leave that claim unverified.
             chosen: list[dict[str, object]] = []
@@ -391,10 +420,11 @@ class LiveAdapter:
                     continue
                 combined = cited | required
                 candidate: dict[str, object] = {
+                    **constraints,
                     "claims": [*chosen, row],
                     "cited_evidence": [e for e in excerpts if e["evidence_id"] in combined],
                 }
-                if self.chat.fits("verify", instruction, candidate, SemanticReview):
+                if self.chat.fits("verify", instruction, candidate, schema):
                     cited = combined
                     chosen.append(row)
             self.chat.trace.emit(
@@ -410,8 +440,8 @@ class LiveAdapter:
         return self.chat.structured(
             "verify",
             instruction,
-            {"claims": items, "cited_evidence": excerpts},
-            SemanticReview,
+            {**constraints, "claims": items, "cited_evidence": excerpts},
+            schema,
             repair=False,
         )
 
@@ -431,6 +461,11 @@ def evidence_payload(
                 **(
                     {"page": item.locator.page, "section": item.locator.section}
                     if item.locator.page is not None
+                    else {}
+                ),
+                **(
+                    {"table_index": item.locator.table_index}
+                    if item.locator.table_index is not None
                     else {}
                 ),
                 "publication_year": source.published_at.year if source.published_at else None,

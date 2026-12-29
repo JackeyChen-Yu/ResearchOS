@@ -174,7 +174,7 @@ async function start() {
         <strong>{{ request.question }}</strong>
         <ul><li v-for="paper in papers" :key="paper.id">{{ paper.title }}</li></ul>
       </div>
-      <p id="pdf-review-scope">将研究问题、所选论文标题、相关原文片段与页码、研究上下文发送给模型
+      <p id="pdf-review-scope">将研究问题、所选论文标题、相关原文片段（含命中的表格）与页码、研究上下文发送给模型
         <strong>{{ model }}</strong><template v-if="service">（{{ service }}）</template>。</p>
       <p class="muted">仅在所选 PDF 中检索，不发送 PDF 文件和笔记，不访问外部论文接口。</p>
       <p>{{ labels[mode] }} · 最多 {{ limits.max_rounds }} 轮，最多 {{ limits.max_tools }} 次本机检索。</p>

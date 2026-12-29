@@ -9,7 +9,16 @@ from pathlib import Path
 from typing import Any
 
 from probe_regression import legacy_dataset
-from view_probe import GROUPS, METHODS, SEED, SOURCE, payload, replay_signature, require
+from view_probe import (
+    GROUPS,
+    METHODS,
+    SEED,
+    SOURCE,
+    payload,
+    replay_signature,
+    require,
+    write_report,
+)
 
 from researchos.evaluation.pairing import DRAWS, MIN_GROUPS, paired_success, paper_groups
 
@@ -129,11 +138,7 @@ def main(argv: list[str] | None = None) -> None:
             SOURCE.read_bytes(), SOURCE.with_name("m9-replay.json").read_bytes(), args.dataset
         )
         if args.output:
-            template = TEMPLATE.read_text(encoding="utf-8")
-            require(template.count(SLOT) == 1)
-            encoded = json.dumps(data, allow_nan=False, separators=(",", ":"))
-            with args.output.open("x", encoding="utf-8", newline="\n") as out:
-                out.write(template.replace(SLOT, encoded.replace("<", r"\u003c")))
+            write_report(TEMPLATE, SLOT, data, args.output)
         if args.csv:
             export_csv(data, args.csv)
         print(

@@ -5,6 +5,7 @@ import { api, ApiError, connectionLoaded, pdfHeaders, revisionHeaders, uploadPdf
 import { changes, paperFields as fields, paperLabels, reconcile, validateDraft, type Field } from '../paperEdits'
 import { safeSourceUrl } from '../display'
 import { forgetExplanations, hasExplanation } from '../pdfExplanation'
+import PdfStructure from './PdfStructure.vue'
 
 const PdfReader = defineAsyncComponent(() => import('./PdfReader.vue'))
 const props = defineProps<{ paper: LibraryPaper; statuses: Record<LibraryPaper['status'], string> }>()
@@ -22,14 +23,23 @@ const message = ref('')
 const notes = ref<HTMLTextAreaElement>()
 const openReader = ref<HTMLButtonElement>()
 const backToList = ref<HTMLButtonElement>()
+const requestedPage = ref<number>()
 
 async function setReading(value: boolean, event: MouseEvent) {
+  requestedPage.value = undefined
   reading.value = value
   if (event.detail !== 0) return
   // Both keyboard-activated controls are replaced when switching views.
   await nextTick()
   const target = value ? backToList.value : openReader.value
   target?.focus()
+}
+
+async function openPage(page: number) {
+  requestedPage.value = page
+  reading.value = true
+  await nextTick()
+  backToList.value?.focus()
 }
 
 const conflicts = ref<Field[]>([])
@@ -240,7 +250,7 @@ async function remove() {
         <strong>{{ paper.title }}</strong>
       </div>
       <PdfReader :key="paper.pdf_sha256 ?? paper.id" :paper-id="paper.id" :library-digest="paper.pdf_sha256"
-        :initial-page="resumePage" :paper-title="paper.title" :inert="!!busy"
+        :initial-page="requestedPage ?? resumePage" :paper-title="paper.title" :inert="!!busy"
         :append-note="appendNote" @page="savePage" @edit-notes="notes?.focus()" />
     </div>
     <div class="card editor">
@@ -273,6 +283,7 @@ async function remove() {
             <button class="text-button cancel" :disabled="!!busy" @click="askToRemove(true)">移除 PDF</button>
           </div>
           <span class="muted">本地 PDF · {{ (paper.pdf_bytes / 1048576).toFixed(2) }} MiB · 第 {{ resumePage }} 页<template v-if="pendingPage"> · 正在保存进度…</template></span>
+          <PdfStructure v-if="paper.pdf_sha256" :key="paper.pdf_sha256" :path="path" :digest="paper.pdf_sha256" @open-page="openPage" />
         </div>
         <div v-else class="files">
           <div class="control-actions">

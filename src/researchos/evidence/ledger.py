@@ -37,8 +37,13 @@ def pdf_page_identity(document: Fixture) -> tuple[str, str, str]:
         raise ValueError("缺少 PDF 定位信息")
     source_id = pdf_source_id(pdf.paper_id, pdf.sha256)
     page_hash = digest(document.text)
-    snapshot = paper_snapshot_id(source_id, page_hash, None, f"pdf-page-{pdf.page}")
+    snapshot = paper_snapshot_id(source_id, page_hash, None, pdf_version(pdf.page, pdf.table_index))
     return source_id, page_hash, snapshot
+
+
+def pdf_version(page: int | None, table_index: int | None) -> str:
+    version = f"pdf-page-{page}"
+    return version if table_index is None else f"{version}-table-{table_index}"
 
 
 class Ledger:
@@ -138,7 +143,7 @@ class Ledger:
             ),
         )
         self.work_by_source[source_id] = source_id
-        version = f"pdf-page-{pdf.page}"
+        version = pdf_version(pdf.page, pdf.table_index)
         self.snapshots.setdefault(
             snapshot_id,
             Snapshot(
@@ -156,7 +161,13 @@ class Ledger:
                 evidence_id=evidence_id,
                 source_id=source_id,
                 snapshot_id=snapshot_id,
-                locator=Locator(page=pdf.page, start=start, end=end, section=hit.section),
+                locator=Locator(
+                    page=pdf.page,
+                    start=start,
+                    end=end,
+                    section=hit.section,
+                    table_index=pdf.table_index,
+                ),
                 exact_span=doc.text[start:end],
                 task_id=task_id,
                 scope="full_text",
@@ -294,7 +305,8 @@ class Ledger:
                 or evidence.source_id != source.source_id
                 or evidence.scope != "full_text"
                 or source.source_id != pdf_source_id(source.library_id, source.content_hash)
-                or snapshot.version != f"pdf-page-{evidence.locator.page}"
+                or snapshot.version
+                != pdf_version(evidence.locator.page, evidence.locator.table_index)
                 or evidence_id != span_evidence_id(snapshot.snapshot_id, start, end)
             ):
                 return False

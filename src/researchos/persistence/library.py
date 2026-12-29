@@ -18,6 +18,12 @@ from researchos.tools.fulltext import MAX_PDF_BYTES, FullTextError
 from researchos.tools.local import Fixture, LocalCorpus, PDFPage
 from researchos.tools.papers import arxiv_parts
 from researchos.tools.pdf_index import EXTRACTION_VERSION, MAX_PAGES, MAX_TEXT, extract_pages
+from researchos.tools.pdf_structure import (
+    MAX_MARKDOWN_BYTES,
+    MAX_STRUCTURE_BYTES,
+    DoclingParser,
+    Structure,
+)
 
 type ReadingStatus = Literal["unread", "reading", "read"]
 type Tag = Annotated[str, Field(min_length=1, max_length=40)]
@@ -177,6 +183,26 @@ class Library:
                     id TEXT PRIMARY KEY REFERENCES pdf_text(id) ON DELETE CASCADE,
                     checksum BLOB NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS pdf_structure(
+                    id TEXT PRIMARY KEY REFERENCES pdfs(id) ON DELETE CASCADE,
+                    digest TEXT NOT NULL, json BLOB NOT NULL, markdown BLOB NOT NULL
+                );
+                CREATE TRIGGER IF NOT EXISTS invalidate_pdf_structure_update
+                AFTER UPDATE OF data, digest ON pdfs
+                WHEN OLD.data IS NOT NEW.data OR OLD.digest IS NOT NEW.digest
+                BEGIN
+                    DELETE FROM pdf_structure WHERE id=OLD.id;
+                END;
+                CREATE TRIGGER IF NOT EXISTS invalidate_pdf_structure_insert
+                AFTER INSERT ON pdfs
+                BEGIN
+                    DELETE FROM pdf_structure WHERE id=NEW.id;
+                END;
+                CREATE TRIGGER IF NOT EXISTS invalidate_pdf_structure_delete
+                AFTER DELETE ON pdfs
+                BEGIN
+                    DELETE FROM pdf_structure WHERE id=OLD.id;
+                END;
                 -- Also invalidate on direct SQL writes, including INSERT OR REPLACE
                 -- from a connection without foreign keys enabled.
                 CREATE TRIGGER IF NOT EXISTS invalidate_pdf_update
@@ -396,6 +422,39 @@ class Library:
                 raise LibraryConflict("PDF 已更换或损坏，无法使用原始版本")
             return _metadata(row[0], paper_id).title, bytes(row[1])
 
+    def structure(self, paper_id: str, digest: str) -> tuple[bytes, bytes] | None:
+        with self._db() as db:
+            row = db.execute(
+                """SELECT pdfs.digest, pdf_structure.json, pdf_structure.markdown
+                   FROM pdfs LEFT JOIN pdf_structure ON pdf_structure.id=pdfs.id
+                     AND pdf_structure.digest=pdfs.digest
+                     AND typeof(json)='blob' AND length(json)<=?
+                     AND typeof(markdown)='blob' AND length(markdown)<=?
+                   WHERE pdfs.id=?""",
+                (MAX_STRUCTURE_BYTES, MAX_MARKDOWN_BYTES, paper_id),
+            ).fetchone()
+        if row is None:
+            raise PaperMissing("未找到 PDF，请先下载或导入")
+        if row[0] != digest:
+            raise LibraryConflict("PDF 已更换，请重新打开并确认原文")
+        return (row[1], row[2]) if row[1] is not None else None
+
+    def parse_structure(self, paper_id: str, digest: str, parser: DoclingParser) -> bytes:
+        _, source = self.pdf(paper_id, digest)
+        cached = self.structure(paper_id, digest)
+        if cached is not None:
+            return cached[0]
+        document, markdown = parser.parse(source, digest)
+        # Conversion runs outside the write transaction. The saved file must still match.
+        with self._db(write=True) as db:
+            if not db.execute(
+                """INSERT OR REPLACE INTO pdf_structure
+                   SELECT id,digest,?,? FROM pdfs WHERE id=? AND digest=? AND data IS ?""",
+                (document, markdown, paper_id, digest, source),
+            ).rowcount:
+                raise LibraryConflict("结构化解析期间 PDF 已更换，请重新选择")
+        return document
+
     def _pages(
         self,
         paper_id: str,
@@ -462,6 +521,7 @@ class Library:
         *,
         preview: bool = False,
         check: Callable[[], None] | None = None,
+        table_papers: tuple[str, ...] = (),
     ) -> LocalCorpus:
         if not 1 <= len(paper_ids) <= 3 or len(set(paper_ids)) != len(paper_ids):
             raise LibraryConflict("请选择 1 至 3 篇不同论文")
@@ -469,6 +529,37 @@ class Library:
         for key in paper_ids:
             paper, digest, pages = self._pages(key, preview=preview, check=check)
             documents.extend(page_documents(key, paper.title, digest, pages, paper.canonical_url))
+            if key in table_papers and (artifact := self.structure(key, digest)) is not None:
+                try:
+                    parsed = Structure.model_validate_json(artifact[0])
+                except ValidationError:
+                    continue  # A damaged optional extraction must not hide readable PDF text.
+                if parsed.pdf_sha256 != digest or parsed.document.pages.keys() != set(
+                    range(1, len(pages) + 1)
+                ):
+                    continue
+                url = HttpUrl(paper.canonical_url) if paper.canonical_url else None
+                for part, (page, table, text, native) in enumerate(
+                    parsed.evidence_passages(check=check), 1
+                ):
+                    documents.append(
+                        Fixture(
+                            id=f"table-{key}-{part}",
+                            title=paper.title,
+                            canonical_url=url,
+                            source_type="paper",
+                            tags=(),
+                            text=text,
+                            pdf=PDFPage(
+                                paper_id=key,
+                                sha256=digest,
+                                page=page,
+                                total=len(pages),
+                                table_index=table,
+                                native_table_text=native,
+                            ),
+                        )
+                    )
         return LocalCorpus(documents, check=check)
 
     @staticmethod
@@ -478,6 +569,7 @@ class Library:
             # foreign keys nor a DELETE trigger will fire in that case.
             db.execute("DELETE FROM pdf_text_checks WHERE id=?", (paper_id,))
             db.execute("DELETE FROM pdf_text WHERE id=?", (paper_id,))
+            db.execute("DELETE FROM pdf_structure WHERE id=?", (paper_id,))
 
     def remove_pdf(self, paper_id: str, *, revision: str | None = None) -> LibraryPaper:
         with self._db(write=True) as db:

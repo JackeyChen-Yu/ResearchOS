@@ -88,6 +88,36 @@ def test_single_pdf_omits_optional_metadata():
     assert result.hits and "relevance_rank" not in result.model_dump_json()
 
 
+def test_relevant_table_gets_a_slot_when_prose_fills_the_first_results():
+    docs = list(page_documents("a" * 32, "Paper", "1" * 64, ["Orion GSM8K " * 12] * 7))
+    page = docs[-1].pdf
+    assert page is not None
+    docs.extend(
+        [
+            docs[-1].model_copy(
+                update={
+                    "id": "grid",
+                    "text": "Orion GSM8K 73.42",
+                    "pdf": page.model_copy(update={"table_index": 1}),
+                }
+            ),
+            docs[-1].model_copy(
+                update={
+                    "id": "native",
+                    "text": "GSM8K accuracy\nOrion 73.42",
+                    "pdf": page.model_copy(update={"table_index": 1, "native_table_text": True}),
+                }
+            ),
+        ]
+    )
+    index = PDFIndex(docs)
+    result = index.search_ranked(SearchArgs(terms=("Orion", "GSM8K"), match="any", limit=2))
+    assert result.hits[0].document.pdf.table_index is None
+    assert result.hits[1].document.id == "native"
+    weak = index.search_ranked(SearchArgs(terms=("Orion",), match="any", limit=2))
+    assert all(hit.document.pdf.table_index is None for hit in weak.hits)
+
+
 def test_equal_logits_preserve_rrf_without_baking_in_coverage():
     docs = pages()
     pdf = PDFIndex(docs)

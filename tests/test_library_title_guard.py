@@ -95,8 +95,8 @@ def test_frozen_corpus_is_the_checked_source_and_no_title_map_is_persisted(desk,
     store.edit(first, PaperEdit(notes="PRIVATE note", page=2))
     freeze = Library.corpus
 
-    def rename_after_snapshot(self, keys):
-        corpus = freeze(self, keys)
+    def rename_after_snapshot(self, keys, **options):
+        corpus = freeze(self, keys, **options)
         self.edit(first, PaperEdit(title="PRIVATE later title"))
         return corpus
 

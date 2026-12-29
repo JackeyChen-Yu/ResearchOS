@@ -20,6 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--question", required=True)
     run.add_argument("--paper", action="append", help="指定全文研究的 arXiv ID 或 DOI，可重复使用")
     run.add_argument("--allow-open-pdf", action="store_true", help="允许下载缺失的开放 PDF")
+    run.add_argument("--adaptive-study", action="store_true", help="为指定论文试用动态选段与补检")
     run.add_argument("--max-tools", type=int, help="检索尝试次数上限")
     run.add_argument("--max-models", type=int, help="模型请求次数上限")
     run.add_argument("--max-tokens", type=int, help="模型 Token 预留上限")
@@ -152,6 +153,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ConfigError("--paper 仅适用于 --mode live")
             if args.allow_open_pdf and not args.paper:
                 raise ConfigError("--allow-open-pdf 需要同时使用 --paper")
+            if args.adaptive_study and not args.paper:
+                raise ConfigError("--adaptive-study 需要同时使用 --paper")
             if args.max_context is not None and not args.paper:
                 raise ConfigError("--max-context 需要同时使用 --paper")
             study_sources: tuple[PaperTool, ...] = ("search_arxiv",)
@@ -162,6 +165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     identifiers=tuple(args.paper),
                     sources=study_sources,
                     allow_download=args.allow_open_pdf,
+                    adaptive=args.adaptive_study,
                     max_context_tokens=args.max_context,
                 )
                 if args.paper
@@ -215,7 +219,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
                     hostname = urlsplit(settings.llm_base_url).hostname or ""
                     destinations[hostname] = (
-                        "问题、论文标题、检索到的正文片段和引用复核内容"
+                        "问题、论文标题、命中的正文和表格片段，以及引用复核内容"
                         if paper_study
                         else "问题、任务、摘要片段和引用复核内容"
                     )

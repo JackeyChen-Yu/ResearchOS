@@ -14,6 +14,10 @@
 
 本轮 Phase 12 的两个公开双篇题已用完预览的 **8 次 DeepSeek 请求**。ReAct / Reflexion 生成完成报告，Transformer / ViT 在单轮内生成部分报告，缺少 ViT 主实验的数值与训练资源。两次各有 8 条引用核对到原件。记录见[路线图验收](docs/roadmap.md#验收记录)。
 
+Phase 13 的对照及修复回归已用完预览的 **32 次 DeepSeek 请求**。已修复长共现查询、补查提前停止和不完整报告误标。ViT 表格仍会在选段时丢失，修复版待新题独立对照。记录见[Phase 13 验证](docs/phase13-validation.md)。
+
+论文库的 [PDF 结构化解析](README.md#pdf-结构化解析) 已接入全文研究。Agent 可检索已解析的表格并在核验时回查同版本原页，任务恢复沿用已登记的片段。
+
 | 待办 | 验收依据 |
 | --- | --- |
 | 补检与预算 | [共享用量](tests/test_usage_snapshot.py)和[未确认请求](tests/test_agent_replay.py) |

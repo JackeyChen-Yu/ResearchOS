@@ -39,6 +39,7 @@ const output = ref<'report' | 'literature' | 'study'>('report')
 const studyIdentifiers = ref('')
 const studyPapers = computed(() => studyIdentifiers.value.split(/\r?\n/).map(id => id.trim()).filter(Boolean))
 const allowOpenPdf = ref(false)
+const adaptiveStudy = ref(false)
 const firstDate = ref('')
 const lastDate = ref('')
 const paperSort = ref<'auto' | 'relevance' | 'recent' | 'citations'>('auto')
@@ -302,7 +303,7 @@ async function start() {
     const run = await submitRun('/api/runs', {
       question: question.value, mode: 'live', output: study ? 'report' : output.value, report_language: language.value,
       paper_study: study ? {
-        identifiers: studyPapers.value, allow_download: allowOpenPdf.value,
+        identifiers: studyPapers.value, allow_download: allowOpenPdf.value, adaptive: adaptiveStudy.value || undefined,
         sources: [profile.value?.arxiv_enabled ? 'search_arxiv' : null,
           profile.value?.openalex_enabled ? 'search_openalex' : null].filter(Boolean),
       } : undefined,
@@ -316,6 +317,7 @@ async function start() {
     if (study) {
       studyIdentifiers.value = ''
       allowOpenPdf.value = false
+      adaptiveStudy.value = false
     }
     firstDate.value = lastDate.value = ''
     if (view.value === 'research' && !selected.value) await chooseRun(run.run_id)
@@ -543,6 +545,7 @@ onUnmounted(() => {
                 <label>模型请求上限<input v-model.number="maxModels" type="number" min="4" :max="config?.max_model_calls ?? 24" required></label>
               </div>
               <label class="check-row"><input v-model="needsApproval" type="checkbox">补检前等待我的批准</label>
+              <label v-if="output === 'study'" class="check-row"><input v-model="adaptiveStudy" type="checkbox">使用动态研究策略（实验）</label>
             </details>
             <div class="start-row">
               <span v-if="modelReady" class="muted">最多 {{ maxModels }} 次模型请求，可能产生费用。</span>

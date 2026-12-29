@@ -134,7 +134,7 @@ class Researcher:
             if exc.code == "replay_mismatch":
                 raise
             if exc.code == "unknown_operation":
-                # observe() may get the same code from a non-model paper search.
+                # A paper tool can also return unknown_operation without a model call.
                 return {"error": "researcher_unconfirmed"}
             if (
                 exc.code == "blocked_by_unconfirmed"
@@ -317,12 +317,6 @@ class Researcher:
             )
             return {"hits": hits}
 
-    def observe(self, state: WorkerState) -> WorkerState:
-        reply = state.get("paper_result")
-        if reply is not None and reply.error_code:
-            return {"error": reply.error_code}
-        return {}
-
     def submit(self, state: WorkerState) -> WorkerOutput:
         task_id = state["job"].task.id
         reply = state.get("paper_result")
@@ -332,7 +326,7 @@ class Researcher:
             papers=reply.data if reply else (),
             local_calls=int("hits" in state),
             external_calls=state.get("external_calls", 0),
-            error=state.get("error"),
+            error=reply.error_code if reply and reply.error_code else state.get("error"),
         )
         self.trace.emit(
             "researcher",
@@ -343,17 +337,23 @@ class Researcher:
         )
         return {"outcomes": {task_id: outcome}}
 
-    def compile(self) -> CompiledStateGraph[WorkerState, None, WorkerInput, WorkerOutput]:
+    def compile(
+        self, *, legacy_observe: bool = False
+    ) -> CompiledStateGraph[WorkerState, None, WorkerInput, WorkerOutput]:
         graph = StateGraph(WorkerState, input_schema=WorkerInput, output_schema=WorkerOutput)
         graph.add_node("select", self.select)
         graph.add_node("validate", self.validate)
         graph.add_node("execute", self.execute)
-        graph.add_node("observe", self.observe)
         graph.add_node("submit", self.submit)
         graph.add_edge(START, "select")
         graph.add_edge("select", "validate")
         graph.add_edge("validate", "execute")
-        graph.add_edge("execute", "observe")
-        graph.add_edge("observe", "submit")
+        if legacy_observe:
+            # Older checkpoints can be waiting on this node between execute and submit.
+            graph.add_node("observe", lambda _: {})
+            graph.add_edge("execute", "observe")
+            graph.add_edge("observe", "submit")
+        else:
+            graph.add_edge("execute", "submit")
         graph.add_edge("submit", END)
         return graph.compile()

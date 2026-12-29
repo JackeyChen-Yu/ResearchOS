@@ -19,7 +19,7 @@ const candidates = ref<Candidate[]>([])
 const selected = ref<string[]>([])
 const busy = ref(false)
 const error = ref('')
-const ready = computed(() => candidates.value.some(paper =>
+const eligible = computed(() => candidates.value.filter(paper =>
   paper.sha256 && (paper.version_matches || selected.value.includes(paper.library_id)),
 ))
 
@@ -43,13 +43,11 @@ function openLibrary(id = '') {
 }
 
 async function start() {
-  if (busy.value || submissionLocked.value || !ready.value || !props.model || !dialog.value?.open) return
+  if (busy.value || submissionLocked.value || !eligible.value.length || !props.model || !dialog.value?.open) return
   busy.value = true
   error.value = ''
   try {
-    const choices = Object.fromEntries(candidates.value
-      .filter(paper => paper.sha256 && (paper.version_matches || selected.value.includes(paper.library_id)))
-      .map(paper => [paper.library_id, paper.sha256]))
+    const choices = Object.fromEntries(eligible.value.map(paper => [paper.library_id, paper.sha256]))
     const run = await submitRun(`/api/runs/${props.runId}/continue-study`, { allow_external: true, choices })
     if (!run) return
     dialog.value?.close()
@@ -66,7 +64,7 @@ async function start() {
   <dialog ref="dialog" class="confirm-dialog" aria-labelledby="study-sources-title">
     <form @submit.prevent="start">
       <h2 id="study-sources-title">继续原研究</h2>
-      <p>沿用原问题、已取得的证据和剩余额度。相关正文将发送至原模型服务，可能产生费用。</p>
+      <p>沿用原问题、已取得的证据和剩余额度。相关正文和表格片段将发送至原模型服务，可能产生费用。</p>
       <ul v-if="candidates.length">
         <li v-for="paper in candidates" :key="paper.identifier">
           <p>{{ paper.title }} · {{ paper.identifier }}</p>
@@ -85,7 +83,7 @@ async function start() {
       <div class="control-actions">
         <button type="button" class="button secondary" :disabled="busy" @click="openLibrary()">打开论文库</button>
         <button type="button" class="button secondary" :disabled="busy" @click="dialog?.close()">关闭</button>
-        <button type="submit" class="button primary" :disabled="busy || !ready || !model || submissionLocked">确认并继续</button>
+        <button type="submit" class="button primary" :disabled="busy || !eligible.length || !model || submissionLocked">确认并继续</button>
       </div>
     </form>
   </dialog>

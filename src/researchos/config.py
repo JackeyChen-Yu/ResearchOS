@@ -39,11 +39,12 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     openalex_api_key: SecretStr = SecretStr("")
     tavily_api_key: SecretStr = SecretStr("")
-    enable_web: bool = False
     enable_long_term_memory: bool = False
     enable_remote_tracing: bool = False
     embedding_model_dir: Path | None = None
     reranker_model_dir: Path | None = None
+    docling_executable: Path | None = None
+    docling_model_dir: Path | None = None
     max_tool_calls: ToolBudget = MAX_TOOL_CALLS
     max_model_calls: ModelBudget = MAX_MODEL_CALLS
     max_estimated_tokens: TokenBudget = DEFAULT_TOKEN_BUDGET

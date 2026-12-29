@@ -21,6 +21,8 @@ class PDFPage(Contract):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     page: int = Field(ge=1)
     total: int = Field(ge=1)
+    table_index: int | None = Field(None, ge=1, exclude_if=lambda value: value is None)
+    native_table_text: bool = Field(False, exclude_if=lambda value: not value)
 
 
 class Fixture(Contract):
@@ -163,9 +165,18 @@ class LocalCorpus:
     ) -> None:
         from researchos.tools.pdf_index import PDFIndex
 
-        self.documents = tuple(documents)
+        # Keep the same order when table excerpts are restored from a run checkpoint.
+        tables = tuple(doc for doc in documents if doc.pdf and doc.pdf.table_index is not None)
+        self.pdf_tables = tables
+        self.documents = (
+            (*[doc for doc in documents if not doc.pdf or doc.pdf.table_index is None], *tables)
+            if tables
+            else tuple(documents)
+        )
         self.is_paper = bool(documents) and all(doc.source_type == "paper" for doc in documents)
-        self.pdf_index = PDFIndex(documents, check=check) if any(d.pdf for d in documents) else None
+        self.pdf_index = (
+            PDFIndex(self.documents, check=check) if any(d.pdf for d in self.documents) else None
+        )
         self.index: HybridIndex | None = None
         if len({document.id for document in documents}) != len(documents):
             raise ValueError("语料中有重复的文档 ID")

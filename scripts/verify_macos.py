@@ -56,7 +56,6 @@ def verification_environment(data: Path, models: Path | None = None) -> dict[str
         "ENABLE_REMOTE_TRACING": "false",
         "LANGSMITH_TRACING": "false",
         "LANGCHAIN_TRACING_V2": "false",
-        "ENABLE_WEB": "false",
         "ENABLE_LONG_TERM_MEMORY": "false",
     }
     if os.name == "nt":

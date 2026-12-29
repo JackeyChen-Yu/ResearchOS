@@ -347,6 +347,13 @@ struct NativeProbe {
             precondition(!session.isAttachment(item.url, status: 200, disposition: "attachmentXYZ"))
             precondition(!session.isAttachment(item.url, status: 200, disposition: "inline"))
         }
+        let paper = String(repeating: "a", count: 32)
+        let digest = String(repeating: "b", count: 64)
+        let structure = "http://127.0.0.1:37001/api/library/\(paper)/structure"
+        for format in ["json", "md"] {
+            let url = URL(string: "\(structure)/export?sha256=\(digest)&format=\(format)")
+            precondition(session.isAttachment(url, status: 200, disposition: "attachment"))
+        }
         for url in [
             "https://127.0.0.1:37001/api/library/export",
             "http://127.0.0.1:37002/api/library/export",
@@ -355,6 +362,9 @@ struct NativeProbe {
             "http://127.0.0.1:37001/api/config",
             "http://127.0.0.1:37001/api/runs/example/report?format=json",
             "http://127.0.0.1:37001/api/library/example/pdf?download=false",
+            "\(structure)/export?sha256=invalid&format=json",
+            "\(structure)/export?sha256=\(digest)&format=html",
+            "\(structure)?sha256=\(digest)&format=json",
             "file:///tmp/example",
         ] {
             precondition(!session.isExport(URL(string: url)))

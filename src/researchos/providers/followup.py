@@ -1,17 +1,14 @@
 """Single-call follow-ups, independent of the completed research job's call ledger."""
 
 import re
-from time import monotonic
-from urllib.parse import urlsplit
 
-import httpx
 from pydantic import Field, StrictInt
 
 from researchos.config import Settings
 from researchos.contracts import Contract
 from researchos.conversation import Context, Turn
 from researchos.persistence.redact import Redactor
-from researchos.providers.chat import ModelError, request_completion
+from researchos.providers.chat import ModelError, request_interaction
 
 INSTRUCTION = (
     "你是 ResearchOS 的研究助手。用最新问题的语言直接回答最后一条消息的 question。"
@@ -32,27 +29,10 @@ class Answer(Contract):
 
 def model_reply(context: Context, settings: Settings, redactor: Redactor) -> Turn:
     data: dict[str, object] = {
-        "model": settings.llm_model,
         "messages": [{"role": "system", "content": INSTRUCTION}, *context.messages],
-        "temperature": 0,
-        "max_tokens": 1600,
         "response_format": {"type": "json_object"},
     }
-    if urlsplit(settings.llm_base_url).hostname == "api.deepseek.com":
-        data["thinking"] = {"type": "disabled"}
-    cleaned = redactor.value(data)
-    assert isinstance(cleaned, dict)
-    with httpx.Client(trust_env=False, follow_redirects=False) as client:
-        completion = request_completion(
-            client,
-            settings.llm_base_url.rstrip("/") + "/chat/completions",
-            settings.llm_api_key.get_secret_value().strip(),
-            cleaned,
-            monotonic() + min(30, settings.max_active_seconds),
-        )
-    if not completion.choices or completion.choices[0].finish_reason != "stop":
-        raise ModelError("incomplete_output")
-    message = completion.choices[0].message
+    message, usage = request_interaction(settings, data, redactor=redactor)
     if message.tool_calls:
         raise ModelError("unexpected_tool")
     result = Answer.model_validate_json(message.content or "")
@@ -70,6 +50,6 @@ def model_reply(context: Context, settings: Settings, redactor: Redactor) -> Tur
         citations=citations,
         context_turns=context.context_turns,
         model=redactor.text(settings.llm_model),
-        input_tokens=completion.usage.prompt_tokens if completion.usage else None,
-        output_tokens=completion.usage.completion_tokens if completion.usage else None,
+        input_tokens=usage.prompt_tokens if usage else None,
+        output_tokens=usage.completion_tokens if usage else None,
     )

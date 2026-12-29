@@ -47,13 +47,18 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 export PYINSTALLER_CONFIG_DIR="$work/pyinstaller-cache"
-uv sync --frozen --all-groups --extra retrieval --python 3.12
-python="$root/.venv/bin/python"
+# Use the target's wheel tags in a fresh environment. Wheels already installed on
+# the build host can require a newer macOS even when their versions match the lock.
+python_request="$(uv python find 3.12 2>/dev/null || printf '%s\n' '3.12')"
+MACOSX_DEPLOYMENT_TARGET=14.0 UV_PROJECT_ENVIRONMENT="$work/venv" \
+  uv sync --frozen --no-dev --extra retrieval --python "$python_request" \
+    --python-platform aarch64-apple-darwin
+python="$work/venv/bin/python"
 version="$("$python" -c 'from scripts.audit_package import ROOT, project_version; print(project_version(ROOT))')"
 disk="ResearchOS-$version-macOS-arm64.dmg"
 require_new "$disk"
 require_new "$disk.sha256"
-uv pip install --target "$work/deps" --requirements macos/build-requirements.txt
+uv pip install --python "$python" --target "$work/deps" --requirements macos/build-requirements.txt
 npm --prefix web ci --prefer-offline --no-audit --no-fund
 npm --prefix web run build
 "$python" scripts/audit_package.py --web web/dist

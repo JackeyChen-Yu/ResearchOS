@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from io import BytesIO
 
-from researchos.contracts import Evidence, SearchArgs, TaskResult
+from researchos.contracts import Evidence, SearchArgs, Task, TaskResult
 from researchos.evidence.ledger import pdf_page_identity, span_evidence_id
 from researchos.tools.fulltext import FullTextError, validate_pdf
 from researchos.tools.local import Fixture, Hit, RankedSearch, Ranking
@@ -15,6 +15,7 @@ from researchos.tools.ranking import BM25
 
 EXTRACTION_VERSION = 1
 CONTEXT_POLICY = "pdf-rank-then-coverage-v2"
+STUDY_CONTEXT_POLICY = "pdf-task-and-table-coverage-v1"
 MAX_PAGES = 300
 MAX_TEXT = 1_200_000
 WINDOW = 900
@@ -27,6 +28,14 @@ _HEADING = re.compile(
     r"摘要|引言|相关工作|实验设置|方法|实验结果|讨论|结论|参考文献))$",
     re.MULTILINE,
 )
+_QUANTITATIVE_GOAL = re.compile(
+    r"数值|资源|预算|准确率|得分|指标|(?:\b(?:accuracy|score|budget|compute|"
+    r"measurements?|metrics?|throughput|latency|resources?|numeric(?:al)?)\b)",
+    re.IGNORECASE,
+)
+_TABLE = re.compile(r"(?:\btable\s+|表\s*)[A-Z]?\d+\b", re.IGNORECASE)
+_MEASUREMENT = re.compile(r"\d+\.\d+|\d+\s*%|±\s*\d")
+_RESOURCE = re.compile(r"\b(?:core|gpu|tpu)[\s-]*(?:hours?|days?)\b", re.IGNORECASE)
 
 
 @contextmanager
@@ -119,18 +128,61 @@ class Passage:
     evidence_id: str
 
 
-def cover_papers(order: Sequence[int], passages: Sequence[Passage]) -> list[int]:
-    """Promote the first result of each paper, retaining the order of all others."""
+def cover_papers(
+    order: Sequence[int],
+    passages: Sequence[Passage],
+    *,
+    matched: Mapping[int, list[str]] | None = None,
+) -> list[int]:
+    """Keep an initial result per paper, then a table with strong term coverage where available."""
     first: dict[str, int] = {}
     others: list[int] = []
+    tables: dict[str, int] = {}
+    native: dict[tuple[str, int, int], int] = {}
     for i in order:
         pdf = passages[i].doc.pdf
         assert pdf
-        if pdf.paper_id in first:
-            others.append(i)
-        else:
+        if pdf.paper_id not in first:
             first[pdf.paper_id] = i
-    return [*first.values(), *others]
+            continue
+        others.append(i)
+        if not matched or pdf.table_index is None:
+            continue
+        top = first[pdf.paper_id]
+        top_page = passages[top].doc.pdf
+        assert top_page
+        count = len(matched.get(i, ()))
+        if count < max(2, min(3, len(matched.get(top, ())))):
+            continue
+        if pdf.native_table_text:
+            key = (pdf.paper_id, pdf.page, pdf.table_index)
+            previous = native.get(key)
+            if previous is None or count > len(matched.get(previous, ())):
+                native[key] = i
+        if top_page.table_index is not None:
+            continue
+        previous = tables.get(pdf.paper_id)
+        if previous is None or count > len(matched.get(previous, ())):
+            tables[pdf.paper_id] = i
+    promoted: set[int] = set()
+    if matched:
+        for paper, top in first.items():
+            best = tables.get(paper, top)
+            pdf = passages[best].doc.pdf
+            assert pdf
+            if pdf.table_index is None or (best == top and pdf.native_table_text):
+                continue
+            original = native.get((paper, pdf.page, pdf.table_index))
+            if original is not None and len(matched.get(original, ())) >= len(
+                matched.get(best, ())
+            ):
+                best = original
+            promoted.add(best)
+    return [
+        *first.values(),
+        *[i for i in others if i in promoted],
+        *[i for i in others if i not in promoted],
+    ]
 
 
 def pdf_context_limit(paper_count: int) -> int:
@@ -138,15 +190,62 @@ def pdf_context_limit(paper_count: int) -> int:
 
 
 def select_pdf_evidence(
-    entries: Sequence[Evidence], results: Sequence[TaskResult], limit: int
+    entries: Sequence[Evidence],
+    results: Sequence[TaskResult],
+    limit: int,
+    *,
+    preferred: Sequence[str] = (),
 ) -> tuple[Evidence, ...]:
     by_id = {item.evidence_id: item for item in entries}
     owners = {item.evidence_id: item.source_id for item in entries}
-    return tuple(by_id[key] for key in select_pdf_ids(owners, results, limit))
+    return tuple(by_id[key] for key in select_pdf_ids(owners, results, limit, preferred=preferred))
+
+
+def study_context_priorities(
+    entries: Sequence[Evidence],
+    tasks: Sequence[tuple[Task, TaskResult]],
+    *,
+    structured_only: bool = False,
+) -> tuple[str, ...]:
+    """Reserve returned evidence per task, including measurable results where requested."""
+    by_id = {item.evidence_id: item for item in entries}
+    tables: dict[str, int] = {}
+    for item in entries:
+        span = item.exact_span
+        values = len(_MEASUREMENT.findall(span))
+        if item.locator.table_index is not None:
+            tables[item.evidence_id] = 8 + min(values, 6) + 2 * bool(_RESOURCE.search(span))
+        elif not structured_only and values >= 2 and _TABLE.search(span):
+            tables[item.evidence_id] = min(values, 6) + 2 * bool(_RESOURCE.search(span))
+
+    representatives: list[str] = []
+    measurements: list[str] = []
+    for task, result in tasks:
+        groups: dict[str, list[str]] = {}
+        for key in result.evidence_ids:
+            if excerpt := by_id.get(key):
+                groups.setdefault(excerpt.source_id, []).append(key)
+        goal = f"{task.objective} {task.acceptance}"
+        quantitative = _QUANTITATIVE_GOAL.search(goal) is not None or (
+            structured_only and ("结果" in goal or "result" in goal.casefold())
+        )
+        for hits in groups.values():
+            representatives.append(hits[0])
+            if quantitative:
+                winner = max(hits, key=lambda key: tables.get(key, 0))
+                if winner in tables:
+                    measurements.append(winner)
+    if structured_only and not measurements:
+        return ()
+    return tuple(dict.fromkeys((*measurements, *representatives)))
 
 
 def select_pdf_ids(
-    owners: Mapping[str, str], results: Sequence[TaskResult], limit: int
+    owners: Mapping[str, str],
+    results: Sequence[TaskResult],
+    limit: int,
+    *,
+    preferred: Sequence[str] = (),
 ) -> tuple[str, ...]:
     """Interleave by rank across queries, reserving document coverage once per context."""
     if limit <= 0:
@@ -162,6 +261,8 @@ def select_pdf_ids(
                 rank = result.relevance_ranks[i] if ranked else i + 1
                 positions.append((rank, task, key))
     order = dict.fromkeys(key for _, _, key in sorted(positions))
+    if preferred:
+        order = dict.fromkeys((*(key for key in preferred if key in order), *order))
     first: dict[str, str] = {}
     for key in order:
         first.setdefault(owners[key], key)
@@ -194,6 +295,12 @@ class PDFIndex:
             self.titles[key] = doc.title
             # Windows share one immutable page snapshot, even across concurrent searches.
             _, _, snapshot_id = pdf_page_identity(doc)
+            if doc.pdf.table_index is not None:
+                label = (
+                    "PDF 表格 · 原生文字" if doc.pdf.native_table_text else "PDF 表格 · 版面重建"
+                )
+                self._add(doc, snapshot_id, 0, len(doc.text), label, check)
+                continue
             section = headings.get(key)
             left = 0
             for match in _HEADING.finditer(doc.text):
@@ -213,7 +320,12 @@ class PDFIndex:
         section: str | None,
         check: Callable[[], None] | None,
     ) -> None:
-        for start, end in windows(doc.text, left, stop):
+        spans = (
+            ((left, stop),)
+            if doc.pdf and doc.pdf.table_index is not None
+            else windows(doc.text, left, stop)
+        )
+        for start, end in spans:
             if check:
                 check()
             tokens = list(terms(doc.text[start:end]))
@@ -251,7 +363,7 @@ class PDFIndex:
                 i for i in raw if (pdf := self.passages[i].doc.pdf) and pdf.paper_id in paper_ids
             ]
         ranks = {idx: pos for pos, idx in enumerate(raw, 1)} if len(self.versions) > 1 else {}
-        ordered = cover_papers(raw, self.passages)
+        ordered = cover_papers(raw, self.passages, matched=matched)
         ids = tuple(self.passages[i].evidence_id for i in ordered)
         hits = tuple(
             Hit(

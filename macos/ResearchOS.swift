@@ -30,6 +30,16 @@ struct EngineSession: Decodable {
               let parts = URLComponents(url: candidate, resolvingAgainstBaseURL: false) else { return false }
         let path = parts.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false)
         if parts.percentEncodedPath == "/api/library/export" { return true }
+        if path.count == 6, path[0].isEmpty, path[1] == "api", path[2] == "library",
+           path[4] == "structure", path[5] == "export" {
+            let hex = Set("0123456789abcdef".utf8)
+            let query = parts.queryItems ?? []
+            guard query.count == 2, let digest = query.first(where: { $0.name == "sha256" })?.value,
+                  let format = query.first(where: { $0.name == "format" })?.value else { return false }
+            return path[3].utf8.count == 32 && path[3].utf8.allSatisfy(hex.contains) &&
+                digest.utf8.count == 64 && digest.utf8.allSatisfy(hex.contains) &&
+                (format == "json" || format == "md")
+        }
         guard path.count == 5, path[0].isEmpty, path[1] == "api", !path[3].isEmpty,
               parts.queryItems?.contains(URLQueryItem(name: "download", value: "true")) == true else { return false }
         return (path[2] == "runs" && path[4] == "report") ||

@@ -6,6 +6,7 @@ const labels: Record<string, string> = {
   failed: '执行失败', empty: '无命中', skipped: '已跳过', pending: '待执行',
   evidence_sufficient: '证据充分', no_new_strategy: '没有新的补检策略',
   model_budget: '剩余模型额度不足以继续研究', token_budget: '剩余 Token 预算不足',
+  unresolved_requirements: '部分研究条件仍待核对',
   context_budget: '单次输入超过上下文预算',
   review_failed: '证据审查未能完成', supplement: '继续补检',
   writer_failed: '报告写作未能完成',
@@ -45,6 +46,9 @@ export const eventLabels: Record<string, string> = {
   paper_study_local: '复用本机 PDF', paper_study_downloaded: '开放全文就绪',
   paper_study_duplicate: '合并重复论文', paper_study_missing: '缺少可用全文',
   paper_study_continued: '继续原研究',
+  study_action_selected: '调整研究行动',
+  study_revision_rejected: '保留已核验的上一版',
+  study_coverage_checked: '核对研究问题覆盖',
 }
 export const significant = new Set(Object.keys(eventLabels))
 export const label = (value: string): string => labels[value] ?? value

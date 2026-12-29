@@ -20,6 +20,7 @@ from researchos.contracts import (
     PaperTool,
     Plan,
     Report,
+    ReportDraft,
     Request,
     Review,
     SearchArgs,
@@ -37,7 +38,10 @@ from researchos.persistence.memory import Memory, Scope, keywords
 from researchos.persistence.redact import Redactor
 from researchos.persistence.run import RunStore, exclusive_run
 from researchos.providers.chat import ChatClient, ModelError
-from researchos.providers.library import COMPARISON_PROMPT_VERSION, LibraryAdapter
+from researchos.providers.library import (
+    COMPARISON_PROMPT_VERSION,
+    LibraryAdapter,
+)
 from researchos.providers.offline import ResearchAdapter, RuleAdapter
 from researchos.providers.papers import PAPER_TOOLS, PROMPT_VERSION, LiveAdapter, PapersAdapter
 from researchos.publication_dates import relative_publication_dates
@@ -46,7 +50,7 @@ from researchos.tools.hybrid import profile
 from researchos.tools.inference import inference_fields, recorded_inference
 from researchos.tools.local import Fixture, LocalCorpus, RankedSearch
 from researchos.tools.papers import PaperTools
-from researchos.tools.pdf_index import CONTEXT_POLICY
+from researchos.tools.pdf_index import CONTEXT_POLICY, STUDY_CONTEXT_POLICY
 
 type Decision = Literal["approve", "deny"]
 FIXTURES = TypeAdapter(list[Fixture])
@@ -116,6 +120,31 @@ def _clean_corpus(
         ]
     cleaned = FIXTURES.validate_python(redactor.value(FIXTURES.dump_python(documents, mode="json")))
     return corpus if tuple(cleaned) == corpus.documents else LocalCorpus(cleaned)
+
+
+def _pdf_index_state(corpus: LocalCorpus) -> dict[str, object]:
+    assert corpus.pdf_index is not None
+    return {
+        "pdf_versions": corpus.pdf_index.versions,
+        "pdf_titles": corpus.pdf_index.titles,
+        "pdf_index_sha256": corpus.pdf_index_fingerprint(),
+        "pdf_tables": FIXTURES.dump_python(list(corpus.pdf_tables), mode="json"),
+    }
+
+
+def _saved_pdf_tables(store: RunStore, versions: dict[str, str]) -> list[Fixture]:
+    try:
+        tables = FIXTURES.validate_json(store.get("pdf_tables") or "[]")
+        if all(
+            doc.pdf is not None
+            and doc.pdf.table_index is not None
+            and versions.get(doc.pdf.paper_id) == doc.pdf.sha256
+            for doc in tables
+        ):
+            return tables
+    except ValueError:
+        pass
+    raise ValueError("PDF 表格快照与原研究不一致，请核对原记录或新建研究")
 
 
 def execute(
@@ -241,9 +270,7 @@ def execute(
         if request.mode == "live" and settings:
             store.put("model_identity", model_identity(settings))
         if corpus and corpus.pdf_index:
-            store.put("pdf_versions", corpus.pdf_index.versions)
-            store.put("pdf_titles", corpus.pdf_index.titles)
-            store.put("pdf_index_sha256", corpus.pdf_index_fingerprint())
+            store.put_many(_pdf_index_state(corpus))
         elif corpus is not None:
             store.put("corpus", FIXTURES.dump_python(list(corpus.documents), mode="json"))
         write_json(directory / "request.json", request.model_dump(mode="json"))
@@ -277,15 +304,15 @@ def initialize_study(
     cleaned = Request.model_validate(redactor_for(settings).value(request.model_dump(mode="json")))
     if cleaned.paper_study != request.paper_study:
         raise ValueError("论文标识包含敏感信息，请核对输入")
-    assert cleaned.paper_study
-    if cleaned.paper_study.max_context_tokens is None:
-        cleaned = cleaned.model_copy(
-            update={
-                "paper_study": cleaned.paper_study.model_copy(
-                    update={"max_context_tokens": 24_000},
-                )
-            }
-        )
+    study = cleaned.paper_study
+    assert study
+    study = study.model_copy(
+        update={
+            "max_context_tokens": study.max_context_tokens or 24_000,
+            "adaptive_revision": (study.adaptive_revision or 4) if study.adaptive else None,
+        }
+    )
+    cleaned = cleaned.model_copy(update={"paper_study": study})
     store.put("thread_id", str(uuid4()))
     store.put("model_identity", model_identity(settings))
     store.put("request", cleaned.model_dump(mode="json"))
@@ -344,11 +371,13 @@ def drive_study(
     corpus = _clean_corpus(corpus, redactor)
     assert corpus.pdf_index
     request = request.model_copy(update={"library_ids": tuple(corpus.pdf_index.versions)})
-    store.put("retriever", profile(request.retrieval))
-    store.put("pdf_versions", corpus.pdf_index.versions)
-    store.put("pdf_titles", corpus.pdf_index.titles)
-    store.put("pdf_index_sha256", corpus.pdf_index_fingerprint())
-    store.put("request", request.model_dump(mode="json"))
+    store.put_many(
+        {
+            **_pdf_index_state(corpus),
+            "retriever": profile(request.retrieval),
+            "request": request.model_dump(mode="json"),
+        }
+    )
     return drive(
         directory,
         store,
@@ -394,15 +423,16 @@ def continue_study(
             for paper in papers
             if paper.status in ("local", "downloaded") and paper.library_id and paper.sha256
         }
-        original_titles = json.loads(store.get("pdf_titles") or "{}")
         redactor = redactor_for(settings)
+        original_titles: dict[str, str] = {}
+        tables: list[Fixture] = []
         try:
             if request.library_ids:
-                original = _clean_corpus(
-                    library.corpus(request.library_ids), redactor, original_titles
+                _, original_titles, tables = _restore_pdf_corpus(
+                    library, request.library_ids, store, redactor, manifest
                 )
-                _check_pdf_index(original, store, manifest)
-            corpus = library.corpus(tuple(versions))
+            fresh = library.corpus(tuple(versions), table_papers=added)
+            corpus = LocalCorpus([*tables, *fresh.documents]) if tables else fresh
         except PaperMissing:
             raise ValueError("研究所需的 PDF 已移除，请恢复相同版本后继续") from None
         if not corpus.pdf_index or corpus.pdf_index.versions != versions:
@@ -443,9 +473,7 @@ def continue_study(
                 "study_continuation_plan": plan.model_dump(mode="json") if plan else None,
                 "study_prior_report": report.model_dump(mode="json"),
                 "study_papers": STUDY_RESULTS.dump_python(papers, mode="json"),
-                "pdf_versions": versions,
-                "pdf_titles": corpus.pdf_index.titles,
-                "pdf_index_sha256": corpus.pdf_index_fingerprint(),
+                **_pdf_index_state(corpus),
                 "retriever": profile(request.retrieval),
                 "cancelled": False,
                 "study_approval_wait": waited,
@@ -512,6 +540,32 @@ def _check_pdf_index(corpus: LocalCorpus, store: RunStore, manifest: dict[str, o
     raise ValueError("PDF 分页、片段或检查点与原研究不一致，请核对原记录或新建研究")
 
 
+def _restore_pdf_corpus(
+    library: Library,
+    paper_ids: tuple[str, ...],
+    store: RunStore,
+    redactor: Redactor,
+    manifest: dict[str, object],
+) -> tuple[LocalCorpus, dict[str, str], list[Fixture]]:
+    versions = json.loads(store.get("pdf_versions") or "{}")
+    titles = json.loads(store.get("pdf_titles") or "{}")
+    corpus = library.corpus(paper_ids)
+    tables = _saved_pdf_tables(store, versions)
+    if tables:
+        corpus = LocalCorpus([*corpus.documents, *tables])
+    if not corpus.pdf_index or corpus.pdf_index.versions != versions:
+        raise ValueError("所选 PDF 已更换，请使用当前文件新建研究")
+    if (
+        not isinstance(titles, dict)
+        or titles.keys() != corpus.pdf_index.titles.keys()
+        or not all(isinstance(title, str) and title.strip() for title in titles.values())
+    ):
+        raise ValueError("PDF 标题记录与原研究不一致，请核对原记录或新建研究")
+    corpus = _clean_corpus(corpus, redactor, titles)
+    _check_pdf_index(corpus, store, manifest)
+    return corpus, titles, tables
+
+
 def resume_run(
     run_id: str,
     runs_dir: Path,
@@ -559,23 +613,16 @@ def resume_run(
         local = store.get("corpus")
         corpus = LocalCorpus(FIXTURES.validate_json(local)) if local else None
         if request.library_ids:
-            versions = json.loads(store.get("pdf_versions") or "{}")
-            titles = json.loads(store.get("pdf_titles") or "{}")
             try:
-                library = Library(settings.researchos_data_dir)
-                corpus = library.corpus(request.library_ids)
+                corpus, _, _ = _restore_pdf_corpus(
+                    Library(settings.researchos_data_dir),
+                    request.library_ids,
+                    store,
+                    redactor_for(settings),
+                    {} if pending_study else manifest,
+                )
             except PaperMissing:
                 raise ValueError("所选 PDF 已移除，无法继续研究") from None
-            if not corpus.pdf_index or corpus.pdf_index.versions != versions:
-                raise ValueError("所选 PDF 已更换，请使用当前文件新建研究")
-            if (
-                not isinstance(titles, dict)
-                or titles.keys() != corpus.pdf_index.titles.keys()
-                or not all(isinstance(title, str) and title.strip() for title in titles.values())
-            ):
-                raise ValueError("PDF 标题记录与原研究不一致，请核对原记录或新建研究")
-            corpus = _clean_corpus(corpus, redactor_for(settings), titles)
-            _check_pdf_index(corpus, store, {} if pending_study else manifest)
         if request.retrieval != "baseline" and not (corpus and corpus.is_paper):
             raise ValueError("检查点缺少原论文语料，无法核实检索配置，请新建研究")
         if corpus and corpus.is_paper:
@@ -705,7 +752,11 @@ def drive(
                         update={"max_tools": request.max_tools - store.count("tool")}
                     )
                 selected = LibraryAdapter(
-                    chat, ledger.sources, pdf_request, corpus.pdf_index.titles
+                    chat,
+                    ledger.sources,
+                    pdf_request,
+                    corpus.pdf_index.titles,
+                    has_tables=bool(corpus.pdf_tables),
                 )
             else:
                 selected = LiveAdapter(
@@ -743,6 +794,9 @@ def drive(
     }
     if request.paper_study:
         meta["library_count"] = len(request.library_ids or ())
+        if request.paper_study.adaptive:
+            revision = request.paper_study.adaptive_revision or 1
+            meta["study_policy"] = f"pdf-adaptive-v{revision}"
         if corpus and corpus.pdf_index:
             meta["study_source_titles"] = corpus.pdf_index.titles
         study_revision = int(store.get("study_revision") or "0")
@@ -758,7 +812,10 @@ def drive(
             meta["pdf_budget_sha256"] = json.loads(budget)
         if saved_inference := store.get("inference"):
             meta["inference"] = json.loads(saved_inference)
-    with tracing_context(enabled=False), checkpointer(directory / "checkpoints.sqlite3") as saver:
+    checkpoint_path = directory / "checkpoints.sqlite3"
+    if not checkpoint_path.exists():
+        store.put("worker_graph_version", 2)
+    with tracing_context(enabled=False), checkpointer(checkpoint_path) as saver:
         saved_plan = store.get("initial_plan")
         workflow = Workflow(
             corpus,
@@ -769,7 +826,9 @@ def drive(
             paper_policy=policy,
             initial_plan=Plan.model_validate_json(saved_plan) if saved_plan else None,
         )
-        graph = compile_workflow(workflow, saver)
+        graph = compile_workflow(
+            workflow, saver, legacy_observe=store.get("worker_graph_version") is None
+        )
         previous = graph.get_state(config, subgraphs=True) if resuming else None
         if study_revision and (continuation := store.get("study_continuation_plan")) != "null":
             if continuation is None or previous is None:
@@ -790,6 +849,10 @@ def drive(
                         "repairs": 0,
                         "writer_error": None,
                         "comparison_issue": None,
+                        "study_action": None,
+                        "prior_verified": ReportDraft(),
+                        "study_unresolved": (),
+                        "prior_study_unresolved": (),
                     },
                     as_node="planner",
                 )
@@ -898,7 +961,7 @@ def drive(
             trace.emit("input", "run_started", f"开始 {request.mode} 研究")
             if corpus and corpus.pdf_index:
                 count = len(corpus.pdf_index.versions)
-                pages = len(corpus.documents)
+                pages = len({(d.pdf.paper_id, d.pdf.page) for d in corpus.documents if d.pdf})
                 total = sum(
                     {d.pdf.paper_id: d.pdf.total for d in corpus.documents if d.pdf}.values()
                 )
@@ -911,6 +974,7 @@ def drive(
                         "total_pages": total,
                         "papers": count,
                         "passages": len(corpus.pdf_index.passages),
+                        **({"table_passages": len(corpus.pdf_tables)} if corpus.pdf_tables else {}),
                     },
                 )
         write_json(directory / "manifest.json", {**meta, "status": "running"})
@@ -1021,8 +1085,18 @@ def publication_metadata(
         "stop_reason": report.stop_reason,
         "adapter": adapter,
         "tools": tool_names,
-        **({"context_policy": CONTEXT_POLICY} if comparison else {}),
-        "prompt_version": COMPARISON_PROMPT_VERSION
+        **(
+            {
+                "context_policy": STUDY_CONTEXT_POLICY
+                if meta.get("study_policy") == "pdf-adaptive-v4"
+                else CONTEXT_POLICY
+            }
+            if comparison
+            else {}
+        ),
+        "prompt_version": meta["study_policy"]
+        if "study_policy" in meta and chat
+        else COMPARISON_PROMPT_VERSION
         if comparison
         else PROMPT_VERSION
         if chat

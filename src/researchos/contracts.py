@@ -1,5 +1,6 @@
 from collections.abc import Iterator, Mapping
 from datetime import date, datetime
+from graphlib import CycleError, TopologicalSorter
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -62,6 +63,8 @@ class PaperStudy(Contract):
     )
     sources: tuple[PaperTool, ...] = Field(("search_arxiv",), max_length=2)
     allow_download: bool = False
+    adaptive: bool = Field(False, exclude_if=lambda value: not value)
+    adaptive_revision: Literal[2, 3, 4] | None = Field(None, exclude_if=lambda value: value is None)
     max_context_tokens: int | None = Field(
         None, ge=12_000, le=64_000, exclude_if=lambda v: v is None
     )
@@ -202,13 +205,10 @@ class Plan(Contract):
             raise ValueError("重复任务 ID")
         if any(needed - dependencies.keys() for needed in dependencies.values()):
             raise ValueError("未知任务依赖")
-        while dependencies:
-            ready = {key for key, needed in dependencies.items() if not needed}
-            if not ready:
-                raise ValueError("任务依赖成环")
-            dependencies = {
-                key: needed - ready for key, needed in dependencies.items() if key not in ready
-            }
+        try:
+            TopologicalSorter(dependencies).prepare()
+        except CycleError:
+            raise ValueError("任务依赖成环") from None
         return self
 
 
@@ -319,11 +319,14 @@ class Locator(Contract):
     end: int = Field(gt=0)
     page: int | None = Field(None, ge=1)
     section: str | None = None
+    table_index: int | None = Field(None, ge=1, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def nonempty_interval(self) -> Self:
         if self.end <= self.start:
             raise ValueError("证据区间必须满足 start < end")
+        if self.table_index is not None and self.page is None:
+            raise ValueError("表格证据必须有原 PDF 页码")
         return self
 
 
@@ -354,6 +357,13 @@ class Review(Contract):
     suggested_query: SearchArgs | None = None
     stop_recommendation: bool
     summary: str
+
+
+class StudyAction(Contract):
+    kind: Literal["write", "search", "reselect", "inspect_page"]
+    reason: str = Field(min_length=1, max_length=320)
+    library_ids: LibraryIDs | None = None
+    evidence_ids: tuple[str, ...] = Field((), max_length=6)
 
 
 class Claim(Contract):
@@ -459,6 +469,7 @@ StopReason = Literal[
     "approval_denied",
     "supplement_disabled",
     "incomplete_comparison",
+    "unresolved_requirements",
 ]
 
 

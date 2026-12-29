@@ -356,6 +356,14 @@ def depth_comparison(
     return {"hashes": [item["sha256"] for item in trials], "rows": rows}
 
 
+def write_report(template: Path, slot: str, data: object, output: Path) -> None:
+    html = template.read_text(encoding="utf-8")
+    require(html.count(slot) == 1)
+    payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+    with output.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(html.replace(slot, payload))
+
+
 def render(data: dict[str, Any]) -> str:
     template = TEMPLATE.read_text(encoding="utf-8")
     script = template.split("<script>")[1].split("</script>")[0]

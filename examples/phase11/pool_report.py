@@ -9,7 +9,7 @@ from typing import Any
 
 from probe_pool import HERE, METHODS, PROTOCOL_SHA, controls
 from probe_regression import K
-from view_probe import require
+from view_probe import require, write_report
 
 type Row = dict[str, Any]
 RECORD_SHA = "ab9b25bad905ecb71c7040db56841241089b1bcadfa6153ad15d4588b5b17d1d"
@@ -187,11 +187,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.replay:
             require(not args.replay.samefile(FILE) and args.replay.read_bytes() == raw)
         if args.output:
-            template = (HERE / "pool_view.html").read_text(encoding="utf8")
-            require(template.count(SLOT) == 1)
-            encoded = json.dumps(data, allow_nan=False, separators=(",", ":"))
-            with args.output.open("x", encoding="utf8", newline="\n") as f:
-                f.write(template.replace(SLOT, encoded.replace("<", r"\u003c")))
+            write_report(HERE / "pool_view.html", SLOT, data, args.output)
         if args.csv:
             export_csv(data, args.csv)
         print(

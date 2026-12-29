@@ -27,6 +27,7 @@ def test_compiled_graph_has_no_shortcuts_around_validation_or_merge(tmp_path):
         return {edge.source for edge in edges if edge.target == node}
 
     assert predecessors("researcher:execute") == {"researcher:validate"}
+    assert predecessors("researcher:submit") == {"researcher:execute"}
     assert predecessors("merge") == {"researcher:submit"}
     assert {edge.target for edge in edges if edge.source == "writer"} == {"verify"}
     # Critic can publish excerpts directly after an unconfirmed model operation.

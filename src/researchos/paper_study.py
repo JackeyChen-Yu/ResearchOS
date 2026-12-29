@@ -333,7 +333,9 @@ def prepare_study(
                 else:
                     # Previously completed work can still be reported when interrupted.
                     check_read = check if not saved else None
-                    corpus = library.corpus((library_id,), check=check_read)
+                    corpus = library.corpus(
+                        (library_id,), check=check_read, table_papers=(library_id,)
+                    )
                     if not corpus.pdf_index or corpus.pdf_index.versions != {library_id: sha256}:
                         raise LibraryConflict("论文库的 PDF 已更换，请核对原版本")
                     seen.add(library_id)

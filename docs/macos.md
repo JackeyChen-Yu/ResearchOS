@@ -6,7 +6,7 @@
 部署目标是 macOS 14 及更新版本的 Apple Silicon。当前构建为预览版，使用本地临时签名，尚未通过 Apple 公证。
 Gatekeeper 提示可参阅 Apple 的说明。[下载安装包](https://github.com/JackeyChen-Yu/ResearchOS/releases) · [在 Mac 上安全地打开应用](https://support.apple.com/102445)
 
-在「设置」保存模型 API 后，进入「新建研究」，输入问题并选择「研究报告」或「论文检索」。两种任务均使用自己连接的模型。
+在「设置」保存模型 API 后，进入「新建研究」，输入问题并选择「研究报告」「论文检索」或「指定论文全文研究」。指定论文的版本确认和续跑见[快速开始](roadmap.md#快速开始)。
 研究历史包含任务状态、报告与可核查的引用。Markdown 和 JSON 通过系统存储对话框导出。
 历史记录右侧的删除按钮会打开确认框。确认后删除该任务的报告、证据、追问和运行记录。删除正在执行的研究前，先停止任务并等待当前请求结束。
 键盘可用 ⌘, 打开设置、⌘N 新建研究、⌃⌘S 显示或隐藏边栏、⌘W 关闭窗口。
@@ -26,6 +26,8 @@ Gatekeeper 提示可参阅 Apple 的说明。[下载安装包](https://github.co
 点「阅读 PDF」后可上下连续滚动，用触控板双指捏合缩放，并从工具栏搜索全文。拖选文字再点「摘录选区」，右侧笔记会显示来源页码。可在「解读选区」中查看原文，再点「开始解读」发送预览中的原文、页码和问题。没有文本层的扫描页面支持滚动和缩放。
 
 点「保存修改」后可导出全库 RIS 和 Markdown 笔记。切换条目时会尝试保存修改，退出应用前请确认已保存。PDF 通过「导出 PDF」单独另存。文件菜单中的「打开数据目录」可以找到 `library.sqlite3`。论文副本、书目信息、阅读进度和笔记均保存在这个未加密的本机数据库中，请在退出应用后备份。
+
+在论文详情展开「结构化解析」，可以在本机查找表格内容、打开原页并导出 Markdown 或 JSON。安装解析器和本机模型的步骤见 [PDF 结构化解析](../README.md#pdf-结构化解析)。
 
 ### 从论文库发起全文研究
 
@@ -50,7 +52,7 @@ Gatekeeper 提示可参阅 Apple 的说明。[下载安装包](https://github.co
 
 ## 本机检索模型
 
-0.5.0 源码的桌面入口在应用数据目录查找模型。默认使用 BM25。只在手动安装后加载 E5 和重排模型，初次启动不会下载权重。可从源码根目录安装，随后重新打开应用。
+桌面入口在应用数据目录查找模型。默认使用 BM25。只在手动安装后加载 E5 和重排模型，初次启动不会下载权重。可从源码根目录安装，随后重新打开应用。
 
     models="$HOME/Library/Application Support/ResearchOS/models"
     uv run --frozen --extra retrieval python scripts/install_e5.py --output "$models/multilingual-e5-small"
@@ -63,17 +65,17 @@ Gatekeeper 提示可参阅 Apple 的说明。[下载安装包](https://github.co
 使用 Apple Silicon Mac、Xcode 命令行工具、Python 3.12、uv 和 `.nvmrc` 指定的 Node。根目录执行以下命令。
 
 ```bash
-bash scripts/build_macos.sh dist/0.5.0 --models "$models"
+bash scripts/build_macos.sh dist/0.5.1 --models "$models"
 uv run --frozen pytest tests/test_macos_native.py
-uv run --frozen python scripts/audit_package.py --dmg dist/0.5.0/ResearchOS-0.5.0-macOS-arm64.dmg
-uv run --frozen --extra retrieval python scripts/verify_distribution.py dist/0.5.0/ResearchOS-0.5.0-macOS-arm64.dmg --models "$models"
-uv run --frozen --extra retrieval python scripts/verify_macos.py dist/0.5.0/ResearchOS.app --models "$models"
-uv run --frozen python scripts/audit_package.py --app dist/0.5.0/ResearchOS.app
-codesign --verify --deep --strict dist/0.5.0/ResearchOS.app
-(cd dist/0.5.0 && shasum -a 256 -c ResearchOS-0.5.0-macOS-arm64.dmg.sha256)
+uv run --frozen python scripts/audit_package.py --dmg dist/0.5.1/ResearchOS-0.5.1-macOS-arm64.dmg
+uv run --frozen --extra retrieval python scripts/verify_distribution.py dist/0.5.1/ResearchOS-0.5.1-macOS-arm64.dmg --models "$models"
+uv run --frozen --extra retrieval python scripts/verify_macos.py dist/0.5.1/ResearchOS.app --models "$models"
+uv run --frozen python scripts/audit_package.py --app dist/0.5.1/ResearchOS.app
+codesign --verify --deep --strict dist/0.5.1/ResearchOS.app
+(cd dist/0.5.1 && shasum -a 256 -c ResearchOS-0.5.1-macOS-arm64.dmg.sha256)
 ```
 
-打包脚本从锁文件安装运行依赖，用固定版本的 PyInstaller 将 Python 后端及其依赖放入应用内的后台助手包，并通过 Swift 编译原生启动器。后台助手直接使用随包展开的依赖，省去每次启动时向临时目录解包的步骤。
+打包脚本在独立的构建环境中从锁文件安装与 macOS 14 兼容的运行依赖，用固定版本的 PyInstaller 将后端放入应用内的后台助手包，并通过 Swift 编译原生启动器。后台助手直接使用随包展开的依赖，省去每次启动时向临时目录解包的步骤。
 选择全新输出目录。构建脚本先核查版本和界面资源，再核查应用包、签名和包内服务。上面的 `--models` 需提前设置变量并安装模型，会在干净环境检查后追加一次加载两种模型的测试。省略参数仅检查默认检索。产物应包含 `ResearchOS.app`、DMG 与 SHA-256 校验文件。
 
 构建脚本自动执行镜像检查，上面的单独命令用于复验。跨平台的 `audit_package.py --dmg` 检查同目录的文件名、版本和校验和。Apple Silicon 上的 `verify_distribution.py` 还会只读挂载镜像，检查应用与 Applications 快捷方式，把应用复制到临时目录并卸载，验证主程序和后台助手的标识、版本、arm64 架构与签名，从副本连续启动服务。请仅执行本机可信构建。随镜像附带的 SHA-256 只能核对文件一致性，临时签名不能证明发布者身份。
@@ -103,7 +105,7 @@ codesign --verify --deep --strict dist/0.5.0/ResearchOS.app
 原生启动器通过进程管道接收动态端口和会话凭证。工作台服务只监听本机回环地址，页面请求需要会话 Cookie。
 AppKit 退出后会关闭管道，研究进程据此停止。任务状态由 SQLite 留在应用数据目录。
 
-下面小节中的其他版本号用于追溯原开发机的内部验证批次。当前构建和安装包的目标版本为 `0.5.0`。
+下面小节中的其他版本号用于追溯原开发机的内部验证批次。当前构建和安装包的目标版本为 `0.5.1`。
 
 ### 0.5.5 的离线验收补充
 
@@ -161,7 +163,7 @@ Vite 在开始与写入时核对构建输入，记录应用版本、源文件摘
 ```bash
 uv run --frozen python scripts/verify_upgrade.py --output upgrade-source.json
 # 仅限 Mac，用已完成构建的可信应用校验目标服务
-uv run --frozen python scripts/verify_upgrade.py --app dist/0.5.0/ResearchOS.app --output upgrade-app.json
+uv run --frozen python scripts/verify_upgrade.py --app dist/0.5.1/ResearchOS.app --output upgrade-app.json
 ```
 
 脚本从固定的 0.4.1 提交 `2b9a9ff` 读取桌面服务及合成材料，按文件名和规范化内容校验摘要，禁用 Git 自动抓取，排除旧评测模块和命令行。用当前依赖启动旧服务，在临时目录写入合成 PDF、标签、笔记、阅读位置、带引用的历史报告、固定的追问和待批准任务。关闭后复制该目录，启动当前服务，读取并验证历史内容，继续合成任务，核对导出和备份预览，重启后再次确认。结束时检查旧目录文件摘要。全程不需要模型密钥、外部论文服务或日常资料路径。

@@ -11,8 +11,9 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import Field, ValidationError, field_validator
 
-from researchos.config import DEFAULT_TOKEN_BUDGET, MAX_MODEL_CALLS
+from researchos.config import DEFAULT_TOKEN_BUDGET, MAX_MODEL_CALLS, Settings
 from researchos.contracts import Contract, PaperAction, PaperSearchArgs, PaperTool
+from researchos.persistence.redact import Redactor
 from researchos.persistence.retry import backoff, retry_after
 from researchos.storage import Trace
 
@@ -126,6 +127,30 @@ def request_completion(
             if len(raw) > 1_000_000 or monotonic() >= deadline:
                 raise ModelError("response_limit")
     return Completion.model_validate_json(raw)
+
+
+def request_interaction(
+    settings: Settings, data: dict[str, object], *, redactor: Redactor | None = None
+) -> tuple[Message, Usage | None]:
+    """Send one explicit reader or follow-up request outside the research workflow."""
+    payload = {"model": settings.llm_model, "temperature": TEMPERATURE, "max_tokens": 1600, **data}
+    if urlsplit(settings.llm_base_url).hostname == "api.deepseek.com":
+        payload["thinking"] = {"type": "disabled"}
+    if redactor is not None:
+        cleaned = redactor.value(payload)
+        assert isinstance(cleaned, dict)
+        payload = cleaned
+    with httpx.Client(trust_env=False, follow_redirects=False) as client:
+        completion = request_completion(
+            client,
+            settings.llm_base_url.rstrip("/") + "/chat/completions",
+            settings.llm_api_key.get_secret_value().strip(),
+            payload,
+            monotonic() + min(30, settings.max_active_seconds),
+        )
+    if not completion.choices or completion.choices[0].finish_reason != "stop":
+        raise ModelError("incomplete_output")
+    return completion.choices[0].message, completion.usage
 
 
 class ChatClient:

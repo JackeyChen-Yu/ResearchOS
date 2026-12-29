@@ -10,9 +10,8 @@ from contextlib import suppress
 from hashlib import sha256
 from pathlib import Path
 from threading import Event, Lock
-from time import monotonic
 from typing import Annotated, Literal
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
@@ -20,6 +19,7 @@ from pydantic import Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from researchos.api.library_backup import backup_routes, download_backup
+from researchos.api.pdf_structure import structure_routes
 from researchos.api.preferences import ConnectionRevision, Preferences
 from researchos.api.search_ranks import explain_search
 from researchos.config import ConfigError, Settings
@@ -33,7 +33,7 @@ from researchos.persistence.library import (
     PaperMissing,
 )
 from researchos.persistence.library_backup import BackupError
-from researchos.providers.chat import ModelError, request_completion
+from researchos.providers.chat import ModelError, request_interaction
 from researchos.service import redactor_for
 from researchos.tools.embedding import EmbeddingError, Encoder
 from researchos.tools.fulltext import MAX_PDF_BYTES, FullTextError, download_pdf, validate_pdf
@@ -139,7 +139,7 @@ def selected_pdfs(
         corpus = (
             store.corpus(paper_ids, preview=True, check=check)
             if preview
-            else store.corpus(paper_ids)
+            else store.corpus(paper_ids, table_papers=paper_ids)
         )
         if versions is not None and (not corpus.pdf_index or corpus.pdf_index.versions != versions):
             raise LibraryConflict("PDF 已更换，请重新进入论文库并确认所选文件")
@@ -239,7 +239,6 @@ def explain_selection(data: Explain, settings: Settings) -> dict[str, str | int]
     # Send only the visible selection/page and the question. Library metadata and notes stay local.
     user_content = redactor.value(data.model_dump(exclude={"allow_external"}))
     payload: dict[str, object] = {
-        "model": settings.llm_model,
         "messages": [
             {
                 "role": "system",
@@ -251,23 +250,9 @@ def explain_selection(data: Explain, settings: Settings) -> dict[str, str | int]
             },
             {"role": "user", "content": json.dumps(user_content, ensure_ascii=False)},
         ],
-        "temperature": 0,
-        "max_tokens": 1600,
     }
-    if urlsplit(settings.llm_base_url).hostname == "api.deepseek.com":
-        payload["thinking"] = {"type": "disabled"}
     try:
-        with httpx.Client(trust_env=False, follow_redirects=False) as client:
-            result = request_completion(
-                client,
-                settings.llm_base_url.rstrip("/") + "/chat/completions",
-                settings.llm_api_key.get_secret_value().strip(),
-                payload,
-                monotonic() + min(30, settings.max_active_seconds),
-            )
-        if not result.choices or result.choices[0].finish_reason != "stop":
-            raise ModelError("incomplete_output")
-        message = result.choices[0].message
+        message, usage = request_interaction(settings, payload)
         answer = (message.content or "").strip()
         if message.tool_calls or not answer or len(answer) > 12_000:
             raise ModelError("invalid_output")
@@ -275,9 +260,9 @@ def explain_selection(data: Explain, settings: Settings) -> dict[str, str | int]
             "answer": redactor.text(answer),
             "model": redactor.text(settings.llm_model),
         }
-        if result.usage is not None:
-            reply["input_tokens"] = result.usage.prompt_tokens
-            reply["output_tokens"] = result.usage.completion_tokens
+        if usage is not None:
+            reply["input_tokens"] = usage.prompt_tokens
+            reply["output_tokens"] = usage.completion_tokens
         return reply
     except httpx.TimeoutException:
         raise HTTPException(502, "解读超时，可能已计费，请先核对服务商记录。") from None
@@ -294,6 +279,7 @@ def library_routes(
     explain_lock = Lock()
     router = APIRouter(prefix="/api/library", dependencies=[Depends(library_errors)])
     router.include_router(backup_routes(store))
+    router.include_router(structure_routes(store, preferences.base))
 
     @router.get("")
     def papers() -> list[LibraryPaper]:
