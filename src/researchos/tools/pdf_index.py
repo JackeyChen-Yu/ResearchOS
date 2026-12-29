@@ -36,6 +36,26 @@ _QUANTITATIVE_GOAL = re.compile(
 _TABLE = re.compile(r"(?:\btable\s+|表\s*)[A-Z]?\d+\b", re.IGNORECASE)
 _MEASUREMENT = re.compile(r"\d+\.\d+|\d+\s*%|±\s*\d")
 _RESOURCE = re.compile(r"\b(?:core|gpu|tpu)[\s-]*(?:hours?|days?)\b", re.IGNORECASE)
+_TEST_RESULT = re.compile(r"测试集|\btest[ -](?:sets?|scores?|results?)\b", re.IGNORECASE)
+_DEV_RESULT = re.compile(r"开发集|\b(?:dev(?:elopment)?|validation)[ -]sets?\b", re.IGNORECASE)
+_METHOD_TARGET = re.compile(r"如何|机制|原理|方法|\b(?:how|mechanisms?|methods?)\b", re.IGNORECASE)
+_METHOD_SECTION = re.compile(
+    r"^(?:\d+(?:\.\d+)*\.?\s+)?(?:(?:our|the|proposed)\s+)?"
+    r"(?:models?|methods?|methodology|model architecture|approach|方法)(?:\s|$)",
+    re.IGNORECASE,
+)
+_TRAINING_TARGET = re.compile(
+    r"训练(?:时)?(?:考虑|使用|所用|检索)[^。；，]{0,22}(?:片段|文档|段落)"
+    r"|(?:训练|微调)[^。；，]{0,18}(?:显存|硬件)"
+    r"|\btrain(?:ing)?\b[^.;]{0,36}\b(?:memory|vram|hardware|passages?|documents?)\b",
+    re.IGNORECASE,
+)
+_TRAINING_SETUP = re.compile(
+    r"(?:\b(?:during training|at training time|for training|training memory|vram|gpu memory)\b)"
+    r".{0,160}(?:\btop[ -]*k\b|\bk\s*[∈=]|\d[\d.]*\s*(?:GB|TB)\b|\d+\s+(?:passages?|documents?)\b)"
+    r"|\b(?:finetun\w+|fine-tun\w+)\b.{0,90}\b\d+[\d.]*\s*(?:GB|TB)\s+GPU\b",
+    re.IGNORECASE,
+)
 
 
 @contextmanager
@@ -185,6 +205,46 @@ def cover_papers(
     ]
 
 
+def cover_study_requirements(
+    ordered: list[int], passages: Sequence[Passage], matched: Mapping[int, list[str]], goal: str
+) -> list[int]:
+    """Reserve matches for explicit study goals within the same search budget."""
+    wants_test = bool(_TEST_RESULT.search(goal))
+    wants_training = bool(_TRAINING_TARGET.search(goal))
+    wants_method = bool(_METHOD_TARGET.search(goal))
+    if not (wants_test or wants_training or wants_method):
+        return ordered
+    papers: set[str] = set()
+    test: dict[str, int] = {}
+    training: dict[str, int] = {}
+    methods: dict[str, int] = {}
+    for index in ordered:
+        span = passages[index]
+        pdf = span.doc.pdf
+        assert pdf
+        paper = pdf.paper_id
+        papers.add(paper)
+        if len(matched.get(index, ())) < 2:
+            continue
+        text = span.doc.text[span.start : span.end]
+        if wants_test and pdf.table_index is not None and is_test_result_table(text):
+            test.setdefault(paper, index)
+        elif pdf.table_index is None:
+            if wants_training and _TRAINING_SETUP.search(" ".join(text.split())):
+                training.setdefault(paper, index)
+            if wants_method and _METHOD_SECTION.search(span.section or ""):
+                methods.setdefault(paper, index)
+    first = ordered[: len(papers)]
+    return list(
+        dict.fromkeys((*first, *test.values(), *training.values(), *methods.values(), *ordered))
+    )
+
+
+def is_test_result_table(text: str) -> bool:
+    opening = " ".join(text.splitlines()[:2])
+    return bool(_TEST_RESULT.search(opening) and not _DEV_RESULT.search(opening))
+
+
 def pdf_context_limit(paper_count: int) -> int:
     return 12 if paper_count == 3 else 8
 
@@ -206,6 +266,7 @@ def study_context_priorities(
     tasks: Sequence[tuple[Task, TaskResult]],
     *,
     structured_only: bool = False,
+    prefer_requirements: bool = False,
 ) -> tuple[str, ...]:
     """Reserve returned evidence per task, including measurable results where requested."""
     by_id = {item.evidence_id: item for item in entries}
@@ -220,6 +281,7 @@ def study_context_priorities(
 
     representatives: list[str] = []
     measurements: list[str] = []
+    requirements: list[str] = []
     for task, result in tasks:
         groups: dict[str, list[str]] = {}
         for key in result.evidence_ids:
@@ -229,15 +291,65 @@ def study_context_priorities(
         quantitative = _QUANTITATIVE_GOAL.search(goal) is not None or (
             structured_only and ("结果" in goal or "result" in goal.casefold())
         )
+        wants_test = prefer_requirements and bool(_TEST_RESULT.search(goal))
+        wants_dev = wants_test and bool(_DEV_RESULT.search(goal))
+        wants_method = prefer_requirements and bool(_METHOD_TARGET.search(task.objective))
         for hits in groups.values():
             representatives.append(hits[0])
+            if wants_test:
+                test = next(
+                    (
+                        key
+                        for key in hits
+                        if by_id[key].locator.table_index is not None
+                        and is_test_result_table(by_id[key].exact_span)
+                    ),
+                    None,
+                )
+                if test:
+                    requirements.append(test)
+                    if wants_dev:
+                        other_table = next(
+                            (
+                                key
+                                for key in hits
+                                if by_id[key].locator.table_index is not None
+                                and not is_test_result_table(by_id[key].exact_span)
+                            ),
+                            None,
+                        )
+                        if other_table:
+                            requirements.append(other_table)
+            if prefer_requirements and _TRAINING_TARGET.search(goal):
+                training = next(
+                    (
+                        key
+                        for key in hits
+                        if by_id[key].locator.table_index is None
+                        and _TRAINING_SETUP.search(" ".join(by_id[key].exact_span.split()))
+                    ),
+                    None,
+                )
+                if training:
+                    requirements.append(training)
+            if wants_method:
+                method = next(
+                    (
+                        key
+                        for key in hits
+                        if _METHOD_SECTION.search(by_id[key].locator.section or "")
+                    ),
+                    None,
+                )
+                if method:
+                    requirements.append(method)
             if quantitative:
                 winner = max(hits, key=lambda key: tables.get(key, 0))
                 if winner in tables:
                     measurements.append(winner)
-    if structured_only and not measurements:
+    if structured_only and not (requirements or measurements):
         return ()
-    return tuple(dict.fromkeys((*measurements, *representatives)))
+    return tuple(dict.fromkeys((*requirements, *measurements, *representatives)))
 
 
 def select_pdf_ids(
@@ -352,6 +464,7 @@ class PDFIndex:
         *,
         check: Callable[[], None] | None = None,
         paper_ids: tuple[str, ...] | None = None,
+        study_goal: str = "",
     ) -> RankedSearch:
         words = query_terms(" ".join(query.terms))
         scores, matched = self.bm25.search_with_matches(
@@ -364,6 +477,8 @@ class PDFIndex:
             ]
         ranks = {idx: pos for pos, idx in enumerate(raw, 1)} if len(self.versions) > 1 else {}
         ordered = cover_papers(raw, self.passages, matched=matched)
+        if study_goal:
+            ordered = cover_study_requirements(ordered, self.passages, matched, study_goal)
         ids = tuple(self.passages[i].evidence_id for i in ordered)
         hits = tuple(
             Hit(

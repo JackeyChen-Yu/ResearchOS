@@ -309,7 +309,7 @@ def initialize_study(
     study = study.model_copy(
         update={
             "max_context_tokens": study.max_context_tokens or 24_000,
-            "adaptive_revision": (study.adaptive_revision or 4) if study.adaptive else None,
+            "adaptive_revision": (study.adaptive_revision or 7) if study.adaptive else None,
         }
     )
     cleaned = cleaned.model_copy(update={"paper_study": study})
@@ -742,6 +742,9 @@ def drive(
                 max_context_tokens=request.paper_study.max_context_tokens
                 if request.paper_study
                 else None,
+                critic_output_tokens=2400
+                if request.paper_study and request.paper_study.adaptive_revision in (6, 7)
+                else 1600,
             )
             if request.library_ids:
                 if not corpus or not corpus.pdf_index:

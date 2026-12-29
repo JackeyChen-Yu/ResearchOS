@@ -370,6 +370,7 @@ class LiveAdapter:
         already_invalid: set[str],
         *,
         goals: dict[str, str] | None = None,
+        verified_prior: tuple[Claim, ...] = (),
     ) -> SemanticReview:
         items = [
             item.model_dump(mode="json")
@@ -403,6 +404,15 @@ class LiveAdapter:
                 "再逐项返回 coverage，覆盖原问题 question 和计划中的每个子问题。"
                 "只有通过核验的事实或推论直接回答全部必答条件时才标 covered，并标注 claim_ids。"
                 "承认材料缺口、只有部分数值或缺少相同实验配置时标 open。相关性不能代替覆盖。"
+            )
+        if verified_prior:
+            constraints["verified_prior"] = [
+                {"claim_id": item.claim_id, "text": item.text[:300]} for item in verified_prior
+            ]
+            instruction += (
+                "items 只核验本次 claims。只有新增已核验主张补足了缺失条件，"
+                "才能结合 verified_prior 标记该子问题 covered。"
+                "有冲突时给新增主张标 contradicted 或 insufficient。"
             )
         excerpts = evidence_payload(
             [item for item in evidence if item.evidence_id in ids], self.sources

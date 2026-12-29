@@ -3,11 +3,13 @@
 import json
 
 import httpx
+import pytest
 from test_pdf_research import pdf
 from test_phase2_live import output, settings
 
 from researchos.contracts import PaperStudy, Request
 from researchos.persistence.library import Library, LibraryPaper
+from researchos.providers.library import LibraryAdapter
 from researchos.service import execute, resume_run
 
 ALPHA, BETA = "2401.00001", "2401.00002"
@@ -34,7 +36,7 @@ def setup(tmp_path, *, approval=False, model_calls=7):
         max_tools=6,
         max_model_calls=model_calls,
         require_approval=approval,
-        paper_study=PaperStudy(identifiers=(ALPHA, BETA), adaptive=True),
+        paper_study=PaperStudy(identifiers=(ALPHA, BETA), adaptive=True, adaptive_revision=5),
     )
     return config, request
 
@@ -392,6 +394,94 @@ def test_repair_dropping_a_verified_fact_rolls_back_without_extra_requests(tmp_p
     assert "study_revision_rejected" in (run.directory / "events.jsonl").read_text()
 
 
+@pytest.mark.parametrize("outcome", ["repaired", "regressed", "legacy", "context"])
+def test_verified_goal_gap_can_trigger_one_revision(tmp_path, monkeypatch, outcome):
+    config, request = setup(tmp_path, model_calls=6)
+    if outcome == "legacy":
+        request = request.model_copy(
+            update={"paper_study": request.paper_study.model_copy(update={"adaptive_revision": 4})}
+        )
+    if outcome == "context":
+        bounded_evidence = LibraryAdapter.bounded_evidence
+
+        def bounded(adapter, role, instruction, context, schema, evidence, **options):
+            if role == "writer" and "verified_claims" in context:
+                return context, ()
+            return bounded_evidence(
+                adapter, role, instruction, context, schema, evidence, **options
+            )
+
+        monkeypatch.setattr(LibraryAdapter, "bounded_evidence", bounded)
+    roles = []
+    first_claims = []
+
+    def respond(http):
+        role, body = read_request(http)
+        roles.append(role)
+        if role == "planner":
+            return output({"queries": [query(["feedback", "TPUv3"])]})
+        if role == "critic":
+            return output(
+                review(
+                    body,
+                    {"kind": "write", "reason": "Use the original results."},
+                    verdict="supported",
+                )
+            )
+        if role == "writer":
+            draft = fixed_draft(body)
+            if roles.count("writer") == 1:
+                first_claims.extend(draft["summary_claims"])
+            else:
+                assert set(body["open_goals"]) == {"question"}
+                assert [c["claim_id"] for c in body["verified_claims"]] == [
+                    "alpha",
+                    "beta",
+                    "scope",
+                ]
+                assert [c["text"] for c in body["verified_claims"]] == [
+                    c["text"] for c in first_claims
+                ]
+                draft["summary_claims"].append(
+                    {
+                        "claim_id": "alpha-budget",
+                        "kind": "fact",
+                        "text": "Alpha used 8 GPU days.",
+                        "evidence_ids": first_claims[0]["evidence_ids"],
+                    }
+                )
+                draft["assignments"]["alpha-budget"] = "budget"
+            return output(draft)
+        result = supported(body)
+        if roles.count("verify") == 1:
+            result["coverage"][0] = {"goal_id": "question", "status": "open"}
+        elif outcome == "regressed":
+            result["coverage"][1] = {"goal_id": "pdf-1", "status": "open"}
+        return output(result)
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        run = execute(request, tmp_path / "runs", settings=config, client=client)
+    assert run.report
+    assert roles[:4] == ["planner", "critic", "writer", "verify"]
+    assert roles[4:] == ([] if outcome in ("legacy", "context") else ["writer", "verify"])
+    expected = {"alpha", "beta", "scope"}
+    if outcome == "repaired":
+        expected.add("alpha-budget")
+    assert {claim.claim_id for claim in run.report.summary_claims} == expected
+    assert run.report.status == ("completed" if outcome == "repaired" else "partial")
+    events = (run.directory / "events.jsonl").read_text()
+    assert ("study_revision_rejected" in events) == (outcome in ("regressed", "context"))
+    assert all(item.claim_id != "citation-degradation" for item in run.report.limitations)
+    if outcome == "context":
+        assert (
+            run.report.comparison is not None
+            and run.report.stop_reason == "unresolved_requirements"
+        )
+        assert any(
+            item.claim_id == "study-repair-context-budget" for item in run.report.limitations
+        )
+
+
 def test_reselection_uses_an_already_returned_passage_with_same_four_call_budget(tmp_path):
     def run_study(root, adaptive):
         config = settings().model_copy(update={"researchos_data_dir": root / "data"})
@@ -479,3 +569,138 @@ def test_reselection_uses_an_already_returned_passage_with_same_four_call_budget
     assert (legacy_usage["local_tool_calls"], adaptive_usage["local_tool_calls"]) == (4, 2)
     assert (legacy_usage["model_calls"], adaptive_usage["model_calls"]) == (4, 4)
     assert rescued[0] in {ref.evidence.evidence_id for ref in adaptive.references}
+
+
+@pytest.mark.parametrize("mode", ["accepted", "prior-only", "duplicate-id", "missing-tag"])
+def test_adaptive_v6_verifies_only_additions_and_requires_new_evidence_for_coverage(tmp_path, mode):
+    config, request = setup(tmp_path, model_calls=6)
+    request = request.model_copy(
+        update={
+            "paper_study": request.paper_study.model_copy(update={"adaptive_revision": None}),
+        }
+    )
+    roles = []
+    originals = []
+
+    def respond(http):
+        role, body = read_request(http)
+        roles.append(role)
+        if role == "planner":
+            return output({"queries": [query(["feedback", "TPUv3"])]})
+        if role == "critic":
+            result = review(
+                body, {"kind": "write", "reason": "Use the original sources."}, verdict="supported"
+            )
+            result["goal_evidence"] = {"pdf-1": [row["evidence_id"] for row in body["evidence"]]}
+            return output(result)
+        if role == "writer" and roles.count("writer") == 1:
+            result = fixed_draft(body)
+            originals.extend(result["summary_claims"])
+            return output(result)
+        if role == "writer":
+            assert set(body["open_goals"]) == {"question"}
+            assert body["existing_claim_ids"] == ["alpha", "beta", "scope"]
+            assert "verified_claims" not in body
+            key = "alpha" if mode == "duplicate-id" else "alpha-budget"
+            return output(
+                {
+                    "claims": [
+                        {
+                            "claim_id": key,
+                            "kind": "fact",
+                            "text": "Alpha used 8 GPU days.",
+                            "evidence_ids": originals[0]["evidence_ids"],
+                        }
+                    ]
+                    + (
+                        [
+                            {
+                                "claim_id": "extra",
+                                "kind": "fact",
+                                "text": "Alpha uses a GPU.",
+                                "evidence_ids": originals[0]["evidence_ids"],
+                            }
+                        ]
+                        if mode == "accepted"
+                        else []
+                    ),
+                    "assignments": {} if mode == "missing-tag" else {key: "budget"},
+                }
+            )
+        if roles.count("verify") == 1:
+            result = supported(body)
+            result["coverage"][0] = {"goal_id": "question", "status": "open"}
+            return output(result)
+        assert [item["claim_id"] for item in body["claims"]] == (
+            ["alpha-budget", "extra"] if mode == "accepted" else ["alpha-budget"]
+        )
+        assert {item["claim_id"] for item in body["verified_prior"]} == {"alpha", "beta", "scope"}
+        assert {row["evidence_id"] for row in body["cited_evidence"]} == set(
+            originals[0]["evidence_ids"]
+        )
+        result = supported(body)
+        result["coverage"][0]["claim_ids"] = (
+            ["beta"] if mode == "prior-only" else ["beta", "alpha-budget"]
+        )
+        return output(result)
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        run = execute(request, tmp_path / "runs", settings=config, client=client)
+    assert run.report
+    assert roles == ["planner", "critic", "writer", "verify", "writer"] + (
+        [] if mode == "duplicate-id" else ["verify"]
+    )
+    assert [item.model_dump(mode="json") for item in run.report.summary_claims[:3]] == originals
+    assert [item.claim_id for item in run.report.summary_claims[3:]] == (
+        ["alpha-budget"] if mode == "accepted" else []
+    )
+    assert run.report.status == ("completed" if mode == "accepted" else "partial")
+
+
+def test_adaptive_v6_carries_goal_evidence_into_writer_when_critic_chooses_write(tmp_path):
+    config, _ = setup(tmp_path, model_calls=4)
+    library = Library(config.researchos_data_dir)
+    for identity, name, term in ((ALPHA, "Alpha", "feedback"), (BETA, "Beta", "protocol")):
+        paper = library.find(arxiv_id=identity)
+        library.remove_pdf(paper.id)
+        library.put_pdf(
+            pdf(*(f"{name} {term} session {i} has recorded evidence." for i in range(1, 7))),
+            paper_id=paper.id,
+        )
+    rescued = []
+
+    def respond(http):
+        role, body = read_request(http)
+        if role == "planner":
+            return output({"queries": [query(["feedback"], [1]), query(["protocol"], [2])]})
+        if role == "critic":
+            key = next(
+                row["evidence_id"]
+                for row in body["evidence"]
+                if row["title"] == "Beta" and row["evidence_id"] not in body["usual_writer_ids"]
+            )
+            rescued.append(key)
+            result = review(
+                body, {"kind": "write", "reason": "Enough evidence."}, verdict="supported"
+            )
+            result["goal_evidence"] = {"pdf-2": [key, "not-shown"]}
+            return output(result)
+        if role == "writer":
+            assert rescued[0] in {row["evidence_id"] for row in body["evidence"]}
+            draft = fixed_draft(body)
+            draft["summary_claims"][1]["evidence_ids"] = rescued.copy()
+            return output(draft)
+        return output(supported(body))
+
+    request = Request(
+        question=QUESTION,
+        mode="live",
+        max_tools=4,
+        max_model_calls=4,
+        max_rounds=1,
+        paper_study=PaperStudy(identifiers=(ALPHA, BETA), adaptive=True),
+    )
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        run = execute(request, tmp_path / "runs", settings=config, client=client)
+    assert run.report and run.report.status == "completed"
+    assert rescued[0] in {ref.evidence.evidence_id for ref in run.report.references}

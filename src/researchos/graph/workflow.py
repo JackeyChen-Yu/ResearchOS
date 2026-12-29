@@ -94,6 +94,19 @@ class State(TypedDict, total=False):
     prior_study_unresolved: tuple[str, ...]
 
 
+def repair_study_coverage(state: State) -> bool:
+    study = state["request"].paper_study
+    reviews = state.get("reviews", ())
+    return bool(
+        study
+        and study.adaptive_revision in (5, 6, 7)
+        and state.get("study_unresolved")
+        and state.get("stop_reason") == "evidence_sufficient"
+        and reviews
+        and reviews[-1].verdict == "supported"
+    )
+
+
 def unconfirmed_plan(state: State) -> bool:
     """Recognize the graph's sentinel, including checkpoints and paired A1 prefixes."""
     plans = state.get("plans", ())
@@ -136,7 +149,18 @@ class Workflow:
         self.ledger = ledger
         self.trace = trace
         self.initial_plan = initial_plan
-        self.worker = Researcher(trace, corpus=corpus, tools=paper_tools, policy=paper_policy)
+        study = (
+            adapter.request.paper_study
+            if isinstance(adapter, LibraryAdapter) and adapter.request
+            else None
+        )
+        self.worker = Researcher(
+            trace,
+            corpus=corpus,
+            tools=paper_tools,
+            policy=paper_policy,
+            study_evidence_targets=bool(study and study.adaptive_revision == 7),
+        )
         self.live_adapter = adapter if isinstance(adapter, LiveAdapter) else None
 
     def time_left(self, state: State) -> float:
@@ -166,9 +190,14 @@ class Workflow:
             if (result := state["results"].get(task.id))
         ]
         study = state["request"].paper_study
-        adaptive = bool(study and study.adaptive_revision == 4)
+        adaptive = bool(study and study.adaptive_revision in (4, 5, 6, 7))
         preferred = (
-            study_context_priorities(entries, tasks, structured_only=not adaptive)
+            study_context_priorities(
+                entries,
+                tasks,
+                structured_only=not adaptive,
+                prefer_requirements=bool(study and study.adaptive_revision == 7),
+            )
             if adaptive or any(item.locator.table_index is not None for item in entries)
             else ()
         )
@@ -561,6 +590,10 @@ class Workflow:
                             self.evidence(state, 18),
                             tuple(item.evidence_id for item in evidence),
                             self.study_progress(state),
+                            goals=self.study_goals(state)
+                            if request.paper_study
+                            and request.paper_study.adaptive_revision in (6, 7)
+                            else None,
                         )
                     else:
                         review = self.adapter.review(request.question, evidence)
@@ -695,6 +728,7 @@ class Workflow:
                 "evidence_ids": action.evidence_ids,
                 "stop_reason": stop,
                 "gap_id": review.gap.gap_id if review.gap else None,
+                **({"goal_evidence": action.goal_evidence} if action.goal_evidence else {}),
                 "remaining_tools": max(0, request.max_tools - self.tool_count(state)),
                 "remaining_rounds": max(0, request.max_rounds - len(state["plans"])),
             }
@@ -894,7 +928,7 @@ class Workflow:
         evidence = self.evidence(state)
         review = state["reviews"][-1]
         study = state["request"].paper_study
-        if study and study.adaptive_revision == 4 and review.counter_ids:
+        if study and study.adaptive_revision in (4, 5, 6, 7) and review.counter_ids:
             evidence = self.ledger.independent(
                 tuple(
                     dict.fromkeys(
@@ -924,10 +958,91 @@ class Workflow:
                             "summary": "相关表格的表头、单位或行列关系须核对原页。" + action.reason,
                         }
                     )
-        repairs = state.get("repairs", 0) + bool(feedback)
+        repairing = bool(feedback) or repair_study_coverage(state)
+        repairs = state.get("repairs", 0) + repairing
+        prior = (
+            state.get("prior_verified")
+            if repairing and study and study.adaptive_revision in (5, 6, 7)
+            else None
+        )
         try:
             with operation_scope(f"writer:{len(state['plans'])}:{repairs}"):
-                draft = self.adapter.write(state["request"].question, evidence, review, feedback)
+                question = state["request"].question
+                if (
+                    study
+                    and study.adaptive_revision in (6, 7)
+                    and isinstance(self.adapter, LibraryAdapter)
+                ):
+                    goals = self.study_goals(state)
+                    mapped = action.goal_evidence if action else {}
+                    pending = set(state.get("study_unresolved", ()))
+                    groups = [
+                        keys
+                        for goal, keys in mapped.items()
+                        if goal != "question" and (prior is None or goal in pending)
+                    ]
+                    if "question" in mapped:
+                        groups.append(mapped["question"])
+                    # Give each subquestion its first excerpt before adding extras.
+                    priority = tuple(
+                        dict.fromkeys(
+                            (
+                                *review.counter_ids,
+                                *(keys[i] for i in range(3) for keys in groups if i < len(keys)),
+                                *review.support_ids,
+                            )
+                        )
+                    )
+                    evidence = self.ledger.independent(
+                        tuple(
+                            dict.fromkeys(
+                                (
+                                    *priority,
+                                    *(item.evidence_id for item in evidence),
+                                )
+                            )
+                        )
+                    )
+                    if prior is not None:
+                        draft = self.adapter.amend(
+                            question,
+                            evidence,
+                            prior,
+                            feedback,
+                            {key: goal for key, goal in goals.items() if key in pending},
+                            priority,
+                        )
+                    else:
+                        draft = self.adapter.write(
+                            question,
+                            evidence,
+                            review,
+                            feedback,
+                            goals=goals,
+                            priority=priority,
+                        )
+                elif prior is not None and isinstance(self.adapter, LibraryAdapter):
+                    ids = tuple(
+                        dict.fromkeys(
+                            (
+                                *(key for item in claims(prior) for key in item.evidence_ids),
+                                *review.support_ids,
+                                *(item.evidence_id for item in evidence),
+                            )
+                        )
+                    )
+                    evidence = self.ledger.independent(ids)
+                    goals = self.study_goals(state)
+                    draft = self.adapter.write(
+                        question,
+                        evidence,
+                        review,
+                        feedback,
+                        prior=prior,
+                        open_goals={key: goals[key] for key in state.get("study_unresolved", ())},
+                    )
+                else:
+                    draft = self.adapter.write(question, evidence, review, feedback)
         except ModelError as exc:
             writer_error = exc.code
             draft = ReportDraft(
@@ -1025,7 +1140,38 @@ class Workflow:
         budget_error = state.get("writer_error")
         contradicted: set[str] = set()
         study = state["request"].paper_study
-        goals = self.study_goals(state) if study and study.adaptive_revision in (3, 4) else {}
+        goals = (
+            self.study_goals(state) if study and study.adaptive_revision in (3, 4, 5, 6, 7) else {}
+        )
+        amended = (
+            state.get("prior_verified")
+            if state["repairs"] and study and study.adaptive_revision in (6, 7)
+            else None
+        )
+        prior_claims: tuple[Claim, ...] = ()
+        if amended is not None:
+            goals = {
+                key: value
+                for key, value in goals.items()
+                if key in state.get("prior_study_unresolved", ())
+            }
+            prior_claims = tuple(
+                item
+                for item in claims(amended)
+                if item.evidence_ids and item.kind in ("fact", "inference")
+            )
+            existing_ids = {item.claim_id for item in claims(amended)}
+            existing_text = {item.text for item in prior_claims}
+            new_ids = {item.claim_id for item in claims(draft)}
+            if draft.assignments.keys() - new_ids:
+                invalid["study-amendment"] = "修订试图修改已有主张的维度"
+            for claim in claims(draft):
+                if (
+                    claim.kind not in ("fact", "inference")
+                    or claim.claim_id in existing_ids
+                    or claim.text in existing_text
+                ):
+                    invalid[claim.claim_id] = "补写必须是未登记的新事实或推论"
         result = SemanticReview(items=())
         if self.live_adapter is not None:
             presented = set(state["writer_input"]) if "writer_input" in state else None
@@ -1056,9 +1202,18 @@ class Workflow:
                             and "writer_input" in state
                         ):
                             evidence = self.ledger.independent(state["writer_input"])
-                        result = self.live_adapter.verify(
-                            draft, evidence, set(invalid), goals=goals or None
-                        )
+                        if amended is not None:
+                            result = self.live_adapter.verify(
+                                draft,
+                                evidence,
+                                set(invalid),
+                                goals=goals or None,
+                                verified_prior=prior_claims,
+                            )
+                        else:
+                            result = self.live_adapter.verify(
+                                draft, evidence, set(invalid), goals=goals or None
+                            )
                 except ModelError as exc:
                     budget_error = exc.code
                     unconfirmed = exc.code in ("unknown_operation", "replay_mismatch")
@@ -1070,6 +1225,8 @@ class Workflow:
                     }
                     self.trace.emit("verify", "semantic_review_unavailable", exc.code)
                 verdicts = {item.claim_id: item.verdict for item in result.items}
+                if amended is not None and verdicts.keys() - new_ids:
+                    invalid["study-amendment"] = "修订核验返回了未登记的新增主张 ID"
                 contradicted = {
                     key for key, verdict in verdicts.items() if verdict == "contradicted"
                 }
@@ -1096,11 +1253,62 @@ class Workflow:
             if state.get("writer_error") or unconfirmed
             else self.comparison_gap(draft, invalid)
         )
+        remaining = self.unresolved_goals(goals, draft, invalid, result, prior=prior_claims)
+        combined = None
+        accepted = False
+        added_claims = 0
+        if amended is not None:
+            closed = goals.keys() - set(remaining)
+            needed = (
+                {
+                    key
+                    for check in result.coverage
+                    if check.goal_id in closed
+                    for key in check.claim_ids
+                }
+                if isinstance(result, StudySemanticReview)
+                else set()
+            )
+            additions = tuple(
+                claim for claim in draft.summary_claims if not closed or claim.claim_id in needed
+            )
+            proposed = amended.model_copy(
+                update={
+                    "summary_claims": (*amended.summary_claims, *additions),
+                    "assignments": amended.assignments
+                    | {
+                        claim.claim_id: draft.assignments[claim.claim_id]
+                        for claim in additions
+                        if claim.claim_id in draft.assignments
+                    },
+                }
+            )
+            original_gap = self.comparison_gap(amended, {})
+            proposed_gap = (
+                self.comparison_gap(proposed, invalid)
+                if not invalid and not budget_error
+                else original_gap
+            )
+            accepted = (
+                not invalid
+                and not budget_error
+                and (original_gap is not None or proposed_gap is None)
+                and bool(len(remaining) < len(goals) or (original_gap and not proposed_gap))
+            )
+            combined = proposed if accepted else amended
+            added_claims = len(additions) if accepted else 0
+            gap = proposed_gap if accepted else original_gap
+            if not accepted:
+                remaining = tuple(goals)
         details: dict[str, object] = {"invalid": invalid}
         if gap:
             details["comparison_issue"] = gap
-        if state["request"].library_ids and not state.get("writer_error"):
-            details["cited_claims_sha256"] = cited_claims_digest(draft, invalid)
+        if state["request"].library_ids and (combined is not None or not state.get("writer_error")):
+            details["cited_claims_sha256"] = (
+                cited_claims_digest(combined)
+                if combined is not None
+                else cited_claims_digest(draft, invalid)
+            )
         if self.worker.corpus and self.worker.corpus.is_paper and "writer_input" in state:
             # Model-supplied IDs can contain arbitrary text. Export ledger IDs only.
             # Preserved excerpts after a writer failure are not model citations.
@@ -1142,12 +1350,25 @@ class Workflow:
             "semantic_reviews": semantic,
             "can_repair": can_repair,
         }
-        if goals:
-            open_goals = self.unresolved_goals(goals, draft, invalid, result)
-            result_state["study_unresolved"] = open_goals
+        if goals or amended is not None:
+            result_state["study_unresolved"] = remaining
             if not state["repairs"]:
-                result_state["prior_study_unresolved"] = open_goals
-        if isinstance(self.adapter, LibraryAdapter) and self.adapter.adaptive:
+                result_state["prior_study_unresolved"] = remaining
+        if combined is not None:
+            result_state.update({"draft": combined, "invalid": {}, "writer_error": None})
+            self.trace.emit(
+                "verify",
+                "study_amendment_checked",
+                "已合并核验通过的补写" if accepted else "保留已有核验结果",
+                details={
+                    "accepted": accepted,
+                    "closed_goals": tuple(key for key in goals if key not in remaining),
+                    "added_claims": added_claims,
+                    "error_code": budget_error,
+                },
+                once=f"study-amendment:{len(state['plans'])}",
+            )
+        elif isinstance(self.adapter, LibraryAdapter) and self.adapter.adaptive:
             if not state["repairs"] and not unconfirmed and not state.get("writer_error"):
                 result_state["prior_verified"] = discard_invalid(draft, invalid)
             elif state["repairs"] and (prior := state.get("prior_verified")) is not None:
@@ -1166,7 +1387,12 @@ class Workflow:
                     if claim.claim_id not in invalid
                 }
                 earlier = {identity(claim, prior) for claim in claims(prior) if claim.evidence_ids}
-                if invalid or budget_error or earlier - retained:
+                original_open = set(state.get("prior_study_unresolved", tuple(goals)))
+                revised_open = set(result_state.get("study_unresolved", ()))
+                coverage_regression = bool(
+                    study and study.adaptive_revision == 5 and revised_open - original_open
+                )
+                if invalid or budget_error or earlier - retained or coverage_regression:
                     disputed = {
                         identity(claim, draft)
                         for claim in claims(draft)
@@ -1180,6 +1406,22 @@ class Workflow:
                             if identity(claim, prior) in disputed
                         },
                     )
+                    if study and study.adaptive_revision == 5 and budget_error == "context_budget":
+                        restored = restored.model_copy(
+                            update={
+                                "limitations": (
+                                    *restored.limitations,
+                                    Claim(
+                                        claim_id="study-repair-context-budget",
+                                        kind="limitation",
+                                        text="修订的输入预算不足，报告沿用上一版已核验的主张。",
+                                    ),
+                                )
+                            }
+                        )
+                        result_state["writer_error"] = None
+                        if state["stop_reason"] == "evidence_sufficient":
+                            result_state["stop_reason"] = "unresolved_requirements"
                     result_state["draft"] = restored
                     result_state["invalid"] = {}
                     result_state["comparison_issue"] = self.comparison_gap(restored, {})
@@ -1197,6 +1439,11 @@ class Workflow:
                             "lost_claims": len(earlier - retained),
                             "invalid_claims": len(invalid),
                             "disputed_claims": len(earlier & disputed),
+                            **(
+                                {"regressed_goals": len(revised_open - original_open)}
+                                if coverage_regression
+                                else {}
+                            ),
                         },
                         once=f"study-revision:{len(state['plans'])}",
                     )
@@ -1234,7 +1481,12 @@ class Workflow:
 
     @staticmethod
     def unresolved_goals(
-        goals: dict[str, str], draft: ReportDraft, invalid: dict[str, str], review: SemanticReview
+        goals: dict[str, str],
+        draft: ReportDraft,
+        invalid: dict[str, str],
+        review: SemanticReview,
+        *,
+        prior: tuple[Claim, ...] = (),
     ) -> tuple[str, ...]:
         if not isinstance(review, StudySemanticReview):
             return tuple(goals)
@@ -1245,6 +1497,7 @@ class Workflow:
             and claim.evidence_ids
             and claim.claim_id not in invalid
         }
+        known = verified | {claim.claim_id for claim in prior}
         covered = set()
         duplicates = set()
         seen = set()
@@ -1252,7 +1505,11 @@ class Workflow:
             if check.goal_id in seen:
                 duplicates.add(check.goal_id)
             seen.add(check.goal_id)
-            if check.status == "covered" and check.claim_ids and set(check.claim_ids) <= verified:
+            if (
+                check.status == "covered"
+                and set(check.claim_ids) <= known
+                and verified.intersection(check.claim_ids)
+            ):
                 covered.add(check.goal_id)
         return tuple(key for key in goals if key not in covered or key in duplicates)
 
@@ -1447,7 +1704,7 @@ def dispatch(state: State) -> list[Send] | Literal["critic", "agent"]:
 
 def after_verify(state: State) -> Literal["writer", "agent", "publish"]:
     if (
-        (state["invalid"] or state.get("comparison_issue"))
+        (state["invalid"] or state.get("comparison_issue") or repair_study_coverage(state))
         and not state["repairs"]
         and state.get("can_repair", True)
     ):

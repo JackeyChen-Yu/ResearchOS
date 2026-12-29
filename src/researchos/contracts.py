@@ -64,7 +64,9 @@ class PaperStudy(Contract):
     sources: tuple[PaperTool, ...] = Field(("search_arxiv",), max_length=2)
     allow_download: bool = False
     adaptive: bool = Field(False, exclude_if=lambda value: not value)
-    adaptive_revision: Literal[2, 3, 4] | None = Field(None, exclude_if=lambda value: value is None)
+    adaptive_revision: Literal[2, 3, 4, 5, 6, 7] | None = Field(
+        None, exclude_if=lambda value: value is None
+    )
     max_context_tokens: int | None = Field(
         None, ge=12_000, le=64_000, exclude_if=lambda v: v is None
     )
@@ -364,6 +366,9 @@ class StudyAction(Contract):
     reason: str = Field(min_length=1, max_length=320)
     library_ids: LibraryIDs | None = None
     evidence_ids: tuple[str, ...] = Field((), max_length=6)
+    goal_evidence: dict[str, tuple[str, ...]] = Field(
+        default_factory=dict, exclude_if=lambda x: not x
+    )
 
 
 class Claim(Contract):

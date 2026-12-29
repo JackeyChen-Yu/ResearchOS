@@ -46,6 +46,8 @@ def invalid_claims(draft: ReportDraft, ledger: Ledger) -> dict[str, str]:
 
 
 def discard_invalid(draft: ReportDraft, invalid: dict[str, str]) -> ReportDraft:
+    if not invalid:
+        return draft
     return ReportDraft(
         assignments={key: tag for key, tag in draft.assignments.items() if key not in invalid},
         summary_claims=tuple(
@@ -62,7 +64,11 @@ def discard_invalid(draft: ReportDraft, invalid: dict[str, str]) -> ReportDraft:
             for section in draft.sections
         ),
         limitations=(
-            *(claim for claim in draft.limitations if claim.claim_id not in invalid),
+            *(
+                claim
+                for claim in draft.limitations
+                if claim.claim_id not in invalid and claim.claim_id != "citation-degradation"
+            ),
             Claim(
                 claim_id="citation-degradation",
                 text="引用核验后移除了无法回溯的主张。",

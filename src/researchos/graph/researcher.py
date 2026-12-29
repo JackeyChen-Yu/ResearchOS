@@ -89,11 +89,13 @@ class Researcher:
         corpus: LocalCorpus | None = None,
         tools: PaperTools | None = None,
         policy: PaperPolicy | None = None,
+        study_evidence_targets: bool = False,
     ) -> None:
         self.trace = trace
         self.corpus = corpus
         self.tools = tools
         self.policy = policy
+        self.study_evidence_targets = study_evidence_targets
         self._searches = (
             FrozenSearches(corpus)
             if policy is not None
@@ -254,6 +256,9 @@ class Researcher:
                                 query,
                                 check=self.check_search,
                                 paper_ids=job.task.library_ids,
+                                study_goal=f"{job.task.objective} {job.task.acceptance}"
+                                if self.study_evidence_targets
+                                else "",
                             )
                         else:
                             ranked = (

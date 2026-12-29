@@ -5,12 +5,12 @@ from pydantic import ValidationError
 from test_cross_encoder import Scorer
 from test_hybrid_search import Axes
 
-from researchos.contracts import SearchArgs, TaskResult
+from researchos.contracts import SearchArgs, Task, TaskResult
 from researchos.evidence.ledger import Ledger
 from researchos.persistence.library import page_documents
 from researchos.tools.hybrid import HybridIndex
 from researchos.tools.local import RankedSearch, Ranking
-from researchos.tools.pdf_index import PDFIndex, select_pdf_evidence
+from researchos.tools.pdf_index import PDFIndex, select_pdf_evidence, study_context_priorities
 
 
 def pages():
@@ -86,6 +86,71 @@ def test_interleave_reserves_each_paper_once_and_falls_back_for_resumed_runs():
 def test_single_pdf_omits_optional_metadata():
     result = PDFIndex(pages()[:-1]).search_ranked(SearchArgs(terms=("term",), match="any"))
     assert result.hits and "relevance_rank" not in result.model_dump_json()
+
+
+def test_study_keeps_test_results_and_training_settings_under_one_query_limit():
+    docs = list(
+        page_documents(
+            "a" * 32,
+            "Paper",
+            "1" * 64,
+            [
+                "Reader benchmark dev accuracy. " * 25,
+                "Development benchmark accuracy for the reader. " * 20,
+                "During training, we retrieve the top k documents per query "
+                "and consider k in {5, 10}.",
+                "2.1 Models\nThe reader combines benchmark passages in the decoder.",
+            ],
+        )
+    )
+    pdf = docs[0].pdf
+    assert pdf
+    docs += [
+        docs[0].model_copy(
+            update={
+                "id": "dev",
+                "text": "Table 6: Ablations on the dev set\nReader benchmark accuracy 49.0",
+                "pdf": pdf.model_copy(update={"table_index": 6}),
+            }
+        ),
+        docs[0].model_copy(
+            update={
+                "id": "test",
+                "text": "Table 1: Open-domain QA Test Scores\nReader benchmark accuracy 51.4",
+                "pdf": pdf.model_copy(update={"table_index": 1}),
+            }
+        ),
+    ]
+    index = PDFIndex(docs)
+    query = SearchArgs(
+        terms=("reader", "benchmark", "accuracy", "training", "documents"), limit=3, match="any"
+    )
+    ranked = index.search_ranked(query, study_goal="Find test set accuracy and training documents")
+    assert len(ranked.hits) == 3
+    assert "test" in {hit.document.id for hit in ranked.hits}
+    assert docs[2] in [hit.document for hit in ranked.hits]
+    assert set(ranked.ranking.candidate_ids) == set(
+        index.search_ranked(query).ranking.candidate_ids
+    )
+
+    task = Task(
+        id="splits",
+        objective="Explain how the model works and report test set accuracy",
+        acceptance="Include dev set results and training documents",
+        query=query,
+    )
+    mixed = index.search_ranked(
+        query.model_copy(update={"limit": 4}), study_goal=f"{task.objective} {task.acceptance}"
+    )
+    assert docs[3] in [hit.document for hit in mixed.hits]
+    ledger = Ledger()
+    ids = {hit.document.id: ledger.register_pdf(task.id, hit) for hit in mixed.hits}
+    ids["dev"] = ledger.register(task.id, docs[-2])
+    result = TaskResult(task_id=task.id, status="completed", evidence_ids=tuple(ids.values()))
+    preferred = study_context_priorities(
+        ledger.independent(result.evidence_ids), [(task, result)], prefer_requirements=True
+    )
+    assert preferred[:4] == (ids["test"], ids["dev"], ids[docs[2].id], ids[docs[3].id])
 
 
 def test_relevant_table_gets_a_slot_when_prose_fills_the_first_results():

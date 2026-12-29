@@ -169,6 +169,7 @@ class ChatClient:
         *,
         read_timeout: float = 25,
         max_context_tokens: int | None = None,
+        critic_output_tokens: int = 1600,
     ) -> None:
         self.client = client
         self.url = base_url.rstrip("/") + "/chat/completions"
@@ -185,6 +186,7 @@ class ChatClient:
         self.read_timeout = read_timeout
         self.max_estimated_tokens = max_estimated_tokens
         self.max_context_tokens = max_context_tokens
+        self.critic_output_tokens = critic_output_tokens
         self.store = trace.store
         self.lock = Lock()
 
@@ -210,7 +212,12 @@ class ChatClient:
         instruction: str,
         context: dict[str, object],
     ) -> dict[str, object]:
-        output_limit = {"writer": 3600, "agent": 3600, "verify": 2400}.get(role, 1600)
+        output_limit = {
+            "writer": 3600,
+            "agent": 3600,
+            "verify": 2400,
+            "critic": self.critic_output_tokens,
+        }.get(role, 1600)
         if self.max_context_tokens is not None:
             output_limit = min(output_limit, self.max_context_tokens // 6)
         return {
