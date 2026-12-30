@@ -95,6 +95,7 @@ test('narrow research entry reveals the draft without changing scope or stealing
   await button(page, '论文库').click()
   const enter = button(page, '全文研究')
   const field = page.locator('#pdf-question')
+  await expect(enter).toBeEnabled()
   await enter.press('Enter')
   await expect(field).toBeInViewport({ ratio: 1 })
   await expect(page.locator('label[for=pdf-question]')).toBeFocused()
@@ -110,7 +111,10 @@ test('narrow research entry reveals the draft without changing scope or stealing
   await expect(button(page, '取消选择 ' + second.title)).toHaveCount(0)
   await button(page, '返回论文详情').click()
   long.pdf_sha256 = '3'.repeat(64)
+  const refreshed = page.waitForResponse('**/api/library')
   await button(page, '刷新论文库').click()
+  await refreshed
+  await expect(enter).toBeEnabled()
   await enter.press('Enter')
   const warning = page.getByText(/草稿中的 PDF 已更换/)
   await expect(warning).toBeFocused()
