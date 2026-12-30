@@ -34,6 +34,7 @@ from researchos.publication_dates import DateRange, validate_date_range
 type SerializedURL = Annotated[HttpUrl, PlainSerializer(str, return_type=str)]
 
 type PaperTool = Literal["search_openalex", "search_arxiv"]
+type SearchIntent = Literal["explore", "original", "counterexample"]
 type ResearchOutput = Literal["report", "literature"]
 type PaperSort = Literal["relevance", "recent", "citations"]
 type Strategy = Literal["B0", "B1", "F", "A1", "A2", "A3"]
@@ -64,12 +65,18 @@ class PaperStudy(Contract):
     sources: tuple[PaperTool, ...] = Field(("search_arxiv",), max_length=2)
     allow_download: bool = False
     adaptive: bool = Field(False, exclude_if=lambda value: not value)
-    adaptive_revision: Literal[2, 3, 4, 5, 6, 7] | None = Field(
-        None, exclude_if=lambda value: value is None
+    evidence_focus: bool = Field(False, strict=True, exclude_if=lambda value: not value)
+    procedure_focus: bool = Field(False, strict=True, exclude_if=lambda value: not value)
+    adaptive_revision: Literal[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] | None = (
+        Field(None, exclude_if=lambda value: value is None)
     )
     max_context_tokens: int | None = Field(
         None, ge=12_000, le=64_000, exclude_if=lambda v: v is None
     )
+
+    def adaptive_at_least(self, revision: int) -> bool:
+        """Before revisions were recorded, adaptive runs used the initial policy."""
+        return self.adaptive and (self.adaptive_revision or 1) >= revision
 
     @field_validator("identifiers")
     @classmethod
@@ -126,6 +133,7 @@ class Request(Contract):
     paper_sort: PaperSort = "relevance"
     report_language: Literal["zh", "en"] = "zh"
     library_ids: LibraryIDs | None = None
+    topic_study: bool = Field(False, strict=True, exclude_if=lambda value: not value)
     paper_study: PaperStudy | None = Field(None, exclude_if=lambda value: value is None)
     parent_run_id: str | None = Field(
         None, pattern=r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", exclude_if=lambda v: v is None
@@ -133,6 +141,23 @@ class Request(Contract):
 
     @model_validator(mode="after")
     def live_model_floor(self) -> Self:
+        if self.topic_study and (
+            self.mode != "live"
+            or self.output != "report"
+            or self.strategy != "F"
+            or self.paper_study
+            or self.library_ids
+            or self.parent_run_id
+            or self.retrieval != "baseline"
+        ):
+            raise ValueError("主题研究仅支持 live 联网论文报告，不能混用指定论文或本机全文")
+        if (
+            self.topic_study
+            and self.paper_sort == "citations"
+            and self.paper_sources
+            and "search_openalex" not in self.paper_sources
+        ):
+            raise ValueError("按引用次数排序的主题研究需要启用并选择 OpenAlex")
         if self.paper_study and (
             self.mode != "live"
             or self.output != "report"
@@ -143,7 +168,6 @@ class Request(Contract):
             or self.paper_sort != "relevance"
             or self.remember
             or self.parent_run_id
-            or self.retrieval != "baseline"
         ):
             raise ValueError("指定论文研究仅支持 live 全文报告")
         if self.parent_run_id and (not self.library_ids or len(self.library_ids) != 1):
@@ -193,6 +217,8 @@ class Task(Contract):
     status: Literal["pending"] = "pending"
     query: SearchArgs
     library_ids: LibraryIDs | None = Field(None, exclude_if=lambda value: value is None)
+    # Assigned by the topic policy. Keep existing planner prompts byte-compatible.
+    search_intent: SkipJsonSchema[SearchIntent | None] = Field(None, exclude_if=lambda x: x is None)
 
 
 class Plan(Contract):
@@ -218,6 +244,8 @@ class TaskResult(Contract):
     task_id: str
     status: Literal["completed", "empty", "skipped", "failed"]
     evidence_ids: tuple[str, ...] = ()
+    # Metadata-only hits are discovery paths, never citable evidence.
+    source_ids: tuple[str, ...] = Field((), exclude_if=lambda ids: not ids)
     reason: str | None = None
     relevance_ranks: tuple[int, ...] = Field(default=(), exclude_if=lambda ranks: not ranks)
 
@@ -233,6 +261,7 @@ class TaskResult(Contract):
 
 class PaperSearchArgs(Contract):
     query: str = Field(min_length=1, max_length=500)
+    title_only: SkipJsonSchema[bool] = Field(False, strict=True, exclude_if=lambda v: not v)
     limit: int = Field(3, ge=1, le=5)
     year_range: tuple[int, int] | None = None
     date_range: DateRange | None = None
@@ -314,6 +343,8 @@ class Snapshot(Contract):
     text: str
     provider: PaperTool | None = None
     version: str | None = None
+    # New online abstracts pin the observed edition independently of the merged work.
+    origin_url: SerializedURL | None = Field(None, exclude_if=lambda value: value is None)
 
 
 class Locator(Contract):

@@ -1,9 +1,11 @@
 import asyncio
 import mimetypes
 import secrets
+import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
+from hashlib import sha256
 from itertools import islice
 from pathlib import Path
 from sys import maxsize
@@ -15,24 +17,30 @@ from fastapi import Request as HTTPRequest
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import Field, ValidationError
+from pydantic import Field
 from starlette.middleware.base import RequestResponseEndpoint
 
 from researchos.api.conversation import conversation_routes
+from researchos.api.evidence_coverage import EvidenceCoverage, evidence_coverage
 from researchos.api.jobs import BusyError, Jobs
 from researchos.api.library import PDFVersions, library_errors, library_routes, selected_pdfs
 from researchos.api.preferences import (
+    Connection,
     ConnectionRevision,
     ConnectionStore,
     Preferences,
     connection_routes,
 )
+from researchos.api.reading_history import HISTORY_ERRORS, ReadingHistory, reading_history
+from researchos.api.study_confirmation import STUDY_ERRORS, may_attach_first_pdf, review_study
 from researchos.api.submissions import SubmissionKey, Submissions
 from researchos.api.supplement import Supplement, supplement_target
 from researchos.api.views import (
     TERMINAL,
     HistorySource,
     HistoryStatus,
+    _history_record,
+    citation_export,
     events_after,
     evidence_view,
     history_items,
@@ -64,17 +72,35 @@ from researchos.contracts import (
     ResearchOutput,
     Retriever,
 )
-from researchos.paper_study import StudyCandidate, study_candidates
+from researchos.paper_study import StudyCandidate
 from researchos.persistence.library import Library
 from researchos.persistence.memory import Memory, Scope
+from researchos.persistence.run import RunLockedError
+from researchos.persistence.usage import readonly_ledger
 from researchos.publication_dates import DateRange, relative_publication_dates, validate_date_range
-from researchos.service import Decision, cancel_run, redactor_for
+from researchos.recovery import check_recovery_limits, recovery_request
+from researchos.service import (
+    Decision,
+    ProcedurePolicyError,
+    cancel_run,
+    check_procedure_policy,
+    read_manifest,
+    redactor_for,
+)
 from researchos.tools import embedding, reranker
-from researchos.tools.local import LocalCorpus
+from researchos.tools.local import LocalCorpus, retrieval_models
+from researchos.topic_registry import ReadingSuggestion, read_registry, reading_suggestions
 
 LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
 DESKTOP_HEADER = "x-researchos-desktop"
 DESKTOP_COOKIE = "researchos_desktop"
+
+
+class ReadingList(Contract):
+    run_id: str
+    question: str
+    suggestions: tuple[ReadingSuggestion, ...]
+    other_candidates: tuple[ReadingSuggestion, ...] = ()
 
 
 class CreateRun(Contract):
@@ -101,6 +127,7 @@ class CreateRun(Contract):
     )
     retrieval: Retriever = "baseline"
     paper_study: PaperStudy | None = None
+    topic_study: bool = Field(False, strict=True)
 
 
 class ResumeRun(Contract):
@@ -110,10 +137,18 @@ class ResumeRun(Contract):
 
 class ContinueStudy(Contract):
     allow_external: bool = False
+    reviewed_sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
     choices: dict[LibraryID, Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]] = Field(
         default_factory=dict,
         max_length=3,
     )
+
+
+def enabled_sources(profile: Connection) -> tuple[PaperTool, ...]:
+    sources: tuple[PaperTool, ...] = ("search_arxiv",) if profile.arxiv_enabled else ()
+    if profile.openalex_enabled:
+        sources += ("search_openalex",)
+    return sources
 
 
 def local_hostname(authority: str) -> str | None:
@@ -227,13 +262,10 @@ def create_app(
         }
 
     def check_retriever(mode: Retriever, current: Settings) -> None:
-        if mode in ("embedding", "rrf", "rerank"):
-            try:
-                embedding.local_encoder(current.embedding_model_dir)
-                if mode == "rerank":
-                    reranker.local_reranker(current.reranker_model_dir)
-            except embedding.EmbeddingError as exc:
-                raise HTTPException(422, str(exc)) from None
+        try:
+            retrieval_models(mode, current.embedding_model_dir, current.reranker_model_dir)
+        except embedding.EmbeddingError as exc:
+            raise HTTPException(422, str(exc)) from None
 
     @app.get("/api/runs")
     def list_runs(
@@ -316,6 +348,14 @@ def create_app(
         connection_revision: str | None,
         origin: tuple[str, ComparisonPaper] | None = None,
     ) -> dict[str, str]:
+        if data.topic_study and (
+            data.mode != "live"
+            or data.output != "report"
+            or data.library_ids
+            or data.paper_study
+            or origin
+        ):
+            raise HTTPException(422, "主题研究只能用于联网研究报告，请单独选择资料范围")
         mode: Mode = "offline" if data.mode == "offline" else "live"
         # Use the same checked snapshot for the model, credentials and paper sources.
         profile = preferences.current(revision=connection_revision if mode != "offline" else None)
@@ -326,11 +366,9 @@ def create_app(
             raise HTTPException(422, "模型研究至少需要 4 次模型请求额度")
         if (data.pdf_versions or data.library_titles) and not data.library_ids:
             raise HTTPException(422, "请同时指定要研究的 PDF")
-        if data.retrieval != "baseline" and not data.library_ids:
-            raise HTTPException(422, "请选择全文 PDF 后使用检索策略")
-        sources: tuple[PaperTool, ...] = ("search_arxiv",) if profile.arxiv_enabled else ()
-        if profile.openalex_enabled:
-            sources += ("search_openalex",)
+        if data.retrieval != "baseline" and not (data.library_ids or data.paper_study):
+            raise HTTPException(422, "请选择全文 PDF 或指定论文后使用检索策略")
+        sources = enabled_sources(profile)
         if data.paper_study:
             if (
                 data.mode != "live"
@@ -344,10 +382,12 @@ def create_app(
                 raise HTTPException(422, "指定论文研究使用全文报告和单独的资料范围")
             if not set(data.paper_study.sources) <= set(sources):
                 raise HTTPException(422, "请选择已启用的资料来源")
+            check_retriever(data.retrieval, current)
             request = Request(
                 question=data.question,
                 mode="live",
                 paper_study=data.paper_study,
+                retrieval=data.retrieval,
                 report_language=data.report_language,
                 max_tools=min(data.max_tools or DEFAULT_DESKTOP_SEARCHES, settings.max_tool_calls),
                 max_rounds=data.max_rounds or DEFAULT_DESKTOP_ROUNDS,
@@ -399,7 +439,7 @@ def create_app(
                 parent_run_id=origin[0] if origin else None,
                 retrieval=data.retrieval,
                 max_tools=min(data.max_tools or 8, settings.max_tool_calls),
-                max_rounds=data.max_rounds or 3,
+                max_rounds=data.max_rounds or min(3, settings.max_rounds),
                 max_model_calls=min(cap, 8) if data.max_model_calls is None else cap,
                 require_approval=data.require_approval,
                 report_language=data.report_language,
@@ -444,22 +484,27 @@ def create_app(
             if popular and "search_openalex" in selected_sources
             else ("recent" if recent else "relevance")
         )
+        if data.topic_study and sort == "citations":
+            if "search_openalex" not in selected_sources:
+                raise HTTPException(422, "按引用次数排序的主题研究需要启用并选择 OpenAlex")
+            selected_sources = ("search_openalex",)
+        searches = data.max_tools or (
+            min(DEFAULT_DESKTOP_SEARCHES, settings.max_tool_calls)
+            if mode == "live"
+            else settings.max_tool_calls
+        )
         request = Request(
             question=data.question,
             mode=mode,
             output="literature" if data.mode == "papers" else data.output,
+            topic_study=data.topic_study,
             paper_sources=selected_sources if mode == "live" else None,
             publication_years=years if mode == "live" else None,
             publication_dates=dates if mode == "live" else None,
             research_date=today if mode == "live" else None,
             paper_sort=sort,
             report_language=data.report_language,
-            max_tools=data.max_tools
-            or (
-                min(DEFAULT_DESKTOP_SEARCHES, settings.max_tool_calls)
-                if mode == "live"
-                else settings.max_tool_calls
-            ),
+            max_tools=min(searches, settings.max_tool_calls),
             max_rounds=data.max_rounds
             or (DEFAULT_DESKTOP_ROUNDS if mode == "live" else settings.max_rounds),
             max_model_calls=cap,
@@ -555,29 +600,65 @@ def create_app(
             },
         )
 
+    def checked_checkpoint(directory: Path) -> Request:
+        try:
+            with readonly_ledger(directory) as db:
+                db.execute("PRAGMA trusted_schema=OFF")
+                saved = recovery_request(directory, db)
+                if saved.paper_study:
+                    metadata = _history_record(directory / "manifest.json", directory.lstat())
+                    check_procedure_policy(db, saved, metadata or {})
+        except ProcedurePolicyError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (OSError, sqlite3.Error, ValueError):
+            raise HTTPException(409, "研究请求与检查点不一致或不可用，无法继续") from None
+        return saved
+
+    def check_limits(saved: Request, current: Settings) -> None:
+        try:
+            check_recovery_limits(saved, current)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+
     @app.post("/api/runs/{run_id}/resume", status_code=202)
     def resume(
         run_id: str, data: ResumeRun, connection_revision: ConnectionRevision = None
     ) -> dict[str, str]:
         directory = lookup(run_id)
         active = jobs.active(directory.name)
+        if active:
+            raise HTTPException(409, "运行已在队列中或正在执行")
+        saved = checked_checkpoint(directory)
         view = run_view(directory, active)
-        if active or view["status"] in ("running", "queued"):
+        if view["status"] in ("running", "queued"):
             raise HTTPException(409, "运行已在队列中或正在执行")
         if view["report_ready"] or not (directory / "run.sqlite3").is_file():
             raise HTTPException(409, "该运行当前没有可恢复的检查点")
-        saved = Request.model_validate_json((directory / "request.json").read_bytes())
-        current = preferences.settings(
+        if view.get("topic_policy") and not saved.topic_study:
+            raise HTTPException(409, "主题研究的请求与检查点不一致，无法恢复")
+        profile = preferences.current(
             revision=connection_revision if saved.mode != "offline" else None
         )
+        current = preferences.settings(profile)
         access(saved.mode, data.allow_external, current)
+        if not view["cancel_requested"]:
+            check_limits(saved, current)
+            if not (view["status"] == "awaiting_approval" and data.decision == "deny"):
+                # Resolved studies now only use the original pinned local PDFs.
+                sources = saved.paper_sources or ()
+                if saved.topic_study and not sources:
+                    sources = ("search_arxiv", "search_openalex")
+                if saved.paper_study and not saved.library_ids:
+                    sources = saved.paper_study.sources
+                if saved.mode != "offline" and not set(sources) <= set(enabled_sources(profile)):
+                    raise HTTPException(409, "原研究的资料来源已停用，请核对设置后再恢复")
         check_retriever(saved.retrieval, current)
         if view["status"] == "awaiting_approval" and not (
             data.decision or view["cancel_requested"]
         ):
             raise HTTPException(409, "需要选择批准或拒绝")
         try:
-            jobs.resume(directory, data.decision, current)
+            jobs.resume(directory, data.decision, current, authorized_request=saved)
         except FileNotFoundError:
             raise HTTPException(404, "未找到运行") from None
         except BusyError as exc:
@@ -592,13 +673,57 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
 
+    @app.get("/api/runs/{run_id}/reading-suggestions")
+    def reading_list(run_id: str, response: Response) -> ReadingList:
+        """Project local discoveries only. Never grant permission to fetch or generate."""
+        directory = lookup(run_id)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            manifest = read_manifest(directory)
+            if (
+                jobs.active(directory.name)
+                or manifest.get("run_id") != directory.name
+                or manifest.get("status") not in ("completed", "partial", "insufficient_evidence")
+                or not manifest.get("topic_policy")
+            ):
+                raise HTTPException(409, "需要已交付的主题研究报告")
+            saved = Request.model_validate_json((directory / "request.json").read_bytes())
+            if not saved.topic_study or (saved.user_id, saved.project_id) != ("local", "default"):
+                raise HTTPException(409, "当前工作台无法使用这份研究记录")
+            registry = read_registry(directory)
+            if registry.question != saved.question:
+                raise ValueError("运行问题不一致")
+            inventory = reading_suggestions(registry, include_remaining=True)
+            return ReadingList(
+                run_id=directory.name,
+                question=saved.question,
+                suggestions=inventory[:3],
+                other_candidates=inventory[3:],
+            )
+        except (OSError, KeyError, ValueError, TypeError, AttributeError):
+            raise HTTPException(409, "选读资料不完整或不一致，请检查原始研究记录") from None
+
+    @app.get("/api/runs/{run_id}/reading-history")
+    def previous_citations(run_id: str, response: Response) -> ReadingHistory:
+        directory = lookup(run_id)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return reading_history(directory, jobs.active)
+        except HISTORY_ERRORS:
+            raise HTTPException(409, "无法核对同题归档，请检查本机研究记录并刷新") from None
+
     @app.get("/api/runs/{run_id}/study-sources")
-    def local_study_sources(run_id: str) -> tuple[StudyCandidate, ...]:
+    def local_study_sources(run_id: str, response: Response) -> tuple[StudyCandidate, ...]:
         directory = lookup(run_id)
         if jobs.active(directory.name) or not (directory / "report.json").is_file():
             raise HTTPException(409, "请等待研究报告生成")
-        saved = Report.model_validate_json((directory / "report.json").read_bytes())
-        return study_candidates(saved.study_papers, Library(settings.researchos_data_dir))
+        try:
+            review = review_study(directory, Library(settings.researchos_data_dir))
+        except STUDY_ERRORS:
+            raise HTTPException(409, "无法核对原研究与指定论文，请检查原始归档") from None
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-ResearchOS-Study-Selection"] = review.stamp
+        return review.candidates
 
     @app.get("/api/runs/{run_id}/previous-study-report")
     def previous_study_report(run_id: str) -> Response:
@@ -625,10 +750,24 @@ def create_app(
             directory = lookup(run_id)
             current = preferences.settings(revision=connection_revision)
             access("live", data.allow_external, current)
+            saved = checked_checkpoint(directory)
+            if not saved.paper_study:
+                raise HTTPException(409, "仅指定论文研究可以补入原文")
             if not run_view(directory, jobs.active(directory.name))["report_ready"]:
                 raise HTTPException(409, "请等待研究报告生成")
+            check_limits(saved, current)
+            check_retriever(saved.retrieval, current)
             try:
-                jobs.continue_study(directory, current, data.choices)
+                review = review_study(directory, Library(current.researchos_data_dir))
+                if review.publication.request != saved:
+                    raise ValueError("原研究请求已变化")
+                choices = review.confirm(data.choices, data.reviewed_sha256)
+            except STUDY_ERRORS:
+                raise HTTPException(409, "原研究或待补论文已变化，请刷新后重新确认") from None
+            try:
+                jobs.continue_study(
+                    directory, current, choices, authorized_request=saved, review=review
+                )
             except BusyError as exc:
                 raise HTTPException(409, str(exc)) from None
             return {"run_id": directory.name, "status": "queued"}
@@ -640,29 +779,73 @@ def create_app(
         run_id: str,
         format: Annotated[str, Query(pattern=r"^(json|md)$")] = "json",
         download: bool = False,
-    ) -> Report | FileResponse:
+    ) -> Response:
         directory = lookup(run_id)
         path = directory / f"report.{format}"
-        if not path.is_file():
+        if jobs.active(directory.name) or not path.is_file() or path.is_symlink():
             raise HTTPException(409, "报告尚未生成")
-        if format == "json" and not download:
-            try:
-                return Report.model_validate_json(path.read_bytes())
-            except ValidationError:
-                raise HTTPException(409, "报告结构或引用不一致，请检查原始运行记录") from None
-        return FileResponse(
-            path,
+        attachment = download or format == "md"
+        try:
+            content, checked, interactive = citation_export(
+                directory, format, attachment=attachment
+            )
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            raise HTTPException(409, "报告结构或引用不一致，请检查原始运行记录") from None
+        headers = {
+            "Cache-Control": "no-store",
+            "X-ResearchOS-Citations": "checked" if checked else "unverified-standalone",
+        }
+        if attachment:
+            headers["Content-Disposition"] = (
+                f'attachment; filename="researchos-{directory.name}.{format}"'
+            )
+        else:
+            headers["X-ResearchOS-Report-Access"] = "interactive" if interactive else "read-only"
+            if checked and not interactive and may_attach_first_pdf(directory, content):
+                headers["X-ResearchOS-Report-Access"] = "continue-only"
+            if interactive:
+                headers["X-ResearchOS-Report-Digest"] = sha256(content).hexdigest()
+            if desktop_token is not None:
+                headers["X-ResearchOS-Native-Downloads"] = "1"
+        return Response(
+            content=content,
             media_type="application/json" if format == "json" else "text/markdown",
-            filename=f"researchos-{directory.name}.{format}",
+            headers=headers,
         )
+
+    @app.get("/api/runs/{run_id}/evidence-coverage")
+    def coverage(
+        run_id: str,
+        report_sha256: Annotated[str, Query(pattern=r"^[0-9a-f]{64}$")],
+        response: Response,
+    ) -> EvidenceCoverage:
+        directory = lookup(run_id)
+        if jobs.active(directory.name):
+            raise HTTPException(409, "研究仍在进行，请在报告生成后重试")
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return evidence_coverage(directory, report_sha256)
+        except RunLockedError:
+            raise HTTPException(409, "研究正在更新，请稍后重试") from None
+        except (OSError, sqlite3.Error, LookupError, ValueError, TypeError, RecursionError):
+            raise HTTPException(409, "无法核对当前报告与检索记录，请重新加载报告") from None
 
     @app.get("/api/runs/{run_id}/evidence/{identifier}")
     def evidence(
-        run_id: str, identifier: str, response: Response, context: bool = False
+        run_id: str,
+        identifier: str,
+        response: Response,
+        context: bool = False,
+        report_sha256: Annotated[str | None, Header(alias="X-ResearchOS-Report-Digest")] = None,
     ) -> dict[str, object]:
         response.headers["Cache-Control"] = "no-store"
         try:
-            return evidence_view(lookup(run_id), identifier, context=context)
+            directory = lookup(run_id)
+            if report_sha256 and jobs.active(directory.name):
+                report_sha256 = None
+            return evidence_view(
+                directory, identifier, context=context, report_sha256=report_sha256
+            )
         except FileNotFoundError as exc:
             # A legacy archive may have only some of its JSONL files. Filesystem
             # exceptions include the local account and full path by default.

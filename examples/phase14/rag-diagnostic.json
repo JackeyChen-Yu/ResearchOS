@@ -1,0 +1,11 @@
+{
+  "purpose": "diagnostic",
+  "question_sha256": "90aa2c8e482c5c56bd662b1eac70e55ed4aea66e835239721f75841a722834d0",
+  "works": [
+    {"identifier": "2005.11401", "tier": "core"},
+    {"identifier": "2310.11511", "tier": "core"},
+    {"identifier": "2407.12216", "tier": "core", "dispute": true},
+    {"identifier": "2309.15217", "tier": "additional"},
+    {"identifier": "2407.01080", "tier": "additional"}
+  ]
+}

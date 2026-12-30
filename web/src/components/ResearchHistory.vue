@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { FileText, Library, RefreshCw, Search, Trash2 } from 'lucide-vue-next'
 import { api, type JobListItem, type JobState } from '../api'
-import { isActive, label } from '../display'
+import { isActive, label, opensReport } from '../display'
 import { useDrafts } from '../drafts'
 import { focusFind } from '../findKeys'
 import PendingDeletions from './PendingDeletions.vue'
@@ -124,23 +124,29 @@ defineExpose({ reload: refresh, focusSearch })
     <p v-else-if="!busy && !runs.length" class="empty-state">
       {{ filtered ? '暂无匹配的研究记录。' : '还没有研究记录。' }}
     </p>
-    <div v-for="run in runs" :key="run.run_id" class="history-row">
-      <button class="history-item" :disabled="busy" @click="emit('open', run.run_id, false)">
-        <span>{{ run.question || '研究任务' }}</span>
-        <small>
+    <div v-for="(run, index) in runs" :key="run.run_id" class="history-row">
+      <button class="history-item" :disabled="busy" :aria-label="opensReport(run) ? '直接打开报告' : undefined"
+        :aria-describedby="opensReport(run) ? 'history-question-' + index + ' history-info-' + index : undefined"
+        @click="emit('open', run.run_id, opensReport(run))">
+        <span :id="'history-question-' + index">{{ run.question || '研究任务' }}</span>
+        <small :id="'history-info-' + index">
           <b :class="run.status">{{ label(run.status) }}</b>
           <span v-if="drafts.state.sending.has(run.run_id)" class="tag">追问发送中</span>
           <span v-else-if="drafts.state.followups.has(run.run_id)" class="tag">追问草稿</span>
-          <template v-if="run.source === 'library'"><Library :size="12" /> {{ run.library_count }} 篇 PDF</template>
-          <template v-else-if="run.source">{{ sources[run.source] }}</template>
-          <template v-if="run.model"> · {{ run.model }}</template>
-          <template v-if="run.finished_at"> · {{ new Date(run.finished_at).toLocaleString('zh-CN') }}</template>
+          <span v-if="run.source === 'library'"><Library :size="12" /> {{ run.library_count }} 篇 PDF</span>
+          <span v-else-if="run.source">{{ sources[run.source] }}</span>
+          <span v-if="run.model">{{ run.model }}</span>
+          <time v-if="run.finished_at" :datetime="run.finished_at">{{ new Date(run.finished_at).toLocaleString('zh-CN') }}</time>
         </small>
+        <span v-if="opensReport(run)" class="open-report" aria-hidden="true"><FileText :size="14" /> 打开报告</span>
       </button>
       <div class="control-actions">
-        <button v-if="run.report_ready" class="icon-button open-report" aria-label="直接打开报告" title="直接打开报告"
-          :disabled="busy" @click="emit('open', run.run_id, true)"><FileText :size="17" /></button>
+        <button v-if="opensReport(run)" class="text-button" :aria-describedby="'history-question-' + index"
+          :disabled="busy" @click="emit('open', run.run_id, false)">查看进度</button>
+        <button v-else-if="run.report_ready" class="text-button" :aria-describedby="'history-question-' + index"
+          aria-label="直接打开报告" :disabled="busy" @click="emit('open', run.run_id, true)">打开报告</button>
         <button class="icon-button history-delete" aria-label="删除记录" title="删除记录"
+          :aria-describedby="'history-question-' + index"
           :disabled="busy || isActive(run.status) || drafts.state.sending.has(run.run_id)" @click="emit('remove', run)"><Trash2 :size="17" /></button>
       </div>
     </div>
@@ -158,15 +164,18 @@ defineExpose({ reload: refresh, focusSearch })
 .history-search svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
 .history-search input { padding-left: 32px; min-width: 0; }
 select { background: var(--field); border: 1px solid var(--edge); border-radius: 7px; min-height: 38px; padding-inline: 8px; font-size: 13px; min-width: 0; }
-.history-item small { overflow-wrap: anywhere; line-height: 1.85; }
+.history-item small { display: flex; gap: 0 10px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; line-height: 1.85; }
+.history-item small span:not(.tag) { font-size: inherit; font-weight: inherit; }
 .history-item svg { vertical-align: -2px; }
-.history-item b { color: var(--muted); margin-right: 10px; }
+.history-item b { color: var(--muted); }
 .history-item .completed { color: var(--success); }
 .history-item .incomplete, .history-item .awaiting_approval, .history-item .partial { color: var(--warning); }
 .history-item .failed { color: var(--danger); }
 .history-item .running { color: var(--accent); }
 .page-turn { justify-content: center; margin-top: 8px; }
-.open-report { color: var(--accent); }
+.history-item .open-report { display: flex; gap: 4px; align-items: center; color: var(--accent); font-size: 12px; }
+.history-row .control-actions { gap: 18px; }
+.history-row .text-button { min-height: 36px; }
 @media (max-width: 900px) {
   .history-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px; }
   .history-search { grid-column: 1 / -1; }
@@ -174,6 +183,8 @@ select { background: var(--field); border: 1px solid var(--edge); border-radius:
 @media (max-width: 500px) {
   .history-page { padding: 12px; }
   .history-page .history-item { padding: 10px 3px; }
-  .history-row .control-actions { gap: 0; }
+  .history-row { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 6px; }
+  .history-row .control-actions { justify-content: space-between; padding-left: 3px; }
+  .history-row .history-delete { margin-left: auto; width: 42px; height: 42px; }
 }
 </style>

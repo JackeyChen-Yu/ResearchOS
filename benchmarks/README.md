@@ -6,7 +6,7 @@
 
 [协议说明](../docs/research-agent-benchmark.md) · [固定设计](agent_protocol.json) · [归档入口](research_agent.py)
 
-使用 `describe` 与 `schema` 查看约定，`register` 绑定已有计划，`export` 和 `verify` 从原始档案导出与复算。独立集需要原标注复核凭据。新入口不启动生成、检索回放或工程场景。协议及其契约测试尚未执行。
+使用 `describe` 与 `schema` 查看约定，`register` 绑定已有计划，`export` 和 `verify` 从原始档案导出与复算。独立集需要原标注复核凭据。新入口不启动生成、检索回放或工程场景。协议预览和合成契约已检查，独立集生成待执行。
 
 ### 兼容入口与工程回归
 

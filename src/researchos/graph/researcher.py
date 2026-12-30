@@ -24,6 +24,8 @@ from researchos.storage import Trace
 from researchos.tools.grouped_search import FrozenSearches
 from researchos.tools.local import PAPER_LIMIT, Hit, LocalCorpus, RankedSearch
 from researchos.tools.papers import PaperResult, PaperTools
+from researchos.tools.pdf_index import PROCEDURE_CONTEXT_POLICY
+from researchos.tools.procedure import METHOD_HITS, study_query_limit
 
 
 class InterruptedSearch(Contract):
@@ -90,12 +92,30 @@ class Researcher:
         tools: PaperTools | None = None,
         policy: PaperPolicy | None = None,
         study_evidence_targets: bool = False,
+        native_targets: bool = False,
+        balanced_targets: bool = False,
+        explicit_targets: bool = False,
+        combined_targets: bool = False,
+        scoped_targets: bool = False,
+        mechanism_targets: bool = False,
+        evidence_focus: bool = False,
+        procedure_focus: bool = False,
+        procedure_context_tokens: int | None = None,
     ) -> None:
         self.trace = trace
         self.corpus = corpus
         self.tools = tools
         self.policy = policy
         self.study_evidence_targets = study_evidence_targets
+        self.native_targets = native_targets
+        self.balanced_targets = balanced_targets
+        self.explicit_targets = explicit_targets
+        self.combined_targets = combined_targets
+        self.scoped_targets = scoped_targets
+        self.mechanism_targets = mechanism_targets
+        self.evidence_focus = evidence_focus
+        self.procedure_focus = procedure_focus
+        self.procedure_context_tokens = procedure_context_tokens
         self._searches = (
             FrozenSearches(corpus)
             if policy is not None
@@ -153,19 +173,51 @@ class Researcher:
         action = state.get("action")
         tool = action.tool if action else "search_local"
         args = action.args if action else job.task.query
-        if self.corpus and self.corpus.is_paper and args.limit > PAPER_LIMIT:
+        # A scoped method query reserves its extra PDF slots in the approved plan.
+        # Abstract search, unrelated tasks and arbitrary large limits stay capped.
+        method_plan = (
+            self.procedure_focus
+            and action is None
+            and self.corpus is not None
+            and self.corpus.pdf_index is not None
+            and job.task.library_ids
+            and job.task.query.limit == METHOD_HITS
+            and study_query_limit(
+                job.task.objective,
+                job.task.query.terms,
+                enabled=self.procedure_focus,
+                context=self.procedure_context_tokens,
+            )
+            == METHOD_HITS
+        )
+        if self.corpus and self.corpus.is_paper and args.limit > PAPER_LIMIT and not method_plan:
             args = args.model_copy(update={"limit": PAPER_LIMIT})
         if tool not in job.task.allowed_tools:
+            return {"error": "tool_not_allowed"}
+        if (
+            isinstance(args, PaperSearchArgs)
+            and args.title_only
+            and (tool != "search_arxiv" or job.task.search_intent != "original")
+        ):
             return {"error": "tool_not_allowed"}
         if job.task.library_ids:
             index = self.corpus.pdf_index if self.corpus else None
             if (
                 tool != "search_local"
                 or index is None
-                or (self.corpus is not None and self.corpus.index is not None)
                 or not set(job.task.library_ids) <= index.versions.keys()
             ):
                 return {"error": "tool_not_allowed"}
+        cache_input = f"{tool}:{args.model_dump_json()}"
+        # Keep historical BM25 operation keys stable. Newly scoped neural
+        # searches must never replay the same query for a different paper.
+        if job.task.library_ids and (self.evidence_focus or (self.corpus and self.corpus.index)):
+            cache_input += f":{job.task.library_ids}:{job.task.objective}:{job.task.acceptance}"
+        if job.task.library_ids and self.procedure_focus:
+            cache_input += (
+                f":{PROCEDURE_CONTEXT_POLICY}:{job.task.library_ids}:"
+                f"{job.task.objective}:{job.task.acceptance}"
+            )
         remaining = max(0.001, self.trace.deadline - monotonic())
         call = ToolCall(
             call_id=f"{self.trace.run_id}-{job.task.id}-1",
@@ -173,7 +225,7 @@ class Researcher:
             tool=tool,
             validated_args=args,
             timeout=min(15, remaining) if action else remaining,
-            cache_key=digest(f"{tool}:{args.model_dump_json()}"),
+            cache_key=digest(cache_input),
         )
         return {"call": call}
 
@@ -251,14 +303,20 @@ class Researcher:
                     before = perf_counter()
                     try:
                         if job.task.library_ids:
-                            assert corpus.pdf_index
-                            ranked = corpus.pdf_index.search_ranked(
+                            goal = f"{job.task.objective} {job.task.acceptance}"
+                            ranked = corpus.search_ranked(
                                 query,
                                 check=self.check_search,
                                 paper_ids=job.task.library_ids,
-                                study_goal=f"{job.task.objective} {job.task.acceptance}"
-                                if self.study_evidence_targets
-                                else "",
+                                study_goal=goal if self.study_evidence_targets else "",
+                                focus_goal=goal if self.evidence_focus else "",
+                                procedure_goal=goal if self.procedure_focus else "",
+                                native_targets=self.native_targets,
+                                balanced_targets=self.balanced_targets,
+                                explicit_targets=self.explicit_targets,
+                                combined_targets=self.combined_targets,
+                                scoped_targets=self.scoped_targets,
+                                mechanism_targets=self.mechanism_targets,
                             )
                         else:
                             ranked = (

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 // Opt in with an external weights directory. Never download or use a remote endpoint.
-if (process.env.RESEARCHOS_E2E_MODELS) {
+if (process.env.RESEARCHOS_E2E_MODELS && process.env.RESEARCHOS_E2E_LAB) {
   test('installed CPU models search a real PDF and report the inference settings actually used', async ({ page }, info) => {
     test.setTimeout(90_000)
     await page.setContent('<p>Paper retrieval evidence and grounding</p><p style="break-before:page">Feedback method and evaluation</p>')

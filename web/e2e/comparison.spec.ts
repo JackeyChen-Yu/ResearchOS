@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // UI contract fixtures only. All supplement requests are intercepted before navigation.
-async function openComparison(page: Page, count: 2 | 3, citationPage = 2) {
+async function openComparison(page: Page, count: 2 | 3, citationPage = 2, readOnly = false) {
   const parent = 'comparison-fixture'
   const child = 'supplement-fixture'
   const references = ['Atlas', 'Delta', 'Sigma'].slice(0, count).map((title, i) => ({
@@ -48,10 +48,13 @@ async function openComparison(page: Page, count: 2 | 3, citationPage = 2) {
   await page.route('**/api/runs/*/events?**', route => route.fulfill({
     contentType: 'text/event-stream', body: 'event: settled\ndata: {}\n\n',
   }))
-  await page.route('**/api/runs/comparison-fixture/report', route => route.fulfill({ json: {
-    title: '原始对比报告', mode: 'live', status: 'completed', question: '比较论文方法',
-    summary_claims: [], sections: [], limitations: [], references, comparison: { papers, conditions },
-  } }))
+  await page.route('**/api/runs/comparison-fixture/report', route => route.fulfill({
+    headers: readOnly ? { 'X-ResearchOS-Citations': 'checked', 'X-ResearchOS-Report-Access': 'read-only' } : undefined,
+    json: {
+      title: '原始对比报告', mode: 'live', status: 'completed', question: '比较论文方法',
+      summary_claims: [], sections: [], limitations: [], references, comparison: { papers, conditions },
+    },
+  }))
   for (const reference of references) {
     await page.route('**/api/runs/comparison-fixture/evidence/' + reference.evidence.evidence_id, route =>
       route.fulfill({ json: { ...reference, verified: true } }))
@@ -69,6 +72,32 @@ async function openComparison(page: Page, count: 2 | 3, citationPage = 2) {
   await expect(page.getByRole('heading', { name: '原始对比报告' })).toBeVisible()
   return state
 }
+
+test('an unlisted cell can open an existing paper citation by keyboard in a read-only report', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 810 })
+  const state = await openComparison(page, 3, 2, true)
+  const table = page.getByRole('table', { name: '跨论文对比' })
+  const toggle = table.getByRole('button', { name: '看本篇引文 · Atlas · 实验预算' })
+  await expect(table.getByRole('button', { name: /补查/ })).toHaveCount(0)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const group = table.getByRole('group', { name: 'Atlas 的本篇引文' })
+  await expect(group.getByRole('button')).toHaveCount(1)
+  await expect(group).toContainText('未按对比项筛选')
+  const link = group.getByRole('button', { name: '[1] 第 2 页' })
+  await page.keyboard.press('Tab')
+  await expect(link).toBeFocused()
+  await link.press('Enter')
+  const drawer = page.getByRole('dialog', { name: '引用证据' })
+  await expect(drawer).toContainText('Atlas evidence')
+  await page.keyboard.press('Escape')
+  await expect(link).toBeFocused()
+  await toggle.press('Space')
+  await expect(group).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: '定向补查' })).toHaveCount(0)
+  expect(state.requests).toEqual([])
+})
 
 test('two-paper comparison links each fact to its snapshot and versioned PDF page', async ({ page }) => {
   await page.setContent('<p>Atlas evidence</p><div style="break-before: page; padding-top: 7in">Atlas evidence</div>')
@@ -257,7 +286,9 @@ test('three-paper comparison confirms each gap, keeps failures local and returns
   await group.getByRole('button', { name: '查看引用 1' }).last().click()
   await expect(page.getByRole('dialog', { name: '引用证据' })).toContainText('Atlas evidence')
   await page.getByRole('button', { name: '关闭证据' }).click()
-  await expect(table.getByText('未找到依据')).toHaveCount(2)
+  await expect(table.getByText('未单列', { exact: true })).toHaveCount(2)
+  await expect(page.getByText('本表只列单独归类的陈述，正文或引文中可能还有相关信息。')).toBeVisible()
+  await expect(page.getByText('未单列', { exact: true })).toHaveCount(3)
   await expect(page.getByRole('heading', { name: '实验条件与可比性' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   const dialog = page.getByRole('dialog', { name: '定向补查' })

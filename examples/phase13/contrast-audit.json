@@ -1,0 +1,89 @@
+{
+  "case_sha256": "a1c22405a62c7eee1ae65501f8ef3f40cb04019b7b74cf2deec3b4e86f927467",
+  "verification": {
+    "scope": "registered_receipts",
+    "physical_requests": 11
+  },
+  "runs": {
+    "default": {
+      "status": "partial",
+      "stop": "round_limit",
+      "index": "0b0100f3534d630457faf2512d2268fb78e662c391942b7935386c0358f6bff4",
+      "report_sha256": "97231a2bd338ef403eaf16bb2e015bb18fefc43ae1dd8f6b5320cd680cdc0357",
+      "references_located": 7,
+      "usage": {
+        "model_calls": 5,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "input_tokens": 15905,
+        "output_tokens": 4380,
+        "token_budget_accounted": 20285,
+        "rounds": 2,
+        "active_seconds": 14.438
+      },
+      "passage_counts": {
+        "candidates": 185,
+        "returned": 20,
+        "critic": 9,
+        "writer": 8,
+        "cited": 7
+      },
+      "by_paper": [
+        {
+          "candidates": 105,
+          "returned": 12,
+          "critic": 7,
+          "writer": 6,
+          "cited": 5
+        },
+        {
+          "candidates": 80,
+          "returned": 8,
+          "critic": 2,
+          "writer": 2,
+          "cited": 2
+        }
+      ]
+    },
+    "v15": {
+      "status": "partial",
+      "stop": "no_new_strategy",
+      "index": "0b0100f3534d630457faf2512d2268fb78e662c391942b7935386c0358f6bff4",
+      "report_sha256": "43bc7cae2c5d60939c9937b9b3d48e6538ce835fb5cfb4a16face034ab8f70ea",
+      "references_located": 6,
+      "usage": {
+        "model_calls": 6,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "input_tokens": 27606,
+        "output_tokens": 4199,
+        "token_budget_accounted": 31805,
+        "rounds": 2,
+        "active_seconds": 14.297
+      },
+      "passage_counts": {
+        "candidates": 154,
+        "returned": 20,
+        "critic": 10,
+        "writer": 9,
+        "cited": 6
+      },
+      "by_paper": [
+        {
+          "candidates": 90,
+          "returned": 10,
+          "critic": 6,
+          "writer": 6,
+          "cited": 3
+        },
+        {
+          "candidates": 64,
+          "returned": 10,
+          "critic": 4,
+          "writer": 3,
+          "cited": 3
+        }
+      ]
+    }
+  }
+}

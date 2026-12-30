@@ -3,6 +3,7 @@ import { ArrowLeftRight, CircleStop, X } from 'lucide-vue-next'
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { ApiError, post, type FullTextResult, type PdfLocation, type RetrievalMode } from '../api'
 import { compareSearch, methodNames, type ComparedHit } from '../searchComparison'
+import { displayTitle } from '../libraryIdentity'
 
 const props = defineProps<{
   base: FullTextResult; method: RetrievalMode; modes: RetrievalMode[]; query: string
@@ -109,7 +110,7 @@ function position(row: ComparedHit) {
       <p v-if="!comparison.rows.length" class="muted">两种方式均未返回片段。</p>
       <p v-else-if="!filtered.length" class="muted">这组没有片段。</p>
       <button v-for="row in filtered" :key="row.key" class="passage" type="button" @click="emit('preview', row.hit)">
-        <span class="head"><strong>{{ row.hit.title }} · 第 {{ row.hit.page }} 页</strong>
+        <span class="head"><strong>{{ displayTitle(row.hit.title) }} · 第 {{ row.hit.page }} 页</strong>
           <span class="position" :class="row.change">{{ position(row) }}</span></span>
         <span class="excerpt">{{ row.hit.excerpt }}</span>
       </button>

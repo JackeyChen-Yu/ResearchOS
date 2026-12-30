@@ -1,11 +1,13 @@
 from collections.abc import Mapping, Sequence
 from typing import Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, field_validator, model_validator
 
 from researchos.contracts import (
+    DIMENSION_LABELS,
     Claim,
     Contract,
+    Dimension,
     Evidence,
     PaperAction,
     PaperSearchArgs,
@@ -19,8 +21,13 @@ from researchos.contracts import (
     Source,
     Task,
 )
+from researchos.evidence.display_labels import display_title
+from researchos.evidence.paired_metrics import attach_metric_rows
 from researchos.evidence.report import claims
-from researchos.providers.chat import ChatClient, ModelError
+from researchos.evidence.row_context import RowContext
+from researchos.providers.chat import ChatClient, ModelError, Role
+from researchos.providers.study_conditions import CHECK_CONDITIONS, CONDITIONS, numeric_guidance
+from researchos.providers.verification_context import INDEXED_REVIEW, indexed_context
 
 PROMPT_VERSION = "phase7-roles-v1"
 PAPER_TOOLS: tuple[PaperTool, ...] = ("search_openalex", "search_arxiv")
@@ -54,6 +61,31 @@ class Verdict(Contract):
 
 class SemanticReview(Contract):
     items: tuple[Verdict, ...]
+    # Only the local adapter can mark unsubmitted claims. Never trust model-provided IDs.
+    _not_sent: dict[str, str] = PrivateAttr(default_factory=dict)
+    _labels: dict[str, Dimension] = PrivateAttr(default_factory=dict)
+
+
+class DimensionReview(SemanticReview):
+    """An optional classification cannot turn into a new fact or replace a verified tag."""
+
+    dimensions: dict[str, Dimension] = Field(default_factory=dict)
+
+    @field_validator("dimensions", mode="before")
+    @classmethod
+    def valid_dimensions(cls, raw: object) -> object:
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            k: v
+            for k, v in raw.items()
+            if isinstance(k, str) and isinstance(v, str) and v in DIMENSION_LABELS
+        }
+
+    def as_review(self, requested: set[str]) -> SemanticReview:
+        result = SemanticReview(items=self.items)
+        result._labels.update({k: v for k, v in self.dimensions.items() if k in requested})
+        return result
 
 
 class ResearchGoalCheck(Contract):
@@ -64,6 +96,22 @@ class ResearchGoalCheck(Contract):
 
 class StudySemanticReview(SemanticReview):
     coverage: tuple[ResearchGoalCheck, ...] = Field((), max_length=6)
+
+
+class QuestionCheck(Contract):
+    status: Literal["covered", "open"]
+    claim_ids: tuple[str, ...] = Field(max_length=20)
+
+
+class QuestionReview(SemanticReview):
+    """Make the original question a required field, separate from the planner's goals."""
+
+    question: QuestionCheck
+    coverage: tuple[ResearchGoalCheck, ...] = Field(max_length=5)
+
+    def as_review(self) -> StudySemanticReview:
+        root = ResearchGoalCheck(goal_id="question", **self.question.model_dump())
+        return StudySemanticReview(items=self.items, coverage=(root, *self.coverage))
 
 
 class PapersAdapter:
@@ -164,6 +212,7 @@ class LiveAdapter:
         self.hints = hints
         self.frozen = frozen
         self.request = request
+        self.row_context: RowContext | None = None
 
     def research_scope(self) -> dict[str, object]:
         request = self.request
@@ -281,6 +330,10 @@ class LiveAdapter:
             },
             Review,
         )
+        return self.checked_abstract_review(review, evidence)
+
+    @staticmethod
+    def checked_abstract_review(review: Review, evidence: Sequence[Evidence]) -> Review:
         valid = {item.evidence_id for item in evidence}
         support = tuple(dict.fromkeys(key for key in review.support_ids if key in valid))
         counter = tuple(dict.fromkeys(key for key in review.counter_ids if key in valid))
@@ -363,6 +416,27 @@ class LiveAdapter:
             repair=False,
         )
 
+    def enrich_tables[T: Contract](
+        self, role: Role, instruction: str, context: dict[str, object], schema: type[T]
+    ) -> None:
+        """Only use spare context. Never displace a citation to fit a derived row."""
+        if not (
+            self.request
+            and self.request.paper_study
+            and self.request.paper_study.adaptive_at_least(10)
+        ):
+            return
+        rows = context["cited_evidence" if role == "verify" else "evidence"]
+        assert isinstance(rows, list)
+        for row in rows:
+            attach_metric_rows([row], self.request.question)
+            if "paired_metrics" in row and not self.chat.fits(role, instruction, context, schema):
+                del row["paired_metrics"]
+
+    def verification_papers(self) -> Mapping[str, str]:
+        """A PDF adapter can supply the same ordered title map used by its writer."""
+        return {}
+
     def verify(
         self,
         draft: ReportDraft,
@@ -388,7 +462,8 @@ class LiveAdapter:
                 "核实标注的维度与原文一致。conditions 必须说明实验条件和可比性，"
                 "不能跨不同数据集、指标或预算直接断言优劣。"
             )
-        ids = {key for item in claims(draft) for key in item.evidence_ids}
+        # The compact path must not send passages exclusive to a rejected claim.
+        ids = {key for row in items for key in row["evidence_ids"]}
         instruction = (
             "独立逐条核验主张和各自绑定的证据。每个 claim_id 返回一次。"
             "支持用 supported，部分支持用 partial，与证据相反用 contradicted，"
@@ -397,9 +472,54 @@ class LiveAdapter:
             "kind 为 proposal 或 limitation 的句子若包含事实，仍须核实事实。给出简短可公开理由。"
             + check_fields
         )
-        schema = StudySemanticReview if goals else SemanticReview
+        schema: type[SemanticReview] = StudySemanticReview if goals else SemanticReview
+        unlabeled: set[str] = set()
+        if self.request and self.request.paper_study and not self.request.paper_study.adaptive:
+            instruction += (
+                "逐项检查范围和逻辑。节选中未见不能推断整篇未提及；"
+                "不能把相关当成因果，不能由不充分推出必要。"
+                "复合句的部分细节缺依据时须标 partial 或 insufficient。"
+                "只返回本次提交的每个 claim_id，理由简短。"
+            )
+            if self.request.paper_study.procedure_focus:
+                instruction += CONDITIONS + CHECK_CONDITIONS
+                instruction += numeric_guidance(self.request.question, "verify")
+                if not goals and len(self.request.library_ids or ()) > 1:
+                    unlabeled = {
+                        item["claim_id"]
+                        for item in items
+                        if item["kind"] == "fact" and not item.get("dimension")
+                    }
+                    if unlabeled:
+                        schema = DimensionReview
+                        instruction += (
+                            "仅给没有 dimension、核验为 supported 且仅引用一篇的 fact 补分类。"
+                            "在 dimensions 中用 claim_id 映射到 method、dataset、metric、"
+                            "budget、result 或 limitation。不确定则省略，不能改写主张。"
+                        )
         constraints: dict[str, object] = {"research_goals": goals} if goals else {}
-        if goals:
+        checks: dict[str, str] = {}
+        focused = bool(
+            self.request
+            and self.request.paper_study
+            and self.request.paper_study.adaptive_at_least(11)
+            and len(self.request.library_ids or ()) > 1
+        )
+        if focused and goals and "question" in goals:
+            schema = QuestionReview
+            constraints = {
+                "original_question": goals["question"],
+                "research_goals": {k: v for k, v in goals.items() if k != "question"},
+            }
+            instruction += (
+                "先核验每个 claim 的每个细节。有一处不受证据支持就不能给 supported。"
+                "单独返回 question 对 original_question 的判断。"
+                "coverage 仅列 research_goals 中的子问题，不要重复 question。"
+                "只有事实和推论直接覆盖所有必答条件时才标 covered，列出对应 claim_ids。"
+                "缺数字、仅承认缺口或比较条件不符时标 open。"
+                "两篇都报告的差异与只有一篇报告的细节必须区分。"
+            )
+        elif goals:
             instruction += (
                 "再逐项返回 coverage，覆盖原问题 question 和计划中的每个子问题。"
                 "只有通过核验的事实或推论直接回答全部必答条件时才标 covered，并标注 claim_ids。"
@@ -414,11 +534,93 @@ class LiveAdapter:
                 "才能结合 verified_prior 标记该子问题 covered。"
                 "有冲突时给新增主张标 contradicted 或 insufficient。"
             )
-        excerpts = evidence_payload(
-            [item for item in evidence if item.evidence_id in ids], self.sources
-        )
+        cited_rows = [item for item in evidence if item.evidence_id in ids]
+        excerpts = evidence_payload(cited_rows, self.sources)
+        if self.row_context:
+            self.row_context.annotate(cited_rows, excerpts)
+        paper_map = self.verification_papers()
+        if paper_map:
+            constraints["papers"] = dict(enumerate(paper_map.values(), 1))
+            numbers = {key: i for i, key in enumerate(paper_map, 1)}
+            for source_row, excerpt in zip(cited_rows, excerpts, strict=True):
+                key = self.sources[source_row.source_id].library_id
+                if key in numbers and key is not None and excerpt["title"] == paper_map[key]:
+                    excerpt["paper_index"] = numbers[key]
+                    del excerpt["title"]
+                elif self.request and not (
+                    self.request.paper_study and self.request.paper_study.adaptive
+                ):
+                    raise ModelError("invalid_output")
+                for name in tuple(excerpt):
+                    if excerpt[name] is None:
+                        del excerpt[name]
+            instruction += (
+                "按 paper_index 查 papers 原题名。数值须由该论文自己的结果直接支持。"
+                "不可用另一方的对照表、消融或下游训练替代。每一条主张都必须返回判定。"
+            )
+            if (
+                self.request
+                and self.request.paper_study
+                and self.request.paper_study.adaptive_at_least(17)
+                and schema is QuestionReview
+                and goals
+            ):
+                from researchos.providers.study_checks import (
+                    MappedReview,
+                    question_parts,
+                )
+
+                checks = question_parts(goals["question"])
+                if checks:
+                    schema = MappedReview
+                    instruction += (
+                        "question_parts 输出为以 q1、q2 等原始编号为键的 JSON 对象。"
+                        "每个值含 status 和 claim_ids。coverage 仍按 goal_id 输出数组。"
+                    )
+                    constraints["question_parts"] = checks
+                    instruction += (
+                        "question_parts 用 q 编号逐项检查用户的每个问题，结合原问题理解。"
+                        "每个编号恰列一次，只列直接回答该项的主张。证据中有但报告未写也算 open。"
+                        "问方法如何工作，须回答每个动作的输入、规则和输出，不能只给名称与作用。"
+                        "按实际采用的做法核对，不能用其他备选方法替代，特别核对各条件和并列要求。"
+                    )
+        if (
+            self.request
+            and self.request.paper_study
+            and self.request.paper_study.adaptive_at_least(12)
+        ):
+            offsets = {item.evidence_id: item.locator.start for item in evidence}
+            for excerpt in excerpts:
+                excerpt["page_offset"] = offsets[str(excerpt["evidence_id"])]
+            instruction += (
+                "按同一题名、页码和 page_offset 对齐相邻片段的表头与数据行。"
+                "数据集和模型配置必须对应。不得用其他论文的转述替代原文。"
+                "比较推论中每一个声称的差异必须有双方原文支持。"
+            )
+            if self.request.paper_study.adaptive_at_least(13):
+                instruction += (
+                    "若表格数字所引片段不足以绑定列名和对应数据行，标为证据不足。"
+                    "举例的候选操作不能证明指定版本实际采用的配置。"
+                )
+            if self.request.paper_study.adaptive_at_least(15):
+                instruction += (
+                    "逐篇检查所问参数是否给出了实际值。仅回答片段中未见或只列出一篇的值，"
+                    "不能视为完整回答两篇的问题。有遗漏时原问题和受影响的目标均标 open。"
+                )
+        if (
+            self.request
+            and self.request.paper_study
+            and self.request.paper_study.adaptive_at_least(10)
+        ):
+            instruction += (
+                "按原表注逐个核对协议与指标的对应关系，paired_metrics 是辅助展开。"
+                "同一主张的表格复述与具体解释有一处相反也标 contradicted。"
+                "单模型不等于单裁剪。coverage 的 goal_id 必须与 research_goals 的键逐一对应。"
+                "只将有引用、受支持的 fact 或 inference 的 ID 用于 covered。"
+            )
         if any("table_index" in row for row in excerpts):
             instruction += TABLE_EVIDENCE_GUIDANCE
+        not_sent: dict[str, str] = {}
         if self.chat.max_context_tokens is not None:
             # Retain the complete citation set for a claim or leave that claim unverified.
             chosen: list[dict[str, object]] = []
@@ -427,6 +629,7 @@ class LiveAdapter:
             for row in items:
                 required = set(row["evidence_ids"])
                 if not required <= available:
+                    not_sent[row["claim_id"]] = "未送审：缺少完整引用片段"
                     continue
                 combined = cited | required
                 candidate: dict[str, object] = {
@@ -437,23 +640,89 @@ class LiveAdapter:
                 if self.chat.fits("verify", instruction, candidate, schema):
                     cited = combined
                     chosen.append(row)
+                else:
+                    not_sent[row["claim_id"]] = "未送审：核验输入预算不足"
+            # Use the original request whenever it fits. Never truncate evidence or
+            # silently create extra calls, and preserve adaptive coverage contracts.
+            if (
+                not_sent
+                and constraints.keys() <= {"papers"}
+                and self.request
+                and self.request.paper_study
+                and not self.request.paper_study.adaptive
+            ):
+                compact = indexed_context(items, cited_rows, self.sources, paper_map=paper_map)
+                shorter = instruction + INDEXED_REVIEW
+                indents = {
+                    index: row["indented_rows"]
+                    for index, row in enumerate(excerpts, 1)
+                    if "indented_rows" in row
+                }
+                if compact and indents:
+                    compact["indented_rows"] = indents
+                    shorter += "indented_rows 按证据编号索引。"
+                if compact and self.chat.fits("verify", shorter, compact, schema):
+                    self.chat.trace.emit(
+                        "verify",
+                        "pdf_context_selected",
+                        f"合并重复题名后完整送审 {len(items)} 项主张",
+                        details={
+                            "candidate_count": len(items),
+                            "claim_count": len(items),
+                            "original_fit": len(chosen),
+                            "indexed_pdf": True,
+                        },
+                    )
+                    response = self.chat.structured(
+                        "verify", shorter, compact, schema, repair=False
+                    )
+                    if isinstance(response, DimensionReview):
+                        return response.as_review(unlabeled)
+                    return response
             self.chat.trace.emit(
                 "verify",
                 "pdf_context_selected",
                 f"在输入预算内逐条核验 {len(chosen)} 项主张",
-                details={"candidate_count": len(items), "claim_count": len(chosen)},
+                details={
+                    "candidate_count": len(items),
+                    "claim_count": len(chosen),
+                    "not_sent_count": len(not_sent),
+                },
             )
             items = chosen
             excerpts = [row for row in excerpts if row["evidence_id"] in cited]
             if not items:
-                return SemanticReview(items=())
-        return self.chat.structured(
-            "verify",
-            instruction,
-            {**constraints, "claims": items, "cited_evidence": excerpts},
-            schema,
-            repair=False,
-        )
+                empty = SemanticReview(items=())
+                empty._not_sent.update(not_sent)
+                return empty
+        context: dict[str, object] = {**constraints, "claims": items, "cited_evidence": excerpts}
+        self.enrich_tables("verify", instruction, context, schema)
+        result = self.chat.structured("verify", instruction, context, schema, repair=False)
+        if checks:
+            assert isinstance(result, MappedReview)
+            checked = result.checked(checks)
+            self.chat.trace.emit(
+                "verify",
+                "study_question_parts_checked",
+                "逐项核对原问题中的并列要求",
+                details={
+                    "required": len(checks),
+                    "returned": len(result.question_parts),
+                    "question_open": checked.coverage[0].status == "open",
+                    "veto": result.question.status == "covered"
+                    and checked.coverage[0].status == "open",
+                },
+            )
+            result = checked
+        review = result.as_review() if isinstance(result, QuestionReview) else result
+        if isinstance(result, DimensionReview):
+            review = result.as_review(unlabeled - not_sent.keys())
+        if not_sent:
+            review = review.model_copy(
+                update={"items": tuple(r for r in review.items if r.claim_id not in not_sent)}
+            )
+            review._not_sent.update(not_sent)
+        return review
 
 
 def evidence_payload(
@@ -467,7 +736,7 @@ def evidence_payload(
                 "evidence_id": item.evidence_id,
                 "scope": item.scope,
                 "text": item.exact_span,
-                "title": source.title,
+                "title": display_title(source.title) if source.library_id else source.title,
                 **(
                     {"page": item.locator.page, "section": item.locator.section}
                     if item.locator.page is not None

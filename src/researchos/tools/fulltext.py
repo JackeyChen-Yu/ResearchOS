@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 import httpx
 
-from researchos.tools.papers import arxiv_parts, normalize_doi
+from researchos.tools.papers import arxiv_parts, normalize_doi, valid_arxiv_version
 
 MAX_PDF_BYTES = 40 * 1024 * 1024
 _MAX_METADATA_BYTES = 1024 * 1024
@@ -130,7 +130,7 @@ def _arxiv(value: str | None, canonical_url: str | None = None) -> httpx.URL | N
     linked_id, suffix = arxiv_parts(canonical_url)
     if linked_id == identifier and not version:
         version = suffix
-    if version and not re.fullmatch(r"v[1-9][0-9]{0,5}", version, re.I):
+    if version and not valid_arxiv_version(version):
         return None
     return httpx.URL(f"https://arxiv.org/pdf/{identifier}{(version or '').lower()}")
 

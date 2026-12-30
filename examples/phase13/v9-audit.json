@@ -1,0 +1,50 @@
+{
+  "case_sha256": "40566c959e671fcdc1f5d0badf3bd8d0f1a42b6ba9d5cc7736a5612b87686016",
+  "verification": {
+    "scope": "registered_receipts",
+    "physical_requests": 6
+  },
+  "purpose": "known-regression",
+  "runs": {
+    "v9": {
+      "status": "partial",
+      "stop": "unresolved_requirements",
+      "index": "de84f8dfa70ef54d939d0cd34a236fdbfdb1a1d223a4a6101f19445351f341bd",
+      "report_sha256": "7846b9ce573239aa5fbf2323e7a56aaafe213631d84525ee9c092822c161c43e",
+      "references_located": 7,
+      "usage": {
+        "model_calls": 6,
+        "local_tool_calls": 4,
+        "external_tool_calls": 0,
+        "input_tokens": 26221,
+        "output_tokens": 6715,
+        "token_budget_accounted": 32936,
+        "rounds": 1,
+        "active_seconds": 20.844
+      },
+      "passage_counts": {
+        "candidates": 150,
+        "returned": 16,
+        "critic": 9,
+        "writer": 8,
+        "cited": 7
+      },
+      "by_paper": [
+        {
+          "candidates": 84,
+          "returned": 9,
+          "critic": 4,
+          "writer": 3,
+          "cited": 3
+        },
+        {
+          "candidates": 66,
+          "returned": 7,
+          "critic": 5,
+          "writer": 5,
+          "cited": 4
+        }
+      ]
+    }
+  }
+}

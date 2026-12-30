@@ -8,7 +8,7 @@ from urllib.parse import quote, unquote, urlsplit
 from xml.etree import ElementTree
 
 import httpx
-from pydantic import HttpUrl, ValidationError
+from pydantic import Field, HttpUrl, ValidationError
 
 from researchos.config import MAX_TOOL_CALLS
 from researchos.contracts import Contract, Paper, PaperAction, PaperSearchArgs, PaperTool
@@ -51,16 +51,16 @@ def arxiv_parts(value: str | None) -> tuple[str | None, str | None]:
     return None, None
 
 
+def valid_arxiv_version(version: str) -> bool:
+    return bool(re.fullmatch(r"v[1-9][0-9]{0,5}", version, re.I))
+
+
 def study_identifier(value: str) -> tuple[str, str]:
     doi = normalize_doi(value)
     arxiv_id, version = arxiv_parts(
         doi.removeprefix("10.48550/arxiv.") if doi and doi.startswith("10.48550/arxiv.") else value
     )
-    if (
-        arxiv_id
-        and len(arxiv_id) <= 80
-        and (version is None or re.fullmatch(r"v[1-9][0-9]{0,5}", version.lower()))
-    ):
+    if arxiv_id and len(arxiv_id) <= 80 and (version is None or valid_arxiv_version(version)):
         return "arxiv:" + arxiv_id, (version or "").lower()
     if (
         doi
@@ -220,12 +220,20 @@ def parse_arxiv(payload: bytes) -> tuple[Paper, ...]:
     return tuple(papers)
 
 
-def query_parameters(tool: PaperTool, args: PaperSearchArgs) -> dict[str, str | int]:
-    dates = args.date_range
-    if dates is None and args.year_range:
+def _dates(args: PaperSearchArgs) -> tuple[date, date] | None:
+    if args.date_range:
+        return args.date_range
+    if args.year_range:
         first, last = args.year_range
-        dates = (date(first, 1, 1), date(last, 12, 31))
+        return date(first, 1, 1), date(last, 12, 31)
+    return None
+
+
+def query_parameters(tool: PaperTool, args: PaperSearchArgs) -> dict[str, str | int]:
+    dates = _dates(args)
     if tool == "search_openalex":
+        if args.title_only:
+            raise ValueError("标题检索仅适用于 arXiv")
         params: dict[str, str | int] = {
             "search": args.query,
             "per_page": args.limit,
@@ -242,7 +250,8 @@ def query_parameters(tool: PaperTool, args: PaperSearchArgs) -> dict[str, str | 
         return params
     # Emit only a literal phrase or a conjunction of simple terms, never raw arXiv operators.
     terms = re.findall(r"[^\W_]+", args.query, re.UNICODE)[:24]
-    query = " AND ".join(f'all:"{word}"' for word in terms)
+    field = "ti" if args.title_only else "all"
+    query = " AND ".join(f'{field}:"{word}"' for word in terms)
     if not query:
         raise ValueError("empty arXiv query")
     if dates:
@@ -258,6 +267,59 @@ def query_parameters(tool: PaperTool, args: PaperSearchArgs) -> dict[str, str | 
     return params
 
 
+def _page_size(limit: int) -> int:
+    # No pagination or extra requests. Keep probes at one record. Discovery
+    # can inspect up to two spare records but never send them all downstream.
+    return limit if limit == 1 else limit + 2
+
+
+def _independent(rows: tuple[Paper, ...]) -> tuple[Paper, ...]:
+    """Group one bounded page by explicit aliases, keeping one intact record per work."""
+    # A later DOI + arXiv bridge can unite two earlier groups. Assign groups
+    # before choosing representatives or applying the public return limit.
+    groups: list[set[str]] = []
+    aliases: list[set[str]] = []
+    for paper in rows:
+        keys: set[str] = set()
+        if paper.doi:
+            keys.add("doi:" + paper.doi)
+        if paper.arxiv_id:
+            keys.add("arxiv:" + paper.arxiv_id)
+        if not keys:
+            keys.add("url:" + str(paper.canonical_url).rstrip("/"))
+        aliases.append(keys)
+        linked = [g for g in groups if not g.isdisjoint(keys)]
+        if not linked:
+            groups.append(set(keys))
+        else:
+            linked[0].update(keys, *linked[1:])
+            for g in linked[1:]:
+                groups.remove(g)
+
+    # Keep group rank. Prefer an abstract, then a record carrying both
+    # identifiers. Never splice text, links or dates across paper versions.
+    def quality(paper: Paper) -> tuple[bool, bool]:
+        return bool(paper.abstract), bool(paper.doi and paper.arxiv_id)
+
+    return tuple(
+        max(
+            (p for p, keys in zip(rows, aliases, strict=True) if not g.isdisjoint(keys)),
+            key=quality,
+        )
+        for g in groups
+    )
+
+
+class SelectionCounts(Contract):
+    """Only counts, never titles, abstracts or identifiers of rejected records."""
+
+    parsed: int
+    out_of_range: int
+    duplicates: int
+    trimmed: int
+    returned: int
+
+
 class PaperResult(Contract):
     ok: bool
     data: tuple[Paper, ...] = ()
@@ -268,6 +330,7 @@ class PaperResult(Contract):
     provider: PaperTool
     requested: bool = False
     retry_after_seconds: float = 0
+    selection: SelectionCounts | None = Field(None, exclude_if=lambda value: value is None)
 
 
 class PaperTools:
@@ -295,7 +358,7 @@ class PaperTools:
         self.max_calls = max_calls
         self.locks = {tool: Lock() for tool in self.ENDPOINTS}
         self.last_start: dict[PaperTool, float] = {}
-        self.cache: dict[str, tuple[Paper, ...]] = {}
+        self.cache: dict[str, PaperResult] = {}
 
     def research(
         self,
@@ -305,7 +368,13 @@ class PaperTools:
         task_id: str,
         max_attempts: int,
     ) -> tuple[PaperResult, int]:
-        backup = next((name for name in allowed if name != action.tool), None)
+        # A narrower arXiv title query cannot be sent to OpenAlex. Preserve
+        # the actual response (including a confirmed empty result).
+        backup = (
+            None
+            if action.args.title_only
+            else next((name for name in allowed if name != action.tool), None)
+        )
         current = action
         physical = 0
         primary: PaperResult | None = None
@@ -329,6 +398,7 @@ class PaperTools:
                         "retryable": reply.retryable,
                         "cache_hit": reply.cache_hit,
                         "retry_after_seconds": reply.retry_after_seconds,
+                        **({"selection": reply.selection.model_dump()} if reply.selection else {}),
                     },
                 )
             if reply.data and not reply.cache_hit:
@@ -399,9 +469,18 @@ class PaperTools:
             else:
                 params.pop("search")
                 params["filter"] = "doi:" + identifier
-        cache_key = (
-            "paper-cache:" + sha256(repr((tool, sorted(params.items()))).encode()).hexdigest()
-        )
+        else:
+            params["per_page" if tool == "search_openalex" else "max_results"] = _page_size(
+                action.args.limit
+            )
+        # Isolate discovery pages from pre-filter caches and from exact lookup.
+        # Keep operation keys unchanged: never reissue a journaled request.
+        signature = (tool, sorted(params.items()))
+        if exact and not _dates(action.args):
+            cache_key = "paper-cache:" + sha256(repr(signature).encode()).hexdigest()
+        else:
+            scoped = (signature, _dates(action.args), exact)
+            cache_key = "paper-cache:v2:" + sha256(repr(scoped).encode()).hexdigest()
         if tool == "search_openalex" and self.openalex_key:
             params["api_key"] = self.openalex_key
         interval = 3.0 if tool == "search_arxiv" else 0.15
@@ -414,12 +493,11 @@ class PaperTools:
                 return PaperResult(ok=False, provider=tool, error_code="time_budget")
             if self.store and self.store.disabled(tool):
                 return PaperResult(ok=False, provider=tool, error_code="provider_disabled")
-            if cache_key in self.cache:
-                return PaperResult(
-                    ok=True, provider=tool, data=self.cache[cache_key], cache_hit=True
-                )
-            if self.store and (cached := self.store.get(cache_key)):
-                return PaperResult.model_validate_json(cached).model_copy(
+            cached = self.cache.get(cache_key)
+            if cached is None and self.store and (raw := self.store.get(cache_key)):
+                cached = PaperResult.model_validate_json(raw)
+            if cached:
+                return cached.model_copy(
                     update={"requested": False, "cache_hit": True, "duration_ms": 0}
                 )
             wait = self.last_start.get(tool, self.clock() - interval) + interval - self.clock()
@@ -440,7 +518,7 @@ class PaperTools:
             self.last_start[tool] = self.clock()
             if self.store:
                 self.store.put(f"rate:{tool}", time())
-            result = self._request(tool, params, action.args, deadline, start)
+            result = self._request(tool, params, action.args, deadline, start, exact=exact)
             unconfirmed = exact and result.error_code in ("timeout", "connection_error")
             if unconfirmed:
                 result = result.model_copy(
@@ -461,7 +539,7 @@ class PaperTools:
                     else None,
                 )
             if result.data:
-                self.cache[cache_key] = result.data
+                self.cache[cache_key] = result
             return result
 
     def _request(
@@ -471,6 +549,8 @@ class PaperTools:
         args: PaperSearchArgs,
         deadline: float,
         start: float,
+        *,
+        exact: bool,
     ) -> PaperResult:
         try:
             with self.client.stream(
@@ -508,18 +588,32 @@ class PaperTools:
         except (ValueError, ElementTree.ParseError):
             err, retryable = "invalid_response", False
         else:
-            if args.date_range:
-                first, last = args.date_range
+            data = data[: args.limit if exact else _page_size(args.limit)]
+            parsed = len(data)
+            if dates := _dates(args):
+                first, last = dates
                 data = tuple(
                     paper
                     for paper in data
                     if paper.published_at
                     and first <= paper.published_at.astimezone(UTC).date() <= last
                 )
+            counts = None
+            if not exact:
+                eligible = len(data)
+                data = _independent(data)
+                counts = SelectionCounts(
+                    parsed=parsed,
+                    out_of_range=parsed - eligible,
+                    duplicates=eligible - len(data),
+                    trimmed=max(0, len(data) - args.limit),
+                    returned=min(len(data), args.limit),
+                )
             return PaperResult(
                 ok=True,
                 provider=tool,
                 data=data[: args.limit],
+                selection=counts,
                 requested=True,
                 duration_ms=(self.clock() - start) * 1000,
             )

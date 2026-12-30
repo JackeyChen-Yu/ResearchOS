@@ -1,4 +1,7 @@
 *.sh text eol=lf
+# Archived checksums depend on the original bytes, including mixed line endings.
+examples/phase13/*.json -text whitespace=cr-at-eol
+verification/** -text
 benchmarks/blind_review.html text eol=lf
 benchmarks/qasper_labels.html text eol=lf
 examples/phase11/probe_view.html text eol=lf

@@ -1,6 +1,7 @@
 """Exercise interrupted deletion only in disposable run directories."""
 
 import stat
+import sys
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
@@ -13,6 +14,7 @@ import pytest
 from researchos.api import jobs
 from researchos.api.jobs import BusyError, Jobs
 from researchos.persistence.run import exclusive_run
+from researchos.persistence.sqlite_paths import windows_path
 
 ID = "aa112233-4455-6677-8899-aabbccddeeff"
 
@@ -56,7 +58,7 @@ def test_partial_cleanup_survives_restart_and_only_explicit_retry_removes_it(que
     attempts = []
 
     def fail(path):
-        assert path == removed
+        assert path == windows_path(removed)
         attempts.append(path)
         (path / "request.json").unlink(missing_ok=True)
         raise PermissionError("temporary sharing violation")
@@ -152,7 +154,7 @@ def test_links_and_windows_reparse_points_are_rejected_after_listing(queue, monk
     original = Path.lstat
 
     def linked(path):
-        if path != target:
+        if path != windows_path(target):
             return original(path)
         if link == "junction":
             return SimpleNamespace(
@@ -195,3 +197,83 @@ def test_same_record_cannot_be_cleaned_twice_across_instances(queue, monkeypatch
             other.close()
         task.result(timeout=10)
     assert not list(queue.root.iterdir())
+
+
+@pytest.mark.parametrize("retry", [False, True])
+def test_deep_child_is_checked_and_removable_after_the_pending_rename(tmp_path, monkeypatch, retry):
+    # Pin the boundary independently of pytest's own temporary root length.
+    root = tmp_path / "研究记录"
+    prefix = str(root / ID) + "/"
+    length = len(prefix.encode("utf-16-le")) // 2
+    leaf = "x" * max(1, 250 - length - 5) + ".json"
+    pending = windows_path(root / f".removing-{ID}")
+    with closing(Jobs(root)) as instance:
+        target = windows_path(root / ID)
+        target.mkdir(parents=True)
+        (target / leaf).write_text("temporary fixture")
+        assert len(str(root / pending.name / leaf).encode("utf-16-le")) // 2 >= 260
+        other = windows_path(root / str(uuid4()))
+        other.mkdir()
+        untouched = other / "unrelated.txt"
+        untouched.write_text("untouched")
+        if retry:
+
+            def blocked(path):
+                assert path == pending and (pending / leaf).is_file()
+                raise PermissionError("test interruption")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(jobs, "rmtree", blocked)
+                with pytest.raises(PermissionError):
+                    instance.delete(root / ID)
+            assert instance.pending_deletions() == [ID]
+            link = pending / ("link-" + leaf)
+            with monkeypatch.context() as patch:
+                try:
+                    link.hardlink_to(untouched)
+                except PermissionError:
+                    # Windows application sandboxes may forbid creating a link
+                    # even between files inside this disposable test directory.
+                    link.write_text("temporary fixture")
+                    original = Path.lstat
+
+                    def linked(path):
+                        if path == link:
+                            return SimpleNamespace(st_mode=stat.S_IFREG, st_nlink=2)
+                        return original(path)
+
+                    patch.setattr(Path, "lstat", linked)
+                assert instance.pending_deletions() == []
+                with pytest.raises(ValueError, match="链接"):
+                    instance.retry_deletion(ID)
+                assert untouched.read_text() == "untouched"
+                link.unlink()
+            instance.retry_deletion(ID)
+        else:
+            instance.delete(root / ID)
+        assert not target.exists() and not pending.exists()
+        assert untouched.read_text() == "untouched"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Win32 extended filename semantics")
+def test_windows_deletion_rejects_ambiguous_root(tmp_path):
+    with closing(Jobs(tmp_path / "runs.")) as instance:
+        with pytest.raises(ValueError, match="路径不一致"):
+            instance.delete(instance.root / ID)
+
+
+def test_deletion_lock_and_rename_work_when_run_root_is_already_deep(tmp_path):
+    root = tmp_path / ("archive-" + "a" * 132) / ("nested-" + "b" * 112)
+    assert len(str(root / ID)) > 260
+    absolute = windows_path(root)
+    with closing(Jobs(root)) as instance:
+        (absolute / ID).mkdir(parents=True)
+        leaf = absolute / ID / "report.json"
+        leaf.write_text("{}")
+        with exclusive_run(absolute / ID), pytest.raises(ValueError):
+            instance.delete(root / ID)
+        assert leaf.is_file()
+        instance.delete(root / ID)
+        assert not list(absolute.iterdir())
+        absolute.rmdir()
+        absolute.parent.rmdir()

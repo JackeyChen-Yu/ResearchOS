@@ -16,7 +16,7 @@ from researchos.contracts import Contract
 from researchos.persistence.sqlite_paths import sqlite_path
 from researchos.tools.fulltext import MAX_PDF_BYTES, FullTextError
 from researchos.tools.local import Fixture, LocalCorpus, PDFPage
-from researchos.tools.papers import arxiv_parts
+from researchos.tools.papers import arxiv_parts, normalize_doi, valid_arxiv_version
 from researchos.tools.pdf_index import EXTRACTION_VERSION, MAX_PAGES, MAX_TEXT, extract_pages
 from researchos.tools.pdf_structure import (
     MAX_MARKDOWN_BYTES,
@@ -26,6 +26,7 @@ from researchos.tools.pdf_structure import (
 )
 
 type ReadingStatus = Literal["unread", "reading", "read"]
+ARXIV_DOI = "10.48550/arxiv."
 type Tag = Annotated[str, Field(min_length=1, max_length=40)]
 type Author = Annotated[str, Field(min_length=1, max_length=200)]
 
@@ -117,6 +118,39 @@ class LibraryPaper(PaperEdit):
     def has_pdf(self) -> bool:
         return self.pdf_bytes > 0
 
+    @property
+    def arxiv_version(self) -> str | None:
+        base, version = arxiv_parts(self.arxiv_id)
+        linked, suffix = arxiv_parts(self.canonical_url)
+        return version or (suffix if base and base == linked else None)
+
+    def at_version(self, value: str) -> "LibraryPaper":
+        """Pin an identified download without replacing edited titles or unrelated links."""
+        base, version = arxiv_parts(value)
+        previous, _ = arxiv_parts(self.arxiv_id)
+        linked, _ = arxiv_parts(self.canonical_url)
+        if (
+            not base
+            or not version
+            or not valid_arxiv_version(version)
+            or any(v and v != base for v in (previous, linked))
+        ):
+            raise LibraryConflict("下载的 arXiv 版本与论文条目标识不一致，请核对原件")
+        identifier = base + version.lower()
+        changes = {"arxiv_id": identifier}
+        doi = normalize_doi(self.doi)
+        if doi and doi.startswith(ARXIV_DOI):
+            alias, suffix = arxiv_parts(doi.removeprefix(ARXIV_DOI))
+            if alias != base:
+                raise LibraryConflict("版本化 DOI 与下载的论文编号不一致")
+            if suffix:
+                changes["doi"] = ARXIV_DOI + identifier
+        if linked == base or not self.canonical_url:
+            changes["canonical_url"] = f"https://arxiv.org/abs/{identifier}"
+        if self.title == f"arXiv {self.arxiv_id}":
+            changes["title"] = f"arXiv {identifier}"
+        return self.model_copy(update=changes)
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def revision(self) -> str:
@@ -148,6 +182,14 @@ def _metadata(raw: bytes | None, paper_id: str) -> LibraryPaper:
     # redirect an editor's next upsert to an entirely different library row.
     if "id" not in item.model_fields_set or item.id != paper_id:
         raise LibraryConflict("论文信息与本机记录的标识不一致，请检查论文库")
+    # Earlier downloads could retain the placeholder link of another revision.
+    # Fix the view without migrating archives or writing to the library on reads.
+    base, version = arxiv_parts(item.arxiv_id)
+    linked, suffix = arxiv_parts(item.canonical_url)
+    if base and version and linked == base and suffix and suffix != version:
+        if item.title == f"arXiv {base}{suffix}":
+            item = item.model_copy(update={"title": f"arXiv {base}{version}"})
+        return item.at_version(base + version)
     return item
 
 
@@ -297,6 +339,14 @@ class Library:
             return self._read(db, rows[0][0]) if rows else None
 
     def add(self, paper: LibraryPaper, *, from_report: bool = False) -> LibraryPaper:
+        base, version = arxiv_parts(paper.arxiv_id)
+        linked, suffix = arxiv_parts(paper.canonical_url)
+        if (version and not valid_arxiv_version(version)) or (
+            suffix and not valid_arxiv_version(suffix)
+        ):
+            raise LibraryConflict("请核对 arXiv 版本号")
+        if base and linked and (base != linked or (suffix and version and version != suffix)):
+            raise LibraryConflict("arXiv 编号与原文链接不一致，请核对后重试")
         with self._db(write=True) as db:
             rows = db.execute(
                 "SELECT id FROM papers WHERE doi=? OR arxiv=? OR url=?",
@@ -306,6 +356,27 @@ class Library:
                 raise LibraryConflict("编号分别对应库中的不同论文，请先核对已有条目")
             if rows:
                 previous = self._read(db, rows[0][0])
+                original = previous
+                previous_base, _ = arxiv_parts(previous.arxiv_id)
+                if base and previous_base and base != previous_base:
+                    raise LibraryConflict("编号与已有条目不一致，请核对后重试")
+                old_doi, new_doi = normalize_doi(previous.doi), normalize_doi(paper.doi)
+                if (
+                    old_doi
+                    and new_doi
+                    and old_doi != new_doi
+                    and not old_doi.startswith(ARXIV_DOI)
+                    and not new_doi.startswith(ARXIV_DOI)
+                ):
+                    raise LibraryConflict("同一 arXiv 编号对应不同 DOI，请核对后重试")
+                pinned = paper.arxiv_version
+                if pinned and previous.arxiv_version != pinned:
+                    if previous.has_pdf or previous.arxiv_version:
+                        raise LibraryConflict(
+                            "论文库已有不同版本或版本未确认的条目，请先在论文库核对原件"
+                        )
+                    if base:
+                        previous = previous.at_version(base + pinned)
                 # Fill in identifiers/abstract from a later report without discarding user edits.
                 changes = {
                     name: getattr(paper, name)
@@ -318,7 +389,7 @@ class Library:
                     (previous.canonical_url or "").removeprefix("https://openalex.org/"),
                 ):
                     changes["title"] = paper.title
-                if not changes:
+                if not changes and previous is original:
                     return previous
                 paper = previous.model_copy(update=changes)
             return self._save(db, paper)
@@ -357,6 +428,11 @@ class Library:
                 if paper_id and paper_id != existing[0]:
                     raise LibraryConflict("此 PDF 已关联到另一篇论文，请核对后重试")
                 saved = self._read(db, existing[0])
+                if (
+                    arxiv_version
+                    and saved.at_version(arxiv_version).arxiv_version != saved.arxiv_version
+                ):
+                    raise LibraryConflict("相同 PDF 已关联其他版本，请核对原件标识")
                 # A matching original can restore a damaged blob. Healthy duplicates leave
                 # both the user's metadata and derived caches intact.
                 repaired = db.execute(
@@ -367,6 +443,8 @@ class Library:
                 paper = target or LibraryPaper(title=title)
                 if paper.has_pdf:
                     raise LibraryConflict("已有 PDF，请先移除旧文件再关联")
+                if arxiv_version:
+                    paper = paper.at_version(arxiv_version)
                 saved = self._save(
                     db,
                     paper.model_copy(
@@ -374,7 +452,6 @@ class Library:
                             "pdf_bytes": len(data),
                             "pdf_sha256": digest,
                             "page": 1,
-                            **({"arxiv_id": arxiv_version} if arxiv_version else {}),
                         }
                     ),
                 )
@@ -560,7 +637,15 @@ class Library:
                             ),
                         )
                     )
-        return LocalCorpus(documents, check=check)
+        corpus = LocalCorpus(documents, check=check)
+        indexed = {key for key, _ in corpus.pdf_index.indexed_pages} if corpus.pdf_index else set()
+        for number, key in enumerate(paper_ids, 1):
+            if key not in indexed:
+                raise FullTextError(
+                    f"第 {number} 篇 PDF 没有可检索的文字。"
+                    "仍可在论文库阅读，请先进行 OCR 或更换原件"
+                )
+        return corpus
 
     @staticmethod
     def _remove_attachment(db: sqlite3.Connection, paper_id: str) -> None:

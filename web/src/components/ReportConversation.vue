@@ -4,8 +4,9 @@ import { useDrafts } from '../drafts'
 import { ArrowUp, ChevronDown, MessageCircle, Pin, PinOff, Trash2 } from 'lucide-vue-next'
 import { api, ApiError, connectionLoaded, type Conversation, type Report } from '../api'
 import { count } from '../runUsage'
+import { labeledTitle, type FileLabels } from '../libraryIdentity'
 
-const props = defineProps<{ runId: string; report: Report }>()
+const props = defineProps<{ runId: string; report: Report; fileLabels: FileLabels; noTopicEvidence?: boolean }>()
 const emit = defineEmits<{ evidence: [id: string] }>()
 // ReportView keys this component by run so drafts stay with one report.
 const runId = props.runId
@@ -178,7 +179,8 @@ function sendShortcut(event: KeyboardEvent) {
     <button class="toggle" aria-label="追问报告" :aria-expanded="expanded" aria-controls="conversation-panel" @click="toggle">
       <MessageCircle :size="17" />追问报告
       <span v-if="!expanded && (draft.trim() || uncertain)" class="tag">{{ sending ? '发送中' : uncertain ? '待核对' : '草稿' }}</span>
-      <span class="muted">{{ online ? '基于已有证据，不重新检索' : '离线 · 仅摘录本地报告' }}</span>
+      <span v-if="noTopicEvidence" class="muted">没有可引用的摘要，追问不会补检</span>
+      <span v-else class="muted">{{ online ? '基于已有证据，不重新检索' : '离线 · 仅摘录本地报告' }}</span>
       <span v-if="conversation?.turns.length" class="tag">{{ conversation.turns.length }} 轮</span>
       <ChevronDown :size="16" class="chevron" />
     </button>
@@ -198,7 +200,8 @@ function sendShortcut(event: KeyboardEvent) {
           </div>
           <p>{{ turn.answer }}</p>
           <div v-if="turn.citations.length" class="sources muted">引用
-            <button v-for="item in sources(turn.citations)" :key="item.number" class="cite" :title="item.source.title"
+            <button v-for="item in sources(turn.citations)" :key="item.number" class="cite"
+              :title="labeledTitle(item.source.title, item.source.library_id ? fileLabels.get(item.source.content_hash) : undefined)"
               :aria-label="`查看追问引用 ${item.number}`"
               @click="emit('evidence', item.evidence.evidence_id)">[{{ item.number }}]</button>
           </div>
@@ -245,7 +248,8 @@ function sendShortcut(event: KeyboardEvent) {
         </div>
         <textarea v-model="draft" aria-label="追问内容" rows="2" maxlength="2000" required :readonly="!!pending || !!uncertain"
           :aria-describedby="online ? 'follow-up-cost' : undefined"
-          placeholder="例如，哪些证据最能支持这个结论？" @keydown.enter="sendShortcut"></textarea>
+          :placeholder="noTopicEvidence ? '例如，下次可以怎样调整检索词？' : '例如，哪些证据最能支持这个结论？'"
+          @keydown.enter="sendShortcut"></textarea>
         <div class="controls-head">
           <span v-if="pending === 'send'" class="muted" role="status">正在整理回答…</span>
           <span v-else-if="pending === 'clear'" class="muted" role="status">正在清空对话…</span>

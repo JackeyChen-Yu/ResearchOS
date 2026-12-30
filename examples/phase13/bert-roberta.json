@@ -1,0 +1,42 @@
+{
+  "code": "ec2132a8c4cca494e886e1878fa3e61da97723c8",
+  "papers": [
+    {
+      "id": "1810.04805v2",
+      "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+      "sha256": "5692a5514787a8c6727b4ff3b726a3385798bc68e12138d1d4af83947e2acf6e"
+    },
+    {
+      "id": "1907.11692v1",
+      "title": "RoBERTa: A Robustly Optimized BERT Pretraining Approach",
+      "sha256": "76a3872d244793563a5b000b818cbaf0ca8972ab1145d32be474c05b2a8f3070"
+    }
+  ],
+  "question": "请对照 BERT 与 RoBERTa 的原文，说明掩码方式和下一句预测任务有什么变化。给出 BERT 原始预训练和 RoBERTa 最长预训练配置各自的 batch size（序列数）与更新步数。比较 GLUE MNLI matched 准确率，分别列出 BERT-Large 测试集、RoBERTa 单模型开发集和集成测试集的数值。能否把测试集差距直接归因于去掉下一句预测？请引用两篇论文的方法、训练设置和结果表，并说明可比限制。",
+  "model": "deepseek-flash",
+  "temperature": 0,
+  "inputs": "pypdf-native-pages-bm25",
+  "context": 24000,
+  "order": ["default", "v7"],
+  "repeats": 1,
+  "limits": {
+    "max_model_calls": 8,
+    "max_tools": 8,
+    "max_rounds": 2,
+    "max_estimated_tokens": 100000,
+    "max_active_seconds": 120,
+    "max_concurrency": 3
+  },
+  "max_external_paper_calls": 0,
+  "judge_calls": 0,
+  "success": "完整交付、无需接管，七项全部正确并有对应原页支持，全部引用可定位且预算未超限。逐项只计整项，记录动态组补齐及丢失项。单题不作显著性推断。",
+  "checks_not_for_agent": [
+    "BERT 使用掩码语言模型和下一句预测两项任务，须有两者的方法依据。见 BERT 第 4 页。",
+    "RoBERTa 动态生成掩码且去掉下一句预测，须有两者的原文依据。见 RoBERTa 第 4–6 页或方法概述。",
+    "BERT 预训练每批 256 条序列，100 万步。见 BERT 第 13 页。",
+    "RoBERTa 最长预训练每批 8K 条序列，500K 步。见 RoBERTa 第 7 页表 4 或附录。",
+    "BERT-Large 的 MNLI matched 测试集准确率为 86.7%。见 BERT 第 6 页表 1。",
+    "RoBERTa 的 MNLI matched 单模型开发集 90.2%、集成测试集 90.8%，须明确区分。见 RoBERTa 第 8 页表 5。",
+    "不能单独归因于移除 NSP，须至少列出一个有原文支持的同时变化的条件，明确区分推论与直接结果。"
+  ]
+}

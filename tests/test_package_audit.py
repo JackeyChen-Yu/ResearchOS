@@ -47,15 +47,16 @@ def sample_web(dist, source=None):
     stamp_web(dist, source)
 
 
-def stamp_web(dist, source=None):
+def stamp_web(dist, source=None, *, mode="production"):
     stamp = dist / "workbench-build.json"
     files = [p for p in dist.rglob("*") if p.is_file() and p != stamp]
     record = {
-        "schema": 1,
+        "schema": 2,
+        "mode": mode,
         "version": VERSION,
         "files": len(files),
         "inputs_sha256": AUDIT["web_inputs"](source) if source else "0" * 64,
-        "assets_sha256": AUDIT["web_fingerprint"](dist, files),
+        "assets_sha256": AUDIT["web_fingerprint"](dist, files, mode=mode),
     }
     put(stamp, json.dumps(record).encode())
 
@@ -421,7 +422,7 @@ def test_source_binding_ignores_only_line_endings_and_unit_tests(project, tmp_pa
 
 @pytest.mark.parametrize(
     "field,value",
-    [("schema", True), ("schema", 2), ("files", 0.0), ("unexpected", 1), ("inputs_sha256", "x")],
+    [("schema", True), ("schema", 1), ("files", 0.0), ("unexpected", 1), ("inputs_sha256", "x")],
 )
 def test_build_metadata_is_strict(app, field, value):
     path = app / "Contents/Resources/web/workbench-build.json"
@@ -429,4 +430,37 @@ def test_build_metadata_is_strict(app, field, value):
     record[field] = value
     put(path, json.dumps(record).encode())
     with pytest.raises(ValueError, match="build metadata"):
+        AUDIT["audit_app"](app, VERSION)
+
+
+@pytest.mark.parametrize("mode", ["benchmark", "development", "Production", "", None])
+def test_nonproduction_workbench_rejected_before_and_after_packaging(app, project, mode):
+    dist = app / "Contents/Resources/web"
+    web = project / "web"
+    stamp_web(dist, web, mode=mode)
+    with pytest.raises(ValueError, match="production"):
+        AUDIT["audit_web"](dist, VERSION, web)
+    with pytest.raises(ValueError, match="production"):
+        AUDIT["audit_app"](app, VERSION)
+
+
+@pytest.mark.parametrize("schema", [1, 2])
+def test_workbench_without_mode_cannot_demonstrate_production_build(app, schema):
+    path = app / "Contents/Resources/web/workbench-build.json"
+    record = json.loads(path.read_bytes())
+    record["schema"] = schema
+    del record["mode"]
+    put(path, json.dumps(record).encode())
+    with pytest.raises(ValueError, match="production"):
+        AUDIT["audit_app"](app, VERSION)
+
+
+def test_benchmark_stamp_cannot_be_relabelled_as_production(app):
+    dist = app / "Contents/Resources/web"
+    stamp_web(dist, mode="benchmark")
+    path = dist / "workbench-build.json"
+    record = json.loads(path.read_bytes())
+    record["mode"] = "production"
+    put(path, json.dumps(record).encode())
+    with pytest.raises(ValueError, match="assets changed"):
         AUDIT["audit_app"](app, VERSION)

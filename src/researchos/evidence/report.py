@@ -1,5 +1,5 @@
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from hashlib import sha256
 
 from researchos.contracts import (
@@ -11,8 +11,12 @@ from researchos.contracts import (
     Reference,
     Report,
     ReportDraft,
+    Section,
 )
+from researchos.evidence.display_labels import PDFLabels, display_title
 from researchos.evidence.ledger import Ledger
+
+TABLE_NOTE = "原文抽取不足以可靠对应表头、单位或行列。请打开引文所指原页核对。"
 
 
 def claims(draft: ReportDraft) -> Iterator[Claim]:
@@ -45,45 +49,82 @@ def invalid_claims(draft: ReportDraft, ledger: Ledger) -> dict[str, str]:
     return failures
 
 
+def notice_id(base: str, existing: Iterable[Claim]) -> str:
+    """System notices never replace or rename a model's claim, even on rollback."""
+    used = {claim.claim_id for claim in existing}
+    while base in used:
+        base += "-"
+    return base
+
+
+def append_limitation(
+    draft: ReportDraft, base: str, text: str, *, evidence_ids: tuple[str, ...] = ()
+) -> ReportDraft:
+    key = notice_id(base, draft.iter_claims())
+    note = Claim(claim_id=key, kind="limitation", text=text, evidence_ids=evidence_ids)
+    return draft.model_copy(
+        update={
+            "limitations": (*draft.limitations, note),
+            # An unbound writer tag must not classify a later system notice.
+            "assignments": {k: v for k, v in draft.assignments.items() if k != key},
+        }
+    )
+
+
+def revised_section(original: Section, number: int, current: tuple[Claim, ...]) -> Section:
+    """A heading is not itself reviewed and may repeat a withdrawn or corrected claim."""
+    if current == original.claims:
+        return original
+    return Section(title=f"研究发现 {number}", claims=current)
+
+
 def discard_invalid(draft: ReportDraft, invalid: dict[str, str]) -> ReportDraft:
     if not invalid:
         return draft
-    return ReportDraft(
+    omitted = sum(reason.startswith("未送审") for reason in invalid.values())
+    missing = sum(reason == "未获得该主张的核验结果" for reason in invalid.values())
+    note = "引用核验后移除了无法回溯的主张。"
+    if omitted or missing:
+        note = "仅展示通过核验的主张。"
+        if omitted:
+            note += f"{omitted} 项因输入预算或引用片段不完整未送审。"
+        if missing:
+            note += f"{missing} 项未获得核验结果。"
+
+    kept = ReportDraft(
         assignments={key: tag for key, tag in draft.assignments.items() if key not in invalid},
         summary_claims=tuple(
             claim for claim in draft.summary_claims if claim.claim_id not in invalid
         ),
         sections=tuple(
-            section.model_copy(
-                update={
-                    "claims": tuple(
-                        claim for claim in section.claims if claim.claim_id not in invalid
-                    )
-                }
+            revised_section(
+                section, i, tuple(c for c in section.claims if c.claim_id not in invalid)
             )
-            for section in draft.sections
+            for i, section in enumerate(draft.sections, 1)
         ),
-        limitations=(
-            *(
-                claim
-                for claim in draft.limitations
-                if claim.claim_id not in invalid and claim.claim_id != "citation-degradation"
-            ),
-            Claim(
-                claim_id="citation-degradation",
-                text="引用核验后移除了无法回溯的主张。",
-                kind="limitation",
-            ),
-        ),
+        limitations=tuple(claim for claim in draft.limitations if claim.claim_id not in invalid),
     )
+    if any(
+        c.kind == "limitation" and not c.evidence_ids and c.text == note for c in kept.limitations
+    ):
+        return kept
+    return append_limitation(kept, "citation-degradation", note)
 
 
-def references(draft: ReportDraft, ledger: Ledger) -> tuple[Reference, ...]:
+def references(
+    draft: ReportDraft, ledger: Ledger, *, archived: bool = False
+) -> tuple[Reference, ...]:
     ids = dict.fromkeys(
         evidence_id for claim in claims(draft) for evidence_id in claim.evidence_ids
     )
     return tuple(
-        Reference(number=index, evidence=item, source=ledger.sources[item.source_id])
+        Reference(
+            number=index,
+            evidence=item,
+            source=ledger.sources[item.source_id]
+            if archived and ledger.snapshots[item.snapshot_id].origin_url is None
+            else ledger.citation_source(evidence_id),
+        )
         for index, evidence_id in enumerate(ids, start=1)
         for item in (ledger.evidence[evidence_id],)
     )
@@ -145,6 +186,7 @@ def markdown(
     report: Report, local_calls: int, external_calls: int = 0, model_calls: int = 0
 ) -> str:
     numbers = {ref.evidence.evidence_id: ref.number for ref in report.references}
+    labels = PDFLabels(report)
 
     def bullet(claim: Claim) -> str:
         cited = " ".join(f"[[{numbers[key]}]](#ref-{numbers[key]})" for key in claim.evidence_ids)
@@ -152,7 +194,7 @@ def markdown(
 
     def cell(claim: Claim | None) -> str:
         if claim is None:
-            return "未找到依据"
+            return "未单列可比性结论"
         links = " ".join(
             f"[[{numbers[key]}] 第 {pages[key]} 页](#ref-{numbers[key]})"
             for key in claim.evidence_ids
@@ -172,10 +214,11 @@ def markdown(
         lines.extend((f"**检索日期范围** {first:%Y-%m-%d} 至 {last:%Y-%m-%d}", ""))
     if report.research_date:
         lines.extend((f"**研究基准日** {report.research_date:%Y-%m-%d}", ""))
-    if report.library_titles:
-        lines.extend(
-            ("**所选 PDF** " + " · ".join(escape_markdown(t) for t in report.library_titles), "")
-        )
+    selected = [
+        escape_markdown(labels.selected_title(i)) for i in range(len(report.library_titles))
+    ]
+    if selected:
+        lines.extend(("**所选 PDF** " + ("；" if labels.ambiguous else " · ").join(selected), ""))
     if report.study_papers:
         lines.extend(("## 指定论文与全文范围", ""))
         for paper in report.study_papers:
@@ -186,7 +229,11 @@ def markdown(
                 "missing": "缺少可用全文",
             }
             fields = [statuses[paper.status], paper.version, paper.reason]
-            title = f"《{paper.title}》" if paper.title else ""
+            title = (
+                f"《{labels.title(paper.title, paper.library_id, paper.sha256, show_digest=True)}》"
+                if paper.title
+                else ""
+            )
             detail = " · ".join(escape_markdown(field) for field in fields if field)
             lines.append(f"- {escape_markdown(paper.identifier + ' ' + title)} · {detail}")
         if any(paper.status == "missing" for paper in report.study_papers):
@@ -194,7 +241,7 @@ def markdown(
         lines.append("")
     if table := report.comparison:
         pages = {r.evidence.evidence_id: r.evidence.locator.page for r in report.references}
-        titles = " | ".join(escape_markdown(p.title) for p in table.papers)
+        titles = " | ".join(selected)
         lines.extend(
             (
                 "## 跨论文对比",
@@ -205,10 +252,12 @@ def markdown(
         )
         for field, label in DIMENSION_LABELS.items():
             values = " | ".join(
-                "<br>".join(cell(claim) for claim in p.claims_for(field)) or "未找到依据"
+                "<br>".join(cell(claim) for claim in p.claims_for(field)) or "未单列"
                 for p in table.papers
             )
             lines.append(f"| {label} | {values} |")
+        if any(not paper.claims_for(field) for field in DIMENSION_LABELS for paper in table.papers):
+            lines.extend(("", "空缺项仅表示本表没有单独归类的陈述，正文或引文中可能还有相关信息。"))
         lines.extend(("", "### 实验条件与可比性", "", cell(table.conditions), ""))
     lines.extend(
         (
@@ -227,10 +276,13 @@ def markdown(
         lines.extend(("", "## 参考来源", ""))
         for ref in report.references:
             item, source = ref.evidence, ref.source
+            heading = labels.title(
+                source.title, source.library_id, source.content_hash, show_digest=True
+            )
             lines.extend(
                 (
                     f'<a id="ref-{ref.number}"></a>',
-                    f"### [{ref.number}] {escape_markdown(source.title)}",
+                    f"### [{ref.number}] {escape_markdown(heading)}",
                     "",
                     (
                         f"- PDF 第 {item.locator.page} 页"
@@ -254,7 +306,8 @@ def markdown(
     if report.leads:
         lines.extend(("", "## 文献线索", ""))
         for source in report.leads:
-            lines.append(f"- {escape_markdown(source.title)} <{source.canonical_url}> · 缺少摘要")
+            lead = escape_markdown(display_title(source.title))
+            lines.append(f"- {lead} <{source.canonical_url}> · 缺少摘要")
     lines.extend(
         (
             "",

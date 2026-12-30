@@ -1,0 +1,667 @@
+{
+  "purpose": "diagnostic",
+  "strategy": "evaluation of already generated registries only",
+  "scope": "candidates and report use; no inference of support",
+  "reference": "rag-diagnostic.json",
+  "limit": 3,
+  "registries": [
+    {
+      "version": 2,
+      "registry_sha256": "1c094eaa9687219045a797c03d39beff158505407ac2ba923acd8139e201c721",
+      "shortlist": [
+        "arxiv:2407.01080",
+        "arxiv:2310.04205",
+        "arxiv:2404.14464"
+      ],
+      "evidence_shortlist": [
+        "arxiv:2407.12216",
+        "arxiv:2310.04205",
+        "arxiv:2404.14464"
+      ],
+      "rank_baseline": [
+        "arxiv:2404.14464",
+        "arxiv:2310.04205",
+        "arxiv:2407.12216"
+      ],
+      "works": [
+        {
+          "identifier": "arxiv:2005.11401",
+          "tier": "core",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2310.11511",
+          "tier": "core",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2407.12216",
+          "tier": "core",
+          "dispute": true,
+          "work_id": "arxiv:2407.12216",
+          "versions": [
+            "v2"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "critic_counter",
+            "evidence_shortlist",
+            "fact_or_inference",
+            "has_abstract",
+            "rank_baseline"
+          ]
+        },
+        {
+          "identifier": "arxiv:2309.15217",
+          "tier": "additional",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2407.01080",
+          "tier": "additional",
+          "dispute": false,
+          "work_id": "arxiv:2407.01080",
+          "versions": [
+            "v2"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "critic_counter",
+            "fact_or_inference",
+            "has_abstract",
+            "shortlist"
+          ]
+        }
+      ],
+      "outside_list": [
+        "arxiv:2310.04205",
+        "arxiv:2404.14464",
+        "arxiv:2405.13002",
+        "arxiv:2406.00975",
+        "arxiv:2406.18114",
+        "arxiv:2411.12759"
+      ],
+      "counts": {
+        "core": {
+          "expected": 3,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 0,
+          "evidence_shortlist": 1,
+          "rank_baseline": 1,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        },
+        "additional": {
+          "expected": 2,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 1,
+          "evidence_shortlist": 0,
+          "rank_baseline": 0,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        },
+        "disputes": {
+          "expected": 1,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 0,
+          "evidence_shortlist": 1,
+          "rank_baseline": 1,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        }
+      }
+    },
+    {
+      "version": 3,
+      "registry_sha256": "65af8091c4c193217de44fa58c48ce34452f410bdd8507920d4d2a3d854fc918",
+      "shortlist": [
+        "arxiv:2407.01080",
+        "arxiv:2310.04205",
+        "arxiv:2404.14464"
+      ],
+      "evidence_shortlist": [
+        "arxiv:2407.12216",
+        "arxiv:2404.14464",
+        "arxiv:2411.12759"
+      ],
+      "rank_baseline": [
+        "arxiv:2404.14464",
+        "arxiv:2310.04205",
+        "arxiv:2407.12216"
+      ],
+      "works": [
+        {
+          "identifier": "arxiv:2005.11401",
+          "tier": "core",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2310.11511",
+          "tier": "core",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2407.12216",
+          "tier": "core",
+          "dispute": true,
+          "work_id": "arxiv:2407.12216",
+          "versions": [
+            "v2"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "critic_counter",
+            "evidence_shortlist",
+            "fact_or_inference",
+            "has_abstract",
+            "rank_baseline"
+          ]
+        },
+        {
+          "identifier": "arxiv:2309.15217",
+          "tier": "additional",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2407.01080",
+          "tier": "additional",
+          "dispute": false,
+          "work_id": "arxiv:2407.01080",
+          "versions": [
+            "v2"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "critic_counter",
+            "fact_or_inference",
+            "has_abstract",
+            "shortlist"
+          ]
+        }
+      ],
+      "outside_list": [
+        "arxiv:2310.04205",
+        "arxiv:2404.14464",
+        "arxiv:2405.13002",
+        "arxiv:2406.00975",
+        "arxiv:2406.18114",
+        "arxiv:2411.12759"
+      ],
+      "counts": {
+        "core": {
+          "expected": 3,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 0,
+          "evidence_shortlist": 1,
+          "rank_baseline": 1,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        },
+        "additional": {
+          "expected": 2,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 1,
+          "evidence_shortlist": 0,
+          "rank_baseline": 0,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        },
+        "disputes": {
+          "expected": 1,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 0,
+          "evidence_shortlist": 1,
+          "rank_baseline": 1,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        }
+      }
+    },
+    {
+      "version": 5,
+      "registry_sha256": "b7aef50439a991d0407bd5374f64d6bb40380ae65a70041b6aca4b7ae10e5471",
+      "shortlist": [
+        "arxiv:2407.01080",
+        "arxiv:2309.15217",
+        "arxiv:2310.04205"
+      ],
+      "evidence_shortlist": [
+        "arxiv:2404.14464",
+        "arxiv:2407.12216",
+        "arxiv:2406.13692"
+      ],
+      "rank_baseline": [
+        "arxiv:2404.14464",
+        "arxiv:2310.04205",
+        "arxiv:2407.12216"
+      ],
+      "works": [
+        {
+          "identifier": "arxiv:2005.11401",
+          "tier": "core",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2310.11511",
+          "tier": "core",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2407.12216",
+          "tier": "core",
+          "dispute": true,
+          "work_id": "arxiv:2407.12216",
+          "versions": [
+            "v2"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "critic_counter",
+            "evidence_shortlist",
+            "fact_or_inference",
+            "has_abstract",
+            "rank_baseline"
+          ]
+        },
+        {
+          "identifier": "arxiv:2309.15217",
+          "tier": "additional",
+          "dispute": false,
+          "work_id": "arxiv:2309.15217",
+          "versions": [
+            "v2"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "has_abstract",
+            "limitations_only",
+            "shortlist"
+          ]
+        },
+        {
+          "identifier": "arxiv:2407.01080",
+          "tier": "additional",
+          "dispute": false,
+          "work_id": "arxiv:2407.01080",
+          "versions": [
+            "v2"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "critic_counter",
+            "fact_or_inference",
+            "has_abstract",
+            "shortlist"
+          ]
+        }
+      ],
+      "outside_list": [
+        "arxiv:2310.04205",
+        "arxiv:2404.14464",
+        "arxiv:2405.07437",
+        "arxiv:2405.13002",
+        "arxiv:2406.00975",
+        "arxiv:2406.13692",
+        "arxiv:2406.18114",
+        "arxiv:2411.12759"
+      ],
+      "counts": {
+        "core": {
+          "expected": 3,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 0,
+          "evidence_shortlist": 1,
+          "rank_baseline": 1,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        },
+        "additional": {
+          "expected": 2,
+          "candidate": 2,
+          "has_abstract": 2,
+          "shortlist": 2,
+          "evidence_shortlist": 0,
+          "rank_baseline": 0,
+          "full_text_evidence": 0,
+          "cited": 2,
+          "fact_or_inference": 1,
+          "limitations_only": 1,
+          "critic_counter": 1
+        },
+        "disputes": {
+          "expected": 1,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 0,
+          "evidence_shortlist": 1,
+          "rank_baseline": 1,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        }
+      }
+    },
+    {
+      "version": 6,
+      "registry_sha256": "08711e0f6a91313282e4250cb1658e12ebc133ff510c50ca127c5a894ef10887",
+      "shortlist": [
+        "arxiv:2404.14464",
+        "arxiv:2407.01080",
+        "arxiv:2305.03950"
+      ],
+      "evidence_shortlist": [
+        "arxiv:2407.12216",
+        "arxiv:2404.14464",
+        "arxiv:2402.03367"
+      ],
+      "rank_baseline": [
+        "arxiv:2404.14464",
+        "arxiv:2305.03950",
+        "arxiv:2407.12216"
+      ],
+      "works": [
+        {
+          "identifier": "arxiv:2005.11401",
+          "tier": "core",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2310.11511",
+          "tier": "core",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2407.12216",
+          "tier": "core",
+          "dispute": true,
+          "work_id": "arxiv:2407.12216",
+          "versions": [
+            "v2"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "critic_counter",
+            "evidence_shortlist",
+            "fact_or_inference",
+            "has_abstract",
+            "rank_baseline"
+          ]
+        },
+        {
+          "identifier": "arxiv:2309.15217",
+          "tier": "additional",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2407.01080",
+          "tier": "additional",
+          "dispute": false,
+          "work_id": "arxiv:2407.01080",
+          "versions": [
+            "v2"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "critic_counter",
+            "fact_or_inference",
+            "has_abstract",
+            "shortlist"
+          ]
+        }
+      ],
+      "outside_list": [
+        "arxiv:2202.00535",
+        "arxiv:2207.03030",
+        "arxiv:2305.03950",
+        "arxiv:2402.03367",
+        "arxiv:2404.14464",
+        "arxiv:2405.13002",
+        "arxiv:2406.18114",
+        "arxiv:2409.17275"
+      ],
+      "counts": {
+        "core": {
+          "expected": 3,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 0,
+          "evidence_shortlist": 1,
+          "rank_baseline": 1,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        },
+        "additional": {
+          "expected": 2,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 1,
+          "evidence_shortlist": 0,
+          "rank_baseline": 0,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        },
+        "disputes": {
+          "expected": 1,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 0,
+          "evidence_shortlist": 1,
+          "rank_baseline": 1,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        }
+      }
+    },
+    {
+      "version": 7,
+      "registry_sha256": "bca9defeb0f39c4de77d60c2115c2aebfcb2ab201fb409977f53800e2f1c35ac",
+      "shortlist": [
+        "arxiv:2005.11401",
+        "arxiv:2310.05149",
+        "arxiv:2403.08904"
+      ],
+      "evidence_shortlist": [
+        "arxiv:2309.01431",
+        "arxiv:2403.08904",
+        "arxiv:2404.14464"
+      ],
+      "rank_baseline": [
+        "arxiv:2404.14464",
+        "arxiv:2310.05149",
+        "arxiv:2403.08904"
+      ],
+      "works": [
+        {
+          "identifier": "arxiv:2005.11401",
+          "tier": "core",
+          "dispute": false,
+          "work_id": "arxiv:2005.11401",
+          "versions": [
+            "v4"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "fact_or_inference",
+            "has_abstract",
+            "shortlist"
+          ]
+        },
+        {
+          "identifier": "arxiv:2310.11511",
+          "tier": "core",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2407.12216",
+          "tier": "core",
+          "dispute": true,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2309.15217",
+          "tier": "additional",
+          "dispute": false,
+          "work_id": null,
+          "versions": [],
+          "stages": []
+        },
+        {
+          "identifier": "arxiv:2407.01080",
+          "tier": "additional",
+          "dispute": false,
+          "work_id": "arxiv:2407.01080",
+          "versions": [
+            "v2"
+          ],
+          "stages": [
+            "candidate",
+            "cited",
+            "critic_counter",
+            "fact_or_inference",
+            "has_abstract"
+          ]
+        }
+      ],
+      "outside_list": [
+        "arxiv:2309.01431",
+        "arxiv:2310.05149",
+        "arxiv:2312.05200",
+        "arxiv:2401.05856",
+        "arxiv:2403.08904",
+        "arxiv:2404.14464",
+        "arxiv:2405.13002",
+        "arxiv:2409.17275",
+        "arxiv:2411.11895"
+      ],
+      "counts": {
+        "core": {
+          "expected": 3,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 1,
+          "evidence_shortlist": 0,
+          "rank_baseline": 0,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 0
+        },
+        "additional": {
+          "expected": 2,
+          "candidate": 1,
+          "has_abstract": 1,
+          "shortlist": 0,
+          "evidence_shortlist": 0,
+          "rank_baseline": 0,
+          "full_text_evidence": 0,
+          "cited": 1,
+          "fact_or_inference": 1,
+          "limitations_only": 0,
+          "critic_counter": 1
+        },
+        "disputes": {
+          "expected": 1,
+          "candidate": 0,
+          "has_abstract": 0,
+          "shortlist": 0,
+          "evidence_shortlist": 0,
+          "rank_baseline": 0,
+          "full_text_evidence": 0,
+          "cited": 0,
+          "fact_or_inference": 0,
+          "limitations_only": 0,
+          "critic_counter": 0
+        }
+      }
+    }
+  ],
+  "reference_sha256": "7cc8901e3771de11519f4f5f81c33ce9f063c6f222348ec16fd3645873e6aaab"
+}

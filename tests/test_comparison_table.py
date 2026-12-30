@@ -101,9 +101,13 @@ def test_same_title_columns_follow_verified_source_ids_and_escape_markdown():
     assert other.cells == {"method": report.summary_claims[1]}
     assert report.comparison.conditions == report.summary_claims[-1]
     text = markdown(report, 1)
-    assert text.count("未找到依据") == 10
+    assert text.count("未单列") == 10
+    assert text.count("空缺项仅表示") == 1
     assert r"Test \| A &lt;one&gt; [[1] 第 1 页](#ref-1)" in text
-    assert r"| 对比项 | Same \| title | Same \| title |" in text
+    assert (
+        r"| 对比项 | 论文 1 · Same \| title · 原件 11111111 | "
+        r"论文 2 · Same \| title · 原件 22222222 |" in text
+    )
     assert "assignments" not in report.model_dump()
 
 

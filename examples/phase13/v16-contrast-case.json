@@ -1,0 +1,47 @@
+{
+  "code": "ec2132a8c4cca494e886e1878fa3e61da97723c8",
+  "base_zip_sha256": "c9d92857a029a308683daf499377b20a9b4b6c4562efa0ff9d6e0569a57a3f82",
+  "papers": [
+    {
+      "id": "2002.05709v3",
+      "title": "A Simple Framework for Contrastive Learning of Visual Representations",
+      "sha256": "e1b10db76adeb0d21a014b9abcf42f6a6af928540c223f010fa1d8c293d9d105"
+    },
+    {
+      "id": "1911.05722v3",
+      "title": "Momentum Contrast for Unsupervised Visual Representation Learning",
+      "sha256": "ad31ea26ed2d9ba3e2f767a2dcb0961a5b70ff505b1c3fb18d07201140e4e1fe"
+    }
+  ],
+  "question": "我想在显存有限时复现 ImageNet 自监督预训练。SimCLR 的一个批次有 N 张原图时，正样本对怎样构成，每个锚点的负样本来自哪里、有多少？原版 MoCo 如何维护负样本字典、更新键编码器，为什么可以让字典大小独立于当前批量？再比较标准宽度 ResNet-50 在 ImageNet 上冻结特征做线性分类的结果。请从 SimCLR 表 6 和 MoCo 表 1 分别取各自方法的 Top-1 准确率，查明对应实验的预训练轮数（epochs），排除加宽模型、MoCo v2 和线性分类器自身的训练轮数。两者相差多少个百分点？能否把差距单独归因于负样本的组织方式？方法、数值和训练设置各引相应论文自己的原文，区分论文报告与跨论文推论。",
+  "model": "deepseek-flash",
+  "temperature": 0,
+  "inputs": "pypdf-native-pages-bm25",
+  "context": 24000,
+  "order": [
+    "v16"
+  ],
+  "repeats": 1,
+  "limits": {
+    "max_model_calls": 8,
+    "max_tools": 8,
+    "max_rounds": 2,
+    "max_estimated_tokens": 100000,
+    "max_active_seconds": 120,
+    "max_concurrency": 3
+  },
+  "max_external_paper_calls": 0,
+  "judge_calls": 0,
+  "success": "报告完整、零接管、上限内完成，全部引用可定位，七项均正确且由各自论文直接支持。每项只计整项，转述不替代原文，按答题必需内容检查对应引文。单题单次不作显著性推断。",
+  "checks_not_for_agent": [
+    "SimCLR 第 2 页第 2.1 节。对同一原图分别做两次随机增强组成正对。N 张原图产生 2N 个视图，每个锚点以该批其余 N−1 张原图的 2(N−1) 个视图作为负例。须说明同图正对、批内来源和每锚点负例数，接受等价公式。",
+    "MoCo 第 3 页第 3.2 节或第 4 页算法 1。负键来自跨批次队列，新批入队、最旧批出队，容量可独立设置。键编码器以查询编码器参数的动量平均更新。须同时交代队列替换、解耦原因及参数更新方向，无须给动量系数。",
+    "SimCLR 第 7 页表 6。ImageNet 线性评估下，普通宽度 ResNet-50 的 SimCLR Top-1 为 69.3%。引文需能辨别该配置、列与数值。不能使用 2×、4×、Top-5 或半监督结果。",
+    "MoCo 第 6 页表 1 的 MoCo R50 行，或第 5 页第 4.1 节比较表 1 的正文。ImageNet 线性评估下普通 R50 的原版 MoCo Top-1 为 60.6%。须有 MoCo 自身的配置与结果依据，SimCLR 表 6 的转述不计。",
+    "SimCLR 第 7 页第 6 节开头，三种宽度的主比较模型均预训练 1000 个 epoch。须把该轮数绑定到表 6 报告的模型，只引用默认消融设置或图 9 训练曲线不计。",
+    "MoCo 第 5 页 Training 段及第 4.1 节，或结合第 6 页表 1 表注。ImageNet-1M 的原版 MoCo 预训练 200 个 epoch。须给出 IN-1M 预训练设置的依据，不可混用线性分类器 100 个 epoch 或 IG-1B 配置。",
+    "跨论文推论。SimCLR 比原版 MoCo 高 8.7 个百分点。依据两篇的结果与预训练设置，明确指出两边训练轮数不同，单凭跨论文差值无法分离负样本组织方式的因果效应。须有双方原文依据，可与前面已明确绑定的引用合读。只报差值或仅笼统称条件不同不计。"
+  ],
+  "purpose": "known-regression",
+  "parent_case_sha256": "a1c22405a62c7eee1ae65501f8ef3f40cb04019b7b74cf2deec3b4e86f927467"
+}

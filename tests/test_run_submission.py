@@ -12,6 +12,7 @@ from researchos.api.app import create_app
 from researchos.api.jobs import Jobs
 from researchos.api.submissions import HEADER
 from researchos.config import Settings
+from researchos.persistence.sqlite_paths import windows_path
 
 pytestmark = pytest.mark.allow_hosts(["127.0.0.1"], allow_unix_socket=True)
 
@@ -116,7 +117,7 @@ def test_partial_removal_is_listed_and_can_be_retried_without_touching_live_runs
     assert client.get(url).status_code == 200
 
     def blocked(path):
-        assert path.parent == directory
+        assert path.parent == windows_path(directory)
         raise PermissionError("private path")
 
     with monkeypatch.context() as patch:

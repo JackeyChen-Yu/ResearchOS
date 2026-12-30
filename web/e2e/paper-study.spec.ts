@@ -15,6 +15,7 @@ test('specified-paper demo and version confirmation stay in the same study', asy
     const body = route.request().postDataJSON()
     expect(body.paper_study).toEqual({
       identifiers: ['2210.03629', '2303.11366'], allow_download: true, sources: ['search_arxiv'],
+      procedure_focus: true,
     })
     expect(body.allow_external).toBe(true)
     question = body.question

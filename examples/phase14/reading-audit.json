@@ -1,0 +1,568 @@
+{
+  "scope": "执行助手事后核对三份公开 PDF 和一次既有精读归档。未开展人工盲审、模型判分或新检索请求。",
+  "status": "partial",
+  "stop_reason": "round_limit",
+  "case_sha256": "ec0b0ee091963aabad94aebfeeeb7e1488d79470efacb81f5a0b88e8bec02db1",
+  "report_sha256": "32156cdd2a4cac38b757d8f736c4b227d65ce23ac95721e4be0878b805a0a1a1",
+  "retrieval_sha256": "a314853913b04f4d596fd7060e8041df872ee6ebd5bad23a8b8317c70f8244d3",
+  "bindings": {
+    "paper_versions_and_titles": true,
+    "raw_pdf_and_index": true,
+    "rankings_replayed": true,
+    "all_returned_evidence_and_page_snapshots_match": true,
+    "citation_locators_and_exact_spans": true
+  },
+  "counts": {
+    "reference_entries": 9,
+    "distinct_cited_page_snapshots": 5,
+    "returned_page_snapshots": 10,
+    "raw_returns": 25,
+    "distinct_passages": {
+      "indexed": 255,
+      "candidate": 242,
+      "returned": 19,
+      "critic_selected": 13,
+      "writer_selected": 12,
+      "final_reference": 9
+    }
+  },
+  "papers": [
+    {
+      "id": "2005.11401v4",
+      "sha256": "23e3249e9a1e75418d82efecab0ea8c4d033b89c93742f63208d47ce01f21233",
+      "distinct_passages": {
+        "indexed": 107,
+        "candidate": 102,
+        "returned": 6,
+        "critic_selected": 3,
+        "writer_selected": 3,
+        "final_reference": 3
+      }
+    },
+    {
+      "id": "2407.12216v2",
+      "sha256": "1725cb57677a1f3c351e74e3f264758fe767e1824f2c66f7e98316138ddeef2c",
+      "distinct_passages": {
+        "indexed": 40,
+        "candidate": 40,
+        "returned": 7,
+        "critic_selected": 6,
+        "writer_selected": 6,
+        "final_reference": 4
+      }
+    },
+    {
+      "id": "2403.08904v1",
+      "sha256": "0a8f88a1939ef02984b80a1024f0f953c4d871a5d18ea575c63bb1ea2262c040",
+      "distinct_passages": {
+        "indexed": 108,
+        "candidate": 100,
+        "returned": 6,
+        "critic_selected": 4,
+        "writer_selected": 3,
+        "final_reference": 2
+      }
+    }
+  ],
+  "references": [
+    {
+      "number": 1,
+      "paper": "2005.11401v4",
+      "page": 2,
+      "start": 1576,
+      "end": 2452,
+      "verified": true,
+      "page_sha256": "c0467b798362437bfd4e61f7417cf26d95225c42aaf825693f176ee3e50929a7",
+      "span_sha256": "5746dc873b274395ce1840d25fd3fce700617e6f758ac6a043c41e336434a0cc",
+      "cited_by": [
+        "S1",
+        "S2",
+        "C1",
+        "C5",
+        "L1",
+        "L2"
+      ]
+    },
+    {
+      "number": 2,
+      "paper": "2407.12216v2",
+      "page": 1,
+      "start": 2326,
+      "end": 3192,
+      "verified": true,
+      "page_sha256": "177e6b7bc4bbe5c0255cf722535f4c4b534cec39d7b178005c6402abeaf0e76a",
+      "span_sha256": "35a7263a07aa43ca2c55a088e362f7bbb74307569062f0e738863eb843761e15",
+      "cited_by": [
+        "S1",
+        "C7"
+      ]
+    },
+    {
+      "number": 3,
+      "paper": "2403.08904v1",
+      "page": 1,
+      "start": 1060,
+      "end": 1616,
+      "verified": true,
+      "page_sha256": "11f9e854db59f2af7b91be0d614d79a4659b279469c54b9a9c2f835f13d8f909",
+      "span_sha256": "fdae081b6f8fefcf616ba79b1de36311f21ed301696a27f00301f32ac65829b8",
+      "cited_by": [
+        "S1",
+        "C12",
+        "C13",
+        "C14",
+        "L1",
+        "L2"
+      ]
+    },
+    {
+      "number": 4,
+      "paper": "2407.12216v2",
+      "page": 1,
+      "start": 786,
+      "end": 1637,
+      "verified": true,
+      "page_sha256": "177e6b7bc4bbe5c0255cf722535f4c4b534cec39d7b178005c6402abeaf0e76a",
+      "span_sha256": "a3d5ee5e73c2806836627c562ec073adef9a16b0490b03c6d8d823a9b104b4cf",
+      "cited_by": [
+        "S2",
+        "C7",
+        "C9"
+      ]
+    },
+    {
+      "number": 5,
+      "paper": "2403.08904v1",
+      "page": 1,
+      "start": 1617,
+      "end": 2481,
+      "verified": true,
+      "page_sha256": "11f9e854db59f2af7b91be0d614d79a4659b279469c54b9a9c2f835f13d8f909",
+      "span_sha256": "447213ec6a522394fd7cddcc95bcd04ae095d907ae3930fa3298e92f799e8c5e",
+      "cited_by": [
+        "S2",
+        "C11",
+        "C14"
+      ]
+    },
+    {
+      "number": 6,
+      "paper": "2005.11401v4",
+      "page": 3,
+      "start": 703,
+      "end": 1543,
+      "verified": true,
+      "page_sha256": "ce7f9b86bfc02cfbcf600a2520cb92db536dea9c7667f6ff742e60b708b488fc",
+      "span_sha256": "2dc946843d55605c3ef102386c5f0583ccd11c9abc1e355954bef26e67fc5fef",
+      "cited_by": [
+        "C2",
+        "C5"
+      ]
+    },
+    {
+      "number": 7,
+      "paper": "2005.11401v4",
+      "page": 3,
+      "start": 1444,
+      "end": 2009,
+      "verified": true,
+      "page_sha256": "ce7f9b86bfc02cfbcf600a2520cb92db536dea9c7667f6ff742e60b708b488fc",
+      "span_sha256": "7c0e093148b767319072587c1cd1dc09a2996982b7164913f3fa34a420e6f7a1",
+      "cited_by": [
+        "C3",
+        "C4"
+      ]
+    },
+    {
+      "number": 8,
+      "paper": "2407.12216v2",
+      "page": 1,
+      "start": 3087,
+      "end": 3963,
+      "verified": true,
+      "page_sha256": "177e6b7bc4bbe5c0255cf722535f4c4b534cec39d7b178005c6402abeaf0e76a",
+      "span_sha256": "3217881c9c310ce028eb5e41703931fbd6ae710d573c713f7b1e4a897e063349",
+      "cited_by": [
+        "C6",
+        "C10",
+        "L1",
+        "L2"
+      ]
+    },
+    {
+      "number": 9,
+      "paper": "2407.12216v2",
+      "page": 5,
+      "start": 782,
+      "end": 1668,
+      "verified": true,
+      "page_sha256": "88ef6b1bbbe4e5ecf306bba67f23e06f61541614d4517512371f22d6a97abcbc",
+      "span_sha256": "172f9ee3682654ec14314d4c377aaca0c2402edf711e1e731f0423e5dfa443e0",
+      "cited_by": [
+        "C8",
+        "C9",
+        "C10"
+      ]
+    }
+  ],
+  "search_order": [
+    {
+      "search": 1,
+      "round": 1,
+      "task": 1,
+      "k": 5,
+      "candidates": 204
+    },
+    {
+      "search": 2,
+      "round": 1,
+      "task": 2,
+      "k": 5,
+      "candidates": 233
+    },
+    {
+      "search": 3,
+      "round": 1,
+      "task": 3,
+      "k": 5,
+      "candidates": 172
+    },
+    {
+      "search": 4,
+      "round": 1,
+      "task": 4,
+      "k": 5,
+      "candidates": 188
+    },
+    {
+      "search": 5,
+      "round": 2,
+      "task": 1,
+      "k": 5,
+      "candidates": 186
+    }
+  ],
+  "targets": [
+    {
+      "key": "retriever_generator",
+      "description": "DPR、BART 与输入条件化",
+      "paper": "2005.11401v4",
+      "page": 2,
+      "start": 1576,
+      "end": 2452,
+      "candidate_ranks": [
+        4,
+        2,
+        null,
+        30,
+        null
+      ],
+      "returned_in": [
+        1,
+        2
+      ],
+      "critic_selected": [
+        1,
+        2
+      ],
+      "writer_selected": [
+        1,
+        2
+      ],
+      "final_reference": 1
+    },
+    {
+      "key": "sequence_and_token_definition",
+      "description": "整段与逐词元边缘化",
+      "paper": "2005.11401v4",
+      "page": 3,
+      "start": 703,
+      "end": 1543,
+      "candidate_ranks": [
+        1,
+        56,
+        null,
+        60,
+        null
+      ],
+      "returned_in": [
+        1
+      ],
+      "critic_selected": [
+        1,
+        2
+      ],
+      "writer_selected": [
+        1,
+        2
+      ],
+      "final_reference": 6
+    },
+    {
+      "key": "token_equation",
+      "description": "逐词元公式与分类等价条件",
+      "paper": "2005.11401v4",
+      "page": 3,
+      "start": 1444,
+      "end": 2009,
+      "candidate_ranks": [
+        5,
+        55,
+        null,
+        48,
+        null
+      ],
+      "returned_in": [
+        1
+      ],
+      "critic_selected": [
+        1,
+        2
+      ],
+      "writer_selected": [
+        1,
+        2
+      ],
+      "final_reference": 7
+    },
+    {
+      "key": "abstract_factuality",
+      "description": "摘要中的相对事实性观察",
+      "paper": "2005.11401v4",
+      "page": 1,
+      "start": 1129,
+      "end": 1972,
+      "candidate_ranks": [
+        24,
+        36,
+        140,
+        3,
+        159
+      ],
+      "returned_in": [
+        4
+      ],
+      "critic_selected": [],
+      "writer_selected": [],
+      "final_reference": null
+    },
+    {
+      "key": "qualitative_factuality",
+      "description": "与 BART 的定性比较",
+      "paper": "2005.11401v4",
+      "page": 6,
+      "start": 1048,
+      "end": 1774,
+      "candidate_ranks": [
+        101,
+        31,
+        null,
+        114,
+        3
+      ],
+      "returned_in": [
+        5
+      ],
+      "critic_selected": [],
+      "writer_selected": [],
+      "final_reference": null
+    },
+    {
+      "key": "temporal_index",
+      "description": "索引时间错配实验",
+      "paper": "2005.11401v4",
+      "page": 8,
+      "start": 798,
+      "end": 1602,
+      "candidate_ranks": [
+        20,
+        40,
+        null,
+        112,
+        132
+      ],
+      "returned_in": [],
+      "critic_selected": [],
+      "writer_selected": [],
+      "final_reference": null
+    },
+    {
+      "key": "failure_examples",
+      "description": "上下文、关系映射与歧义错误",
+      "paper": "2407.12216v2",
+      "page": 1,
+      "start": 786,
+      "end": 1637,
+      "candidate_ranks": [
+        54,
+        5,
+        141,
+        6,
+        6
+      ],
+      "returned_in": [
+        2
+      ],
+      "critic_selected": [
+        1,
+        2
+      ],
+      "writer_selected": [
+        1,
+        2
+      ],
+      "final_reference": 4
+    },
+    {
+      "key": "failure_families",
+      "description": "推理失败和结构局限",
+      "paper": "2407.12216v2",
+      "page": 1,
+      "start": 3087,
+      "end": 3963,
+      "candidate_ranks": [
+        80,
+        1,
+        83,
+        8,
+        8
+      ],
+      "returned_in": [
+        2
+      ],
+      "critic_selected": [
+        1,
+        2
+      ],
+      "writer_selected": [
+        1,
+        2
+      ],
+      "final_reference": 8
+    },
+    {
+      "key": "temporal_context",
+      "description": "时间语境与复杂关系推理",
+      "paper": "2407.12216v2",
+      "page": 5,
+      "start": 782,
+      "end": 1668,
+      "candidate_ranks": [
+        95,
+        4,
+        59,
+        4,
+        15
+      ],
+      "returned_in": [
+        2,
+        4
+      ],
+      "critic_selected": [
+        1,
+        2
+      ],
+      "writer_selected": [
+        1,
+        2
+      ],
+      "final_reference": 9
+    },
+    {
+      "key": "intent_feedback",
+      "description": "意图反馈及配偶时间例子",
+      "paper": "2407.12216v2",
+      "page": 4,
+      "start": 790,
+      "end": 1636,
+      "candidate_ranks": [
+        null,
+        88,
+        null,
+        127,
+        121
+      ],
+      "returned_in": [],
+      "critic_selected": [],
+      "writer_selected": [],
+      "final_reference": null
+    },
+    {
+      "key": "hallucination_and_coverage",
+      "description": "新增未提供的论点与完全遗漏已给论点",
+      "paper": "2403.08904v1",
+      "page": 3,
+      "start": 1123,
+      "end": 1991,
+      "candidate_ranks": [
+        67,
+        131,
+        21,
+        129,
+        24
+      ],
+      "returned_in": [],
+      "critic_selected": [],
+      "writer_selected": [],
+      "final_reference": null
+    },
+    {
+      "key": "abstract_detection",
+      "description": "检测方法和摘要中的指标",
+      "paper": "2403.08904v1",
+      "page": 1,
+      "start": 1060,
+      "end": 1616,
+      "candidate_ranks": [
+        122,
+        98,
+        5,
+        10,
+        16
+      ],
+      "returned_in": [
+        3
+      ],
+      "critic_selected": [
+        1,
+        2
+      ],
+      "writer_selected": [
+        1,
+        2
+      ],
+      "final_reference": 3
+    },
+    {
+      "key": "test_sets",
+      "description": "完整与模糊自然错误的分组结果",
+      "paper": "2403.08904v1",
+      "page": 6,
+      "start": 0,
+      "end": 428,
+      "candidate_ranks": [
+        167,
+        129,
+        19,
+        105,
+        34
+      ],
+      "returned_in": [],
+      "critic_selected": [],
+      "writer_selected": [],
+      "final_reference": null
+    }
+  ],
+  "reading_guide": [
+    "页码从 1 开始。字符位置基于项目 PDF 提取后的整页文字，从 0 开始，包含起点，不含终点。",
+    "候选名次按 search_order 排列，从 1 开始。空值表示未进入对应检索候选。returned_in 为返回该段的检索序号。",
+    "critic_selected 和 writer_selected 记录各自选段事件的序号。这里只能核实选择记录，无法证明模型逐字处理。",
+    "final_reference 是终稿引文编号，空值仅表示这一指定段落未被直接引用。定位一致不保证句中每一项推论成立。"
+  ],
+  "findings": [
+    "原作第 2、3 页的机制进入终稿。C3 的引文 7 含逐词元公式，完整的不同潜文档表述见相邻引文 6，复核时应合读。",
+    "原作第 1 页效果摘要与第 6 页相对 BART 的定性观察已返回，两者均未见于审查或写作选段。C5 记录此处的证据限制。",
+    "Mindful-RAG 引文 4、8、9 覆盖失败示例、两大类原因和时间语境。C9 把检索到材料仍可能失败列为推论。",
+    "争议话题研究第 3 页定义段在五次候选中均出现，却都未进入每次前五。终稿 C12 报告检测指标，C14 明示两项定义仍缺。"
+  ]
+}

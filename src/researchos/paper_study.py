@@ -34,9 +34,7 @@ class StudySourceError(FullTextError):
 
 
 def paper_version(paper: LibraryPaper) -> str | None:
-    identifier, version = arxiv_parts(paper.arxiv_id)
-    linked_id, linked_version = arxiv_parts(paper.canonical_url)
-    return (version or linked_version) if identifier == linked_id else version
+    return paper.arxiv_version
 
 
 class StudyCandidate(Contract):
@@ -86,9 +84,16 @@ def study_candidates(
 
 
 def continuation_sources(
-    papers: tuple[StudyPaper, ...], library: Library, choices: dict[str, str]
+    papers: tuple[StudyPaper, ...],
+    library: Library,
+    choices: dict[str, str],
+    *,
+    reviewed: tuple[StudyCandidate, ...] | None = None,
 ) -> tuple[tuple[StudyPaper, ...], tuple[str, ...]]:
-    candidates = {item.identifier: item for item in study_candidates(papers, library)}
+    current = study_candidates(papers, library)
+    if reviewed is not None and current != reviewed:
+        raise LibraryConflict("待补论文或版本已变化，请刷新后重新确认")
+    candidates = {item.identifier: item for item in current}
     expected_choices = {item.library_id: item.sha256 for item in candidates.values() if item.sha256}
     if any(expected_choices.get(key) != value for key, value in choices.items()):
         raise LibraryConflict("确认的 PDF 版本已变化，请刷新后重新选择")
@@ -100,6 +105,7 @@ def continuation_sources(
         if (
             not item
             or not item.sha256
+            or (bool(choices) and item.library_id not in choices)
             or (not item.version_matches and choices.get(item.library_id) != item.sha256)
         ):
             result.append(target)
@@ -185,6 +191,10 @@ def find_paper(
             raise LibraryConflict("检索结果与论文库中的标识冲突，请先核对已有条目")
     if saved and saved.has_pdf and version and paper_version(saved) != version:
         raise LibraryConflict("论文库中的 PDF 版本与指定版本不同，请确认原件版本")
+    # Do not relabel a previous bookmark when only the metadata lookup succeeded.
+    # The PDF and verified revision are saved together by acquire_pdf().
+    if saved and not saved.has_pdf and found.version and saved.arxiv_version != found.version:
+        return saved, found
     if not saved or not saved.has_pdf:
         saved = library.add(
             LibraryPaper(

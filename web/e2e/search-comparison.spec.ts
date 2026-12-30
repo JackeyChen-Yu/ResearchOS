@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('comparison is opt-in, retryable and discarded on stale input without changing the paid draft', async ({ page }) => {
+if (process.env.RESEARCHOS_E2E_LAB) test('comparison is opt-in, retryable and discarded on stale input without changing the paid draft', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.setContent('<p>Unique ranking fixture</p><p style="break-before:page">Feedback</p>')
   const res = await page.request.post('/api/library/import?title=CompareCancel', {

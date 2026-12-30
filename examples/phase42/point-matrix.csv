@@ -1,0 +1,160 @@
+﻿plan,key,paper,page,offset,rule,bm25_returned,bm25_returned_positions,bm25_plain,bm25_procedure,bm25_initial_only,bm25_pool,bm25_best_pool_rank,embedding_returned,embedding_returned_positions,embedding_plain,embedding_procedure,embedding_initial_only,embedding_pool,embedding_best_pool_rank,rrf_returned,rrf_returned_positions,rrf_plain,rrf_procedure,rrf_initial_only,rrf_pool,rrf_best_pool_rank,rerank_returned,rerank_returned_positions,rerank_plain,rerank_procedure,rerank_initial_only,rerank_pool,rerank_best_pool_rank
+phase38-e2e/procedure,se-summary,1709.01507v4,3,3356,contains,0,,0,0,0,1,pdf-2 #10,1,pdf-2 #4/8,1,1,1,1,pdf-2 #4,1,pdf-2 #3/8,1,1,1,1,pdf-2 #3,0,,0,0,0,1,pdf-2 #9
+phase38-e2e/procedure,se-gate,1709.01507v4,3,4914,contains,1,pdf-2 #2/8,1,1,1,1,pdf-2 #2,0,,0,0,0,1,pdf-4 #22,0,,0,0,0,1,pdf-2 #9,0,,0,0,0,1,pdf-2 #11
+phase38-e2e/procedure,se-position,1709.01507v4,4,1209,contains,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,1,pdf-1 #3/5,1,1,1,1,pdf-1 #3,1,pdf-1 #3/5,1,1,1,1,pdf-1 #3,1,pdf-1 #3/5,1,1,1,1,pdf-1 #3
+phase38-e2e/procedure,se-result,1709.01507v4,5,2509,contains,0,,0,0,0,1,supplement-1 #23,0,,0,0,0,1,pdf-4 #6,0,,0,0,0,1,pdf-4 #17,0,,0,0,0,1,pdf-4 #7
+phase38-e2e/procedure,se-training,1709.01507v4,5,4779,contains,0,,0,0,0,1,pdf-3 #25,0,,0,0,0,0,,0,,0,0,0,1,pdf-3 #34,0,,0,0,0,1,pdf-3 #30
+phase38-e2e/procedure,eca-gate,1910.03151v4,4,3441,contains,0,,0,0,0,1,supplement-1 #27,0,,0,0,0,1,pdf-2 #10,0,,0,0,0,1,pdf-2 #25,1,pdf-4 #2/5,1,1,1,1,pdf-4 #2
+phase38-e2e/procedure,eca-position,1910.03151v4,5,1670,contains,0,,0,0,0,1,supplement-1 #10,0,,0,0,0,0,,0,,0,0,0,1,supplement-1 #22,0,,0,0,0,1,pdf-1 #21
+phase38-e2e/procedure,eca-training,1910.03151v4,5,2855,contains,1,pdf-3 #1/8 | pdf-4 #2/5,1,1,1,1,pdf-3 #1,1,pdf-3 #5/8,1,1,1,1,pdf-3 #5,1,pdf-3 #3/8,1,1,1,1,pdf-3 #3,1,pdf-3 #1/8,1,1,1,1,pdf-3 #1
+phase38-e2e/procedure,eca-result,1910.03151v4,6,477,contains,0,,0,0,0,1,pdf-3 #45,0,,0,0,0,1,supplement-1 #20,0,,0,0,0,1,pdf-3 #33,1,pdf-3 #8/8,1,1,1,1,pdf-3 #8
+phase38-e2e/procedure,eca-control,1910.03151v4,7,468,contains,0,,0,0,0,1,pdf-3 #14,0,,0,0,0,1,pdf-3 #23,0,,0,0,0,1,pdf-3 #18,0,,0,0,0,1,pdf-1 #33
+phase35-e2e/procedure,sim-views,2104.08821v4,3,1866,contains,1,pdf-1 #3/5,1,1,1,1,pdf-1 #3,0,,0,0,0,1,pdf-1 #7,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,1,pdf-1 #3/5 | pdf-4 #6/8,1,1,1,1,pdf-1 #3
+phase35-e2e/procedure,sim-dropout,2104.08821v4,3,3379,contains,1,supplement-1 #8/8,1,1,0,1,pdf-1 #7,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #3/5 | pdf-4 #8/8,1,1,1,1,pdf-1 #3,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1
+phase35-e2e/procedure,sim-loss,2104.08821v4,2,3096,contains,1,pdf-2 #2/5 | pdf-4 #8/8,1,1,1,1,pdf-2 #2,1,pdf-2 #3/5,1,1,1,1,pdf-2 #3,1,pdf-2 #2/5,1,1,1,1,pdf-2 #2,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1
+phase35-e2e/procedure,sim-nli,2104.08821v4,5,3071,contains,1,pdf-3 #5/5,1,1,1,1,pdf-3 #5,1,pdf-3 #1/5,1,1,1,1,pdf-3 #1,1,pdf-3 #1/5,1,1,1,1,pdf-3 #1,1,pdf-3 #1/5,1,1,1,1,pdf-3 #1
+phase35-e2e/procedure,sim-data,2104.08821v4,6,3985,contains,1,pdf-4 #2/8,1,1,1,1,pdf-4 #2,0,,0,0,0,1,pdf-3 #24,0,,0,0,0,1,pdf-4 #13,0,,0,0,0,1,pdf-4 #9
+phase35-e2e/procedure,con-views,2105.11741v1,4,3394,contains,0,,0,0,0,1,pdf-1 #51,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase35-e2e/procedure,con-dropout,2105.11741v1,6,1268,contains,1,supplement-1 #6/8,0,1,0,1,supplement-1 #16,1,supplement-1 #3/8,1,1,0,1,supplement-1 #3,1,supplement-1 #4/8,1,1,0,1,supplement-1 #4,1,supplement-1 #7/8,1,1,0,1,supplement-1 #7
+phase35-e2e/procedure,con-loss,2105.11741v1,4,1168,contains,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #2/5,1,1,1,1,pdf-2 #2
+phase35-e2e/procedure,con-nli,2105.11741v1,5,1007,contains,1,pdf-3 #2/5 | pdf-4 #4/8 | supplement-1 #2/8,1,1,1,1,pdf-3 #2,1,pdf-3 #2/5,1,1,1,1,pdf-3 #2,1,pdf-3 #2/5 | supplement-1 #5/8,1,1,1,1,pdf-3 #2,1,pdf-3 #2/5,1,1,1,1,pdf-3 #2
+phase35-e2e/procedure,con-data,2105.11741v1,5,2137,contains,1,pdf-4 #7/8,0,1,1,1,pdf-4 #19,1,pdf-4 #6/8,0,1,1,1,pdf-4 #10,1,pdf-4 #5/8,1,1,1,1,pdf-4 #5,1,pdf-4 #7/8,1,1,1,1,pdf-4 #7
+phase33-e2e/procedure,sim-views,2104.08821v4,3,1866,contains,1,pdf-1 #3/5 | pdf-3 #7/8,1,1,1,1,pdf-1 #3,1,pdf-1 #3/5 | pdf-3 #6/8,1,1,1,1,pdf-1 #3,1,pdf-1 #3/5 | pdf-3 #4/8,1,1,1,1,pdf-1 #3,1,pdf-1 #3/5 | pdf-3 #7/8,1,1,1,1,pdf-1 #3
+phase33-e2e/procedure,sim-dropout,2104.08821v4,3,3379,contains,1,pdf-1 #1/5 | supplement-1 #3/5,1,1,1,1,pdf-1 #1,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1
+phase33-e2e/procedure,sim-loss,2104.08821v4,2,3096,contains,1,pdf-2 #8/8,0,1,1,1,pdf-2 #27,1,pdf-2 #8/8,0,1,1,1,pdf-2 #11,1,pdf-2 #8/8,0,1,1,1,pdf-2 #15,1,pdf-2 #8/8,0,1,1,1,pdf-2 #20
+phase33-e2e/procedure,sim-nli,2104.08821v4,5,3071,contains,0,,1,0,0,1,pdf-2 #8,1,pdf-2 #4/8,1,1,1,1,pdf-2 #4,1,pdf-2 #4/8,1,1,1,1,pdf-2 #4,1,pdf-2 #1/8,1,1,1,1,pdf-2 #1
+phase33-e2e/procedure,sim-data,2104.08821v4,6,3985,contains,1,supplement-1 #2/5,1,1,0,1,supplement-1 #2,0,,0,0,0,1,pdf-1 #22,0,,0,0,0,1,pdf-1 #12,1,supplement-1 #2/5,1,1,0,1,supplement-1 #2
+phase33-e2e/procedure,con-views,2105.11741v1,4,3394,contains,0,,0,0,0,1,supplement-1 #57,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase33-e2e/procedure,con-dropout,2105.11741v1,6,1268,contains,0,,0,0,0,1,supplement-1 #6,1,supplement-1 #1/5,1,1,0,1,supplement-1 #1,1,supplement-1 #3/5,1,1,0,1,supplement-1 #3,0,,0,0,0,1,supplement-1 #6
+phase33-e2e/procedure,con-loss,2105.11741v1,4,1168,contains,1,pdf-2 #6/8,0,1,1,1,pdf-2 #20,1,pdf-2 #1/8,1,1,1,1,pdf-2 #1,1,pdf-2 #6/8,0,1,1,1,pdf-2 #9,1,pdf-2 #5/8,1,1,1,1,pdf-2 #5
+phase33-e2e/procedure,con-nli,2105.11741v1,5,1007,contains,1,pdf-2 #2/8,1,1,1,1,pdf-2 #2,0,,0,0,0,0,,0,,0,0,0,1,pdf-2 #19,0,,0,0,0,1,pdf-2 #35
+phase33-e2e/procedure,con-data,2105.11741v1,5,2137,contains,0,,0,0,0,1,pdf-3 #35,0,,0,0,0,1,pdf-3 #17,0,,0,0,0,1,pdf-3 #29,0,,0,0,0,1,pdf-3 #15
+phase30-e2e/procedure,faithfulness,2309.15217v2,3,2985,contains,1,pdf-1 #5/8,1,1,1,1,pdf-1 #5,1,pdf-1 #5/8,1,1,1,1,pdf-1 #5,1,pdf-1 #5/8,1,1,1,1,pdf-1 #5,0,,0,0,0,1,pdf-1 #9
+phase30-e2e/procedure,answer_generation,2309.15217v2,3,3510,contains,1,pdf-1 #1/8,1,1,1,1,pdf-1 #1,1,pdf-1 #6/8 | pdf-2 #7/8,1,1,1,1,pdf-1 #6,1,pdf-1 #1/8,1,1,1,1,pdf-1 #1,1,pdf-1 #3/8,1,1,1,1,pdf-1 #3
+phase30-e2e/procedure,answer_similarity,2309.15217v2,3,3890,contains,1,pdf-1 #1/8,1,1,1,1,pdf-1 #1,1,pdf-1 #6/8 | pdf-2 #7/8,1,1,1,1,pdf-1 #6,1,pdf-1 #1/8,1,1,1,1,pdf-1 #1,1,pdf-1 #3/8,1,1,1,1,pdf-1 #3
+phase30-e2e/procedure,context,2309.15217v2,4,663,contains,1,pdf-1 #8/8,0,1,1,1,pdf-1 #18,1,pdf-1 #8/8,0,1,1,1,pdf-1 #30,1,pdf-1 #8/8,0,1,1,1,pdf-1 #16,1,pdf-1 #7/8,0,1,1,1,pdf-1 #14
+phase30-e2e/procedure,inputs,2311.09476v2,4,147,contains,1,pdf-2 #1/8,1,1,1,1,pdf-2 #1,0,,0,0,0,1,pdf-2 #10,1,pdf-2 #4/8,1,1,1,1,pdf-2 #4,1,pdf-2 #1/8,1,1,1,1,pdf-2 #1
+phase30-e2e/procedure,training,2311.09476v2,4,531,contains,1,pdf-2 #1/8,1,1,1,1,pdf-2 #1,0,,0,0,0,1,pdf-2 #10,1,pdf-2 #4/8,1,1,1,1,pdf-2 #4,1,pdf-2 #1/8,1,1,1,1,pdf-2 #1
+phase30-e2e/procedure,ppi,2311.09476v2,4,2350,contains,1,pdf-3 #3/8 | pdf-3 #5/8,1,1,1,1,pdf-3 #3,1,pdf-2 #4/8 | pdf-3 #1/8 | pdf-3 #5/8,1,1,1,1,pdf-3 #1,1,pdf-2 #6/8 | pdf-3 #1/8 | pdf-3 #4/8,1,1,1,1,pdf-3 #1,1,pdf-3 #1/8 | pdf-3 #4/8,1,1,1,1,pdf-3 #1
+phase30-e2e/procedure,rectifier,2311.09476v2,4,3398,contains,1,pdf-3 #4/8,1,1,1,1,pdf-3 #4,1,pdf-3 #3/8,1,1,1,1,pdf-3 #3,1,pdf-3 #3/8,1,1,1,1,pdf-3 #3,1,pdf-3 #3/8,1,1,1,1,pdf-3 #3
+phase29-e2e/procedure,faithfulness,2309.15217v2,3,2985,contains,1,pdf-1 #5/8 | supplement-1 #3/5,1,1,1,1,supplement-1 #3,1,supplement-1 #5/5,1,1,0,1,supplement-1 #5,1,supplement-1 #4/5,1,1,0,1,supplement-1 #4,0,,0,0,0,1,supplement-1 #7
+phase29-e2e/procedure,answer_generation,2309.15217v2,3,3510,contains,1,pdf-1 #3/8,1,1,1,1,pdf-1 #3,0,,0,0,0,0,,0,,0,0,0,1,pdf-1 #18,1,pdf-1 #8/8,0,1,1,1,pdf-1 #14
+phase29-e2e/procedure,answer_similarity,2309.15217v2,3,3890,contains,1,pdf-1 #3/8,1,1,1,1,pdf-1 #3,1,pdf-1 #7/8,0,1,1,1,pdf-1 #25,1,pdf-1 #8/8,0,1,1,1,pdf-1 #17,1,pdf-1 #8/8,0,1,1,1,pdf-1 #14
+phase29-e2e/procedure,context,2309.15217v2,4,663,contains,1,pdf-1 #8/8,0,1,1,1,pdf-1 #35,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase29-e2e/procedure,inputs,2311.09476v2,4,147,contains,1,pdf-2 #6/8,1,1,1,1,pdf-2 #6,1,pdf-2 #6/8,1,1,1,1,pdf-2 #6,1,pdf-2 #7/8,1,1,1,1,pdf-2 #7,1,pdf-2 #6/8,1,1,1,1,pdf-2 #6
+phase29-e2e/procedure,training,2311.09476v2,4,531,contains,1,pdf-2 #6/8,1,1,1,1,pdf-2 #6,1,pdf-2 #6/8,1,1,1,1,pdf-2 #6,1,pdf-2 #7/8,1,1,1,1,pdf-2 #7,1,pdf-2 #6/8,1,1,1,1,pdf-2 #6
+phase29-e2e/procedure,ppi,2311.09476v2,4,2350,contains,1,pdf-2 #4/8 | pdf-2 #7/8,1,1,1,1,pdf-2 #4,1,pdf-2 #1/8,1,1,1,1,pdf-2 #1,1,pdf-2 #1/8,1,1,1,1,pdf-2 #1,1,pdf-2 #5/8,1,1,1,1,pdf-2 #5
+phase29-e2e/procedure,rectifier,2311.09476v2,4,3398,contains,1,pdf-2 #8/8,0,1,1,1,pdf-2 #11,0,,0,0,0,1,pdf-3 #21,1,pdf-2 #8/8,0,1,1,1,pdf-2 #24,1,pdf-2 #8/8,0,1,1,1,supplement-1 #17
+phase25-pair/procedure,representation,1904.09675v3,3,3335,contains,1,pdf-1 #3/5,1,1,1,1,pdf-1 #3,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1
+phase25-pair/procedure,directions,1904.09675v3,4,8530,contains,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #6,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,1,pdf-1 #3/5,1,1,1,1,pdf-1 #3
+phase25-pair/procedure,matching,1904.09675v3,4,8619,contains,1,pdf-1 #1/5 | pdf-1 #4/5,1,1,1,1,pdf-1 #1,1,pdf-1 #3/5,1,1,1,1,pdf-1 #3,1,pdf-1 #3/5 | pdf-1 #4/5,1,1,1,1,pdf-1 #3,1,pdf-1 #3/5 | pdf-1 #4/5,1,1,1,1,pdf-1 #3
+phase25-pair/procedure,weighting,1904.09675v3,4,9423,contains,1,pdf-1 #5/5,1,1,1,1,pdf-1 #5,0,,0,0,0,1,pdf-1 #10,0,,0,0,0,1,pdf-1 #7,0,,0,0,0,1,pdf-1 #14
+phase25-pair/procedure,human,2004.04696v5,2,1099,contains,1,pdf-2 #1/5 | pdf-3 #4/5,1,1,1,1,pdf-2 #1,1,pdf-2 #3/5,1,1,1,1,pdf-2 #3,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1
+phase25-pair/procedure,rating,2004.04696v5,2,3469,contains,0,,0,0,0,1,pdf-1 #46,0,,0,0,0,1,pdf-1 #30,0,,0,0,0,1,pdf-1 #39,1,pdf-1 #2/5,1,1,1,1,pdf-1 #2
+phase25-pair/procedure,perturb,2004.04696v5,3,1917,contains,0,,0,0,0,1,pdf-3 #7,0,,0,0,0,0,,0,,0,0,0,1,pdf-3 #22,0,,0,0,0,1,pdf-2 #29
+phase25-pair/procedure,signals,2004.04696v5,4,288,contains,0,,0,0,0,1,pdf-2 #91,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase25-pair/default,representation,1904.09675v3,3,3335,contains,1,pdf-1 #3/5,1,1,1,1,pdf-1 #3,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1
+phase25-pair/default,directions,1904.09675v3,4,8530,contains,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #6,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,1,pdf-1 #3/5,1,1,1,1,pdf-1 #3
+phase25-pair/default,matching,1904.09675v3,4,8619,contains,1,pdf-1 #1/5 | pdf-1 #4/5,1,1,1,1,pdf-1 #1,1,pdf-1 #3/5,1,1,1,1,pdf-1 #3,1,pdf-1 #3/5 | pdf-1 #4/5,1,1,1,1,pdf-1 #3,1,pdf-1 #3/5 | pdf-1 #4/5,1,1,1,1,pdf-1 #3
+phase25-pair/default,weighting,1904.09675v3,4,9423,contains,1,pdf-1 #5/5,1,1,1,1,pdf-1 #5,0,,0,0,0,1,pdf-1 #13,0,,0,0,0,1,pdf-1 #8,0,,0,0,0,1,pdf-1 #20
+phase25-pair/default,human,2004.04696v5,2,1099,contains,1,pdf-2 #1/5 | pdf-3 #4/5,1,1,1,1,pdf-2 #1,1,pdf-2 #3/5,1,1,1,1,pdf-2 #3,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1
+phase25-pair/default,rating,2004.04696v5,2,3469,contains,0,,0,0,0,1,pdf-1 #47,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase25-pair/default,perturb,2004.04696v5,3,1917,contains,0,,0,0,0,1,pdf-2 #11,0,,0,0,0,0,,0,,0,0,0,1,pdf-3 #26,0,,0,0,0,1,pdf-2 #24
+phase25-pair/default,signals,2004.04696v5,4,288,contains,0,,0,0,0,1,pdf-2 #99,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase24-pair/default,faithfulness,2309.15217v2,3,2985,contains,1,pdf-1 #5/5 | supplement-1 #1/5,1,1,1,1,supplement-1 #1,0,,0,0,0,1,supplement-1 #12,1,supplement-1 #4/5,1,1,0,1,supplement-1 #4,0,,0,0,0,1,pdf-1 #28
+phase24-pair/default,answer_generation,2309.15217v2,3,3510,contains,1,pdf-1 #3/5 | supplement-1 #3/5,1,1,1,1,pdf-1 #3,0,,0,0,0,0,,0,,0,0,0,1,pdf-1 #18,0,,0,1,0,1,pdf-1 #14
+phase24-pair/default,answer_similarity,2309.15217v2,3,3890,contains,1,pdf-1 #3/5 | supplement-1 #3/5,1,1,1,1,pdf-1 #3,0,,0,1,0,1,pdf-1 #25,0,,0,1,0,1,pdf-1 #17,0,,0,1,0,1,pdf-1 #14
+phase24-pair/default,context,2309.15217v2,4,663,contains,0,,0,0,0,1,pdf-1 #35,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase24-pair/default,inputs,2311.09476v2,4,147,contains,0,,0,1,0,1,pdf-2 #10,0,,0,1,0,1,pdf-2 #9,0,,0,1,0,1,pdf-2 #9,0,,0,1,0,1,pdf-2 #9
+phase24-pair/default,training,2311.09476v2,4,531,contains,0,,0,1,0,1,pdf-2 #10,0,,0,1,0,1,pdf-2 #9,0,,0,1,0,1,pdf-2 #9,0,,0,1,0,1,pdf-2 #9
+phase24-pair/default,ppi,2311.09476v2,4,2350,contains,1,pdf-2 #3/5,1,1,1,1,pdf-2 #3,1,pdf-2 #4/5,1,0,1,1,pdf-2 #4,1,pdf-2 #4/5,1,0,1,1,pdf-2 #4,1,pdf-2 #4/5,1,0,1,1,pdf-2 #4
+phase24-pair/default,rectifier,2311.09476v2,4,3398,contains,0,,0,1,0,1,pdf-2 #6,0,,0,1,0,1,supplement-1 #17,0,,0,1,0,1,pdf-2 #15,0,,0,1,0,1,pdf-2 #24
+phase24-pair/procedure,faithfulness,2309.15217v2,3,2985,contains,1,supplement-1 #3/5,1,1,0,1,supplement-1 #3,0,,0,0,0,1,supplement-1 #19,0,,0,0,0,1,supplement-1 #6,0,,0,0,0,1,supplement-1 #18
+phase24-pair/procedure,answer_generation,2309.15217v2,3,3510,contains,1,pdf-1 #5/5 | supplement-1 #1/5,1,1,1,1,supplement-1 #1,0,,0,0,0,1,pdf-3 #24,0,,0,0,0,1,supplement-1 #16,1,pdf-1 #5/5,0,1,1,1,pdf-1 #10
+phase24-pair/procedure,answer_similarity,2309.15217v2,3,3890,contains,1,pdf-1 #5/5 | supplement-1 #1/5,1,1,1,1,supplement-1 #1,1,pdf-1 #5/5,0,1,1,1,pdf-3 #24,1,pdf-1 #5/5,0,1,1,1,supplement-1 #16,1,pdf-1 #5/5,0,1,1,1,pdf-1 #10
+phase24-pair/procedure,context,2309.15217v2,4,663,contains,0,,0,0,0,1,pdf-1 #36,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase24-pair/procedure,inputs,2311.09476v2,4,147,contains,1,pdf-2 #4/5,0,1,1,1,pdf-2 #9,1,pdf-2 #5/5,0,1,1,1,pdf-3 #6,1,pdf-2 #5/5 | pdf-3 #5/5,1,1,1,1,pdf-3 #5,1,pdf-2 #5/5,0,1,1,1,pdf-3 #7
+phase24-pair/procedure,training,2311.09476v2,4,531,contains,1,pdf-2 #4/5,0,1,1,1,pdf-2 #9,1,pdf-2 #5/5,0,1,1,1,pdf-3 #6,1,pdf-2 #5/5 | pdf-3 #5/5,1,1,1,1,pdf-3 #5,1,pdf-2 #5/5,0,1,1,1,pdf-3 #7
+phase24-pair/procedure,ppi,2311.09476v2,4,2350,contains,0,,0,0,0,1,pdf-2 #6,1,pdf-2 #3/5,1,1,1,1,pdf-2 #3,0,,1,0,0,1,pdf-2 #5,0,,0,0,0,1,pdf-2 #7
+phase24-pair/procedure,rectifier,2311.09476v2,4,3398,contains,1,pdf-2 #5/5,0,1,1,1,pdf-2 #8,1,pdf-2 #4/5,0,1,1,1,supplement-1 #21,1,pdf-2 #4/5,0,1,1,1,pdf-2 #18,1,pdf-2 #4/5,0,1,1,1,supplement-1 #24
+phase23-pair/default,faithfulness,2309.15217v2,3,2985,contains,1,pdf-1 #4/5 | supplement-1 #1/5,1,1,1,1,supplement-1 #1,0,,0,0,0,1,supplement-1 #12,1,supplement-1 #4/5,1,1,0,1,supplement-1 #4,0,,0,0,0,1,pdf-1 #26
+phase23-pair/default,answer_generation,2309.15217v2,3,3510,contains,1,pdf-1 #2/5 | supplement-1 #3/5,1,1,1,1,pdf-1 #2,0,,0,0,0,0,,0,,0,0,0,1,pdf-1 #21,0,,0,1,0,1,pdf-1 #8
+phase23-pair/default,answer_similarity,2309.15217v2,3,3890,contains,1,pdf-1 #2/5 | supplement-1 #3/5,1,1,1,1,pdf-1 #2,0,,0,1,0,1,pdf-1 #25,0,,0,1,0,1,pdf-1 #19,0,,0,1,0,1,pdf-1 #8
+phase23-pair/default,context,2309.15217v2,4,663,contains,0,,0,1,0,1,pdf-1 #32,0,,0,0,0,0,,0,,0,0,0,1,pdf-1 #44,0,,0,0,0,1,pdf-1 #31
+phase23-pair/default,inputs,2311.09476v2,4,147,contains,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #5/5,1,1,1,1,pdf-2 #5,1,pdf-2 #3/5,1,1,1,1,pdf-2 #3,1,pdf-2 #4/5,1,1,1,1,pdf-2 #4
+phase23-pair/default,training,2311.09476v2,4,531,contains,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #5/5,1,1,1,1,pdf-2 #5,1,pdf-2 #3/5,1,1,1,1,pdf-2 #3,1,pdf-2 #4/5,1,1,1,1,pdf-2 #4
+phase23-pair/default,ppi,2311.09476v2,4,2350,contains,1,pdf-3 #1/5 | pdf-3 #4/5,1,1,1,1,pdf-3 #1,1,pdf-3 #1/5 | pdf-3 #5/5,1,1,1,1,pdf-3 #1,1,pdf-3 #1/5 | pdf-3 #4/5,1,1,1,1,pdf-3 #1,1,pdf-3 #1/5 | pdf-3 #3/5,1,1,1,1,pdf-3 #1
+phase23-pair/default,rectifier,2311.09476v2,4,3398,contains,0,,0,1,0,1,pdf-3 #6,0,,0,1,0,1,pdf-3 #6,0,,0,1,0,1,pdf-3 #6,0,,0,1,0,1,pdf-3 #12
+phase23-pair/focus,faithfulness,2309.15217v2,3,2985,contains,1,pdf-1 #4/5 | supplement-1 #1/5,1,1,1,1,supplement-1 #1,0,,0,0,0,1,supplement-1 #28,0,,0,0,0,1,pdf-1 #12,0,,0,0,0,1,pdf-1 #26
+phase23-pair/focus,answer_generation,2309.15217v2,3,3510,contains,1,pdf-1 #2/5,1,1,1,1,pdf-1 #2,0,,0,0,0,0,,0,,0,0,0,1,pdf-1 #21,0,,0,1,0,1,pdf-1 #8
+phase23-pair/focus,answer_similarity,2309.15217v2,3,3890,contains,1,pdf-1 #2/5,1,1,1,1,pdf-1 #2,0,,0,1,0,1,pdf-1 #25,0,,0,1,0,1,pdf-1 #19,0,,0,1,0,1,pdf-1 #8
+phase23-pair/focus,context,2309.15217v2,4,663,contains,0,,0,1,0,1,pdf-1 #32,0,,0,0,0,0,,0,,0,0,0,1,pdf-1 #44,0,,0,0,0,1,pdf-1 #31
+phase23-pair/focus,inputs,2311.09476v2,4,147,contains,0,,0,1,0,1,pdf-2 #12,0,,0,1,0,1,pdf-2 #9,0,,0,1,0,1,pdf-2 #9,0,,0,1,0,1,pdf-2 #12
+phase23-pair/focus,training,2311.09476v2,4,531,contains,0,,0,1,0,1,pdf-2 #12,0,,0,1,0,1,pdf-2 #9,0,,0,1,0,1,pdf-2 #9,0,,0,1,0,1,pdf-2 #12
+phase23-pair/focus,ppi,2311.09476v2,4,2350,contains,1,pdf-2 #3/5 | pdf-2 #5/5,1,1,1,1,pdf-2 #3,1,pdf-2 #3/5,1,1,1,1,pdf-2 #3,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4
+phase23-pair/focus,rectifier,2311.09476v2,4,3398,contains,0,,0,1,0,1,pdf-2 #7,0,,0,1,0,1,supplement-1 #17,0,,0,1,0,1,pdf-2 #14,0,,0,1,0,1,supplement-1 #16
+p14-reading/default,retriever_generator,2005.11401v4,2,1576,exact_start,1,pdf-1 #4/5 | pdf-2 #2/5,1,1,1,1,pdf-2 #2,0,,0,0,0,1,pdf-1 #8,0,,0,0,0,1,pdf-1 #6,1,pdf-4 #2/5,1,1,1,1,pdf-4 #2
+p14-reading/default,sequence_and_token_definition,2005.11401v4,3,703,exact_start,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,0,,0,0,0,1,pdf-1 #8
+p14-reading/default,token_equation,2005.11401v4,3,1444,exact_start,1,pdf-1 #5/5,1,1,1,1,pdf-1 #5,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #12
+p14-reading/default,abstract_factuality,2005.11401v4,1,1129,exact_start,1,pdf-4 #3/5,1,1,1,1,pdf-4 #3,0,,0,0,0,1,pdf-1 #14,0,,0,0,0,1,pdf-1 #14,0,,0,0,0,1,pdf-4 #23
+p14-reading/default,qualitative_factuality,2005.11401v4,6,1048,exact_start,1,supplement-1 #3/5,1,1,0,1,supplement-1 #3,0,,0,0,0,0,,1,supplement-1 #3/5,1,1,0,1,supplement-1 #3,1,supplement-1 #3/5,1,1,0,1,supplement-1 #3
+p14-reading/default,temporal_index,2005.11401v4,8,798,exact_start,0,,0,0,0,1,pdf-1 #20,0,,0,0,0,1,pdf-2 #27,0,,0,0,0,1,pdf-1 #28,1,pdf-2 #2/5,1,1,1,1,pdf-2 #2
+p14-reading/default,failure_examples,2407.12216v2,1,786,exact_start,1,pdf-2 #5/5,1,1,1,1,pdf-2 #5,1,pdf-2 #5/5,1,1,1,1,pdf-2 #5,1,pdf-2 #5/5,1,1,1,1,pdf-2 #5,1,pdf-2 #4/5 | pdf-4 #1/5,1,1,1,1,pdf-4 #1
+p14-reading/default,failure_families,2407.12216v2,1,3087,exact_start,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #1/5 | pdf-4 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #1/5 | pdf-4 #5/5,1,1,1,1,pdf-2 #1,1,pdf-2 #1/5 | pdf-4 #4/5,1,1,1,1,pdf-2 #1
+p14-reading/default,temporal_context,2407.12216v2,5,782,exact_start,1,pdf-2 #4/5 | pdf-4 #4/5,1,1,1,1,pdf-2 #4,1,pdf-2 #4/5 | pdf-4 #4/5,1,1,1,1,pdf-2 #4,1,pdf-2 #4/5 | pdf-4 #1/5,1,1,1,1,pdf-4 #1,1,pdf-2 #5/5,1,1,1,1,pdf-2 #5
+p14-reading/default,intent_feedback,2407.12216v2,4,790,exact_start,0,,0,0,0,1,pdf-2 #88,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+p14-reading/default,hallucination_and_coverage,2403.08904v1,3,1123,exact_start,0,,0,0,0,1,pdf-3 #21,1,pdf-3 #4/5 | supplement-1 #4/5,1,1,1,1,pdf-3 #4,0,,0,0,0,1,pdf-3 #7,0,,0,0,0,1,pdf-3 #13
+p14-reading/default,abstract_detection,2403.08904v1,1,1060,exact_start,1,pdf-3 #5/5,1,1,1,1,pdf-3 #5,0,,0,0,0,1,pdf-3 #8,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4,0,,0,0,0,1,pdf-3 #7
+p14-reading/default,test_sets,2403.08904v1,6,0,exact_start,0,,0,0,0,1,pdf-3 #19,0,,0,0,0,1,pdf-3 #17,0,,0,0,0,1,pdf-3 #15,0,,0,0,0,1,pdf-3 #14
+phase19AB/default,retriever_generator,2005.11401v4,2,1576,exact_start,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #6,1,pdf-1 #5/5,1,1,1,1,pdf-1 #5,0,,0,0,0,1,pdf-1 #7
+phase19AB/default,sequence_and_token_definition,2005.11401v4,3,703,exact_start,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4
+phase19AB/default,token_equation,2005.11401v4,3,1444,exact_start,1,pdf-1 #5/5,1,1,1,1,pdf-1 #5,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #8
+phase19AB/default,abstract_factuality,2005.11401v4,1,1129,exact_start,0,,0,0,0,1,pdf-1 #24,0,,0,0,0,1,pdf-1 #13,0,,0,0,0,1,pdf-1 #13,0,,0,0,0,1,pdf-2 #33
+phase19AB/default,qualitative_factuality,2005.11401v4,6,1048,exact_start,0,,0,0,0,1,pdf-3 #25,0,,0,0,0,0,,0,,0,0,0,1,pdf-3 #32,0,,0,0,0,1,pdf-3 #36
+phase19AB/default,temporal_index,2005.11401v4,8,798,exact_start,0,,0,0,0,1,pdf-1 #19,0,,0,0,0,0,,0,,0,0,0,1,pdf-1 #29,1,pdf-3 #2/5,1,1,1,1,pdf-3 #2
+phase19AB/default,failure_examples,2407.12216v2,1,786,exact_start,0,,0,0,0,1,pdf-3 #9,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4,1,pdf-3 #5/5,1,1,1,1,pdf-3 #5,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4
+phase19AB/default,failure_families,2407.12216v2,1,3087,exact_start,1,pdf-3 #1/5,1,1,1,1,pdf-3 #1,1,pdf-2 #4/5 | pdf-3 #1/5,1,1,1,1,pdf-3 #1,1,pdf-3 #1/5,1,1,1,1,pdf-3 #1,1,pdf-3 #1/5,1,1,1,1,pdf-3 #1
+phase19AB/default,temporal_context,2407.12216v2,5,782,exact_start,1,pdf-3 #5/5 | pdf-4 #2/5,1,1,1,1,pdf-4 #2,1,pdf-3 #5/5 | supplement-1 #4/5,1,1,1,1,supplement-1 #4,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4,1,pdf-3 #5/5,1,1,1,1,pdf-3 #5
+phase19AB/default,intent_feedback,2407.12216v2,4,790,exact_start,0,,0,0,0,1,pdf-3 #79,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase19AB/default,hallucination_and_coverage,2403.08904v1,3,1123,exact_start,0,,0,0,0,1,supplement-1 #8,1,pdf-4 #4/5,1,1,1,1,pdf-4 #4,1,pdf-4 #5/5,1,1,1,1,pdf-4 #5,0,,0,0,0,1,supplement-1 #6
+phase19AB/default,abstract_detection,2403.08904v1,1,1060,exact_start,1,pdf-4 #1/5,1,1,1,1,pdf-4 #1,0,,0,0,0,1,pdf-4 #11,1,pdf-4 #4/5,1,1,1,1,pdf-4 #4,0,,0,0,0,1,pdf-4 #11
+phase19AB/default,test_sets,2403.08904v1,6,0,exact_start,0,,0,0,0,1,pdf-4 #15,0,,0,0,0,1,pdf-4 #18,0,,0,0,0,1,supplement-1 #12,1,supplement-1 #5/5,1,1,0,1,supplement-1 #5
+phase19AB/focus,retriever_generator,2005.11401v4,2,1576,exact_start,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #7,0,,0,0,0,1,pdf-1 #6,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4
+phase19AB/focus,sequence_and_token_definition,2005.11401v4,3,703,exact_start,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1
+phase19AB/focus,token_equation,2005.11401v4,3,1444,exact_start,0,,0,0,0,1,pdf-1 #6,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #6
+phase19AB/focus,abstract_factuality,2005.11401v4,1,1129,exact_start,0,,0,0,0,1,pdf-1 #26,0,,0,0,0,1,pdf-1 #16,0,,0,0,0,1,pdf-1 #15,0,,0,0,0,1,pdf-1 #27
+phase19AB/focus,qualitative_factuality,2005.11401v4,6,1048,exact_start,0,,0,0,0,1,pdf-3 #24,0,,0,0,0,1,pdf-1 #28,0,,0,0,0,1,pdf-3 #31,0,,0,0,0,1,pdf-1 #33
+phase19AB/focus,temporal_index,2005.11401v4,8,798,exact_start,0,,0,0,0,1,pdf-1 #16,0,,0,0,0,1,pdf-1 #27,0,,0,0,0,1,pdf-1 #17,0,,0,0,0,1,pdf-1 #12
+phase19AB/focus,failure_examples,2407.12216v2,1,786,exact_start,1,pdf-2 #5/5,1,1,1,1,pdf-2 #5,0,,0,0,0,1,pdf-3 #6,1,pdf-3 #5/5,1,1,1,1,pdf-3 #5,1,pdf-2 #4/5 | pdf-3 #4/5,1,1,1,1,pdf-2 #4
+phase19AB/focus,failure_families,2407.12216v2,1,3087,exact_start,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4,1,pdf-2 #5/5 | pdf-3 #1/5,1,1,1,1,pdf-3 #1,1,pdf-2 #1/5 | pdf-3 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #5/5 | pdf-3 #1/5,1,1,1,1,pdf-3 #1
+phase19AB/focus,temporal_context,2407.12216v2,5,782,exact_start,1,pdf-3 #1/5,1,1,1,1,pdf-3 #1,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4,1,pdf-3 #5/5,1,1,1,1,pdf-3 #5
+phase19AB/focus,intent_feedback,2407.12216v2,4,790,exact_start,0,,0,0,0,1,pdf-1 #62,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase19AB/focus,hallucination_and_coverage,2403.08904v1,3,1123,exact_start,1,pdf-4 #5/5,0,0,1,1,pdf-4 #16,1,pdf-4 #1/5,1,1,1,1,pdf-4 #1,1,pdf-4 #5/5,1,1,1,1,pdf-4 #5,1,pdf-4 #1/5,0,0,1,1,pdf-4 #16
+phase19AB/focus,abstract_detection,2403.08904v1,1,1060,exact_start,1,pdf-4 #1/5,1,1,1,1,pdf-4 #1,0,,0,0,0,1,pdf-4 #22,0,,0,0,0,1,pdf-4 #8,0,,0,0,0,1,pdf-4 #6
+phase19AB/focus,test_sets,2403.08904v1,6,0,exact_start,0,,0,0,0,1,pdf-4 #15,0,,0,0,0,1,pdf-4 #10,0,,0,0,0,1,pdf-4 #10,0,,0,0,0,1,pdf-4 #15
+phase21AB/default,retriever_generator,2005.11401v4,2,1576,exact_start,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #6,1,pdf-1 #5/5,1,1,1,1,pdf-1 #5,0,,0,0,0,1,pdf-1 #7
+phase21AB/default,sequence_and_token_definition,2005.11401v4,3,703,exact_start,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4
+phase21AB/default,token_equation,2005.11401v4,3,1444,exact_start,1,pdf-1 #5/5,1,1,1,1,pdf-1 #5,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #8
+phase21AB/default,abstract_factuality,2005.11401v4,1,1129,exact_start,0,,0,0,0,1,pdf-1 #24,0,,0,0,0,1,pdf-1 #13,0,,0,0,0,1,pdf-1 #13,0,,0,0,0,1,pdf-2 #32
+phase21AB/default,qualitative_factuality,2005.11401v4,6,1048,exact_start,0,,0,0,0,1,pdf-3 #24,0,,0,0,0,0,,0,,0,0,0,1,pdf-3 #32,0,,0,0,0,1,pdf-3 #35
+phase21AB/default,temporal_index,2005.11401v4,8,798,exact_start,0,,0,0,0,1,pdf-1 #19,0,,0,0,0,0,,0,,0,0,0,1,pdf-1 #29,0,,0,0,0,1,pdf-1 #14
+phase21AB/default,failure_examples,2407.12216v2,1,786,exact_start,1,supplement-1 #4/5,1,1,0,1,supplement-1 #4,1,pdf-3 #5/5,1,1,1,1,pdf-3 #5,1,pdf-3 #5/5,1,1,1,1,pdf-3 #5,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4
+phase21AB/default,failure_families,2407.12216v2,1,3087,exact_start,1,pdf-3 #4/5 | supplement-1 #1/5,1,1,1,1,supplement-1 #1,1,pdf-2 #5/5 | pdf-3 #1/5,1,1,1,1,pdf-3 #1,1,pdf-3 #1/5 | supplement-1 #2/5,1,1,1,1,pdf-3 #1,1,pdf-3 #1/5 | supplement-1 #2/5,1,1,1,1,pdf-3 #1
+phase21AB/default,temporal_context,2407.12216v2,5,782,exact_start,1,pdf-3 #1/5,1,1,1,1,pdf-3 #1,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4,1,pdf-3 #5/5,1,1,1,1,pdf-3 #5
+phase21AB/default,intent_feedback,2407.12216v2,4,790,exact_start,0,,0,0,0,1,pdf-3 #67,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase21AB/default,hallucination_and_coverage,2403.08904v1,3,1123,exact_start,1,pdf-4 #5/5,1,1,1,1,pdf-4 #5,1,pdf-4 #4/5 | supplement-1 #5/5,1,1,1,1,pdf-4 #4,1,pdf-4 #4/5,1,1,1,1,pdf-4 #4,0,,0,0,0,1,pdf-4 #12
+phase21AB/default,abstract_detection,2403.08904v1,1,1060,exact_start,0,,0,0,0,1,pdf-4 #7,0,,0,0,0,1,pdf-4 #13,0,,0,0,0,1,pdf-4 #7,0,,0,0,0,1,pdf-4 #15
+phase21AB/default,test_sets,2403.08904v1,6,0,exact_start,0,,0,0,0,1,pdf-4 #20,0,,0,0,0,1,pdf-4 #14,0,,0,0,0,1,supplement-1 #10,0,,0,0,0,1,pdf-4 #16
+phase21AB/focus,retriever_generator,2005.11401v4,2,1576,exact_start,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #8,0,,0,0,0,1,pdf-1 #6,0,,0,0,0,1,pdf-1 #15
+phase21AB/focus,sequence_and_token_definition,2005.11401v4,3,703,exact_start,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,0,,0,0,0,1,pdf-1 #8
+phase21AB/focus,token_equation,2005.11401v4,3,1444,exact_start,1,pdf-1 #5/5,1,1,1,1,pdf-1 #5,1,pdf-1 #1/5,1,1,1,1,pdf-1 #1,1,pdf-1 #4/5,1,1,1,1,pdf-1 #4,0,,0,0,0,1,pdf-1 #12
+phase21AB/focus,abstract_factuality,2005.11401v4,1,1129,exact_start,0,,0,0,0,1,pdf-1 #24,0,,0,0,0,1,pdf-1 #14,0,,0,0,0,1,pdf-1 #14,0,,0,0,0,1,pdf-1 #28
+phase21AB/focus,qualitative_factuality,2005.11401v4,6,1048,exact_start,0,,0,0,0,1,pdf-2 #34,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase21AB/focus,temporal_index,2005.11401v4,8,798,exact_start,0,,0,0,0,1,pdf-1 #20,0,,0,0,0,0,,0,,0,0,0,1,pdf-1 #28,0,,0,0,0,1,pdf-1 #23
+phase21AB/focus,failure_examples,2407.12216v2,1,786,exact_start,1,pdf-2 #4/5,1,1,1,1,pdf-2 #4,1,pdf-2 #4/5,1,1,1,1,pdf-2 #4,1,pdf-2 #4/5,1,1,1,1,pdf-2 #4,1,pdf-2 #4/5 | pdf-4 #4/5,1,1,1,1,pdf-2 #4
+phase21AB/focus,failure_families,2407.12216v2,1,3087,exact_start,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #1/5,1,1,1,1,pdf-2 #1,1,pdf-2 #1/5 | pdf-4 #1/5,1,1,1,1,pdf-2 #1
+phase21AB/focus,temporal_context,2407.12216v2,5,782,exact_start,1,pdf-2 #5/5,1,1,1,1,pdf-2 #5,1,pdf-2 #5/5,1,1,1,1,pdf-2 #5,1,pdf-2 #5/5,1,1,1,1,pdf-2 #5,0,,0,0,0,1,pdf-2 #6
+phase21AB/focus,intent_feedback,2407.12216v2,4,790,exact_start,0,,0,0,0,1,pdf-2 #93,0,,0,0,0,0,,0,,0,0,0,0,,0,,0,0,0,0,
+phase21AB/focus,hallucination_and_coverage,2403.08904v1,3,1123,exact_start,1,pdf-3 #1/5,0,0,1,1,pdf-3 #21,1,pdf-3 #4/5,1,1,1,1,pdf-3 #4,1,pdf-3 #1/5,0,0,1,1,pdf-3 #7,1,pdf-3 #1/5,0,0,1,1,pdf-3 #12
+phase21AB/focus,abstract_detection,2403.08904v1,1,1060,exact_start,1,pdf-3 #5/5 | pdf-4 #4/5,1,1,1,1,pdf-4 #4,0,,0,0,0,1,pdf-3 #13,1,pdf-3 #5/5,1,1,1,1,pdf-3 #5,0,,0,0,0,1,pdf-3 #8
+phase21AB/focus,test_sets,2403.08904v1,6,0,exact_start,0,,0,0,0,1,pdf-3 #19,0,,0,0,0,1,pdf-3 #16,0,,0,0,0,1,pdf-3 #14,0,,0,0,0,1,pdf-3 #13

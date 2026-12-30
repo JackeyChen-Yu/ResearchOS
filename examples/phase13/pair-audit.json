@@ -1,0 +1,84 @@
+{
+  "case_sha256": "e3a4a18d8246233d941011d4cff1b6dbfcebf5ec45c0d8d05500c5ee3779ee48",
+  "verification": {
+    "scope": "registered_receipts",
+    "physical_requests": 11
+  },
+  "runs": {
+    "default": {
+      "status": "partial",
+      "stop": "round_limit",
+      "index": "a2459ae8c442673fb6f843277514d8700a348e0b47ba8a76ee2ad7f05ee0e765",
+      "report_sha256": "0a8b97e32cf7a35964cfdcaae58bb57840556f0093072aac726a045a31b30b93",
+      "references_located": 7,
+      "usage": {
+        "model_calls": 5,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "input_tokens": 15458,
+        "output_tokens": 5043,
+        "token_budget_accounted": 20501,
+        "rounds": 2,
+        "active_seconds": 17.766
+      },
+      "stage_hits": {
+        "candidates": [
+          "first_test",
+          "second_dev_test",
+          "first_setup",
+          "second_setup"
+        ],
+        "returned": [
+          "second_dev_test",
+          "second_setup"
+        ],
+        "critic": [],
+        "writer": [],
+        "cited": []
+      }
+    },
+    "v7": {
+      "status": "partial",
+      "stop": "no_new_strategy",
+      "index": "a2459ae8c442673fb6f843277514d8700a348e0b47ba8a76ee2ad7f05ee0e765",
+      "report_sha256": "ef27a8e0b18c5a37462f5b46a3ce64f3de8019bfa62262280c56780be2d00f64",
+      "references_located": 7,
+      "usage": {
+        "model_calls": 6,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "input_tokens": 25548,
+        "output_tokens": 7356,
+        "token_budget_accounted": 32904,
+        "rounds": 2,
+        "active_seconds": 26.171
+      },
+      "stage_hits": {
+        "candidates": [
+          "first_test",
+          "second_dev_test",
+          "first_setup",
+          "second_setup"
+        ],
+        "returned": [
+          "first_setup"
+        ],
+        "critic": [],
+        "writer": [],
+        "cited": [],
+        "native_replay_returned": [
+          "first_test",
+          "second_dev_test",
+          "first_setup",
+          "second_setup"
+        ],
+        "native_replay_round1_top8": [
+          "first_test",
+          "second_dev_test",
+          "first_setup",
+          "second_setup"
+        ]
+      }
+    }
+  }
+}

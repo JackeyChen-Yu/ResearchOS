@@ -382,13 +382,30 @@ def archived_pdf(data: Path, paper_id: str, digest: str) -> Path:
         "locator": {"page": 2, "start": start, "end": end},
     }
     records = {
-        "manifest.json": {"status": "partial"},
-        "request.json": {"question": TITLE},
+        # This is a historical PDF export. It has checked citations but no
+        # execution ledger and must never acquire permission for paid actions.
+        "manifest.json": {
+            "run_id": folder.name,
+            "mode": "live",
+            "status": "partial",
+            "stop_reason": "insufficient_evidence",
+        },
+        "request.json": {"question": TITLE, "mode": "live", "library_ids": [paper_id]},
         "report.json": {
             "title": TITLE,
             "question": TITLE,
+            "mode": "live",
             "status": "partial",
             "stop_reason": "insufficient_evidence",
+            "library_titles": [TITLE],
+            "summary_claims": [
+                {
+                    "claim_id": "fixture-claim",
+                    "text": ORIGINAL,
+                    "kind": "fact",
+                    "evidence_ids": [citation],
+                }
+            ],
             "references": [{"number": 1, "source": origin, "evidence": evidence}],
         },
         "sources.jsonl": origin,
@@ -408,8 +425,13 @@ def archived_pdf(data: Path, paper_id: str, digest: str) -> Path:
 
 def check_archive(client: httpx.Client, folder: Path, paper_id: str, digest: str) -> str:
     path = f"/api/runs/{folder.name}"
-    report = client.get(path + "/report").raise_for_status().json()
+    checked = client.get(path + "/report").raise_for_status()
+    assert checked.headers.get("X-ResearchOS-Citations") == "checked"
+    assert checked.headers.get("X-ResearchOS-Report-Access") == "read-only"
+    report = checked.json()
     (ref,) = report["references"]
+    (claim,) = report["summary_claims"]
+    assert claim["text"] == ORIGINAL and claim["evidence_ids"] == [ref["evidence"]["evidence_id"]]
     assert ref["source"]["library_id"] == paper_id and ref["source"]["content_hash"] == digest
     url = f"{path}/evidence/{ref['evidence']['evidence_id']}"
     card = client.get(url).raise_for_status().json()

@@ -1,6 +1,6 @@
 [project]
 name = "researchos"
-version = "0.5.1"
+version = "0.6.0"
 description = "Evidence-traceable research workflows"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -66,7 +66,7 @@ select = ["E", "F", "I", "UP", "B", "TID251"]
 "src/researchos/cli.py" = ["TID251"]
 
 [tool.mypy]
-files = ["src/researchos", "benchmarks", "scripts", "examples/phase11", "macos/notices.py"]
+files = ["src/researchos", "benchmarks", "scripts", "examples/phase11", "examples/phase13", "macos/notices.py"]
 mypy_path = "src"
 plugins = ["pydantic.mypy"]
 python_version = "3.12"

@@ -31,14 +31,56 @@ export interface ConnectionProfile {
   editable: boolean
   storage_error: string | null
 }
+export type SearchIntent = 'explore' | 'original' | 'counterexample'
+export interface ReadingSuggestion {
+  search_intents?: SearchIntent[]
+  cited?: boolean
+  work_id: string
+  title: string
+  identifier: string | null
+  identifiers: string[]
+  reason: string
+  conflict: boolean
+  can_prefill: boolean
+  material: 'metadata' | 'abstract' | 'full_text' | 'snippet'
+  version_status: 'pinned' | 'doi' | 'unknown' | 'multiple' | 'unavailable'
+  pinned: boolean
+  warning: string | null
+}
+export interface ReadingSuggestions {
+  run_id: string
+  question: string
+  suggestions: ReadingSuggestion[]
+  other_candidates?: ReadingSuggestion[]
+}
+export interface ReadingHistory {
+  run_id: string
+  current_policy: string
+  previous_policy: string | null
+  previous_finished_at: string | null
+  context: string | null
+  fingerprint: string | null
+  suggestions: ReadingSuggestion[]
+  limited: boolean
+  unbound: number
+  warnings: string[]
+}
 interface Task {
   id: string
   objective: string
+  acceptance?: string
+  search_intent?: SearchIntent
   depends_on: string[]
   query: { terms: string[] }
 }
 interface Plan { version: number; gap_id?: string; tasks: Task[] }
-interface JobTask { task_id: string; status: string; reason?: string }
+interface JobTask {
+  task_id: string
+  status: string
+  reason?: string
+  source_ids?: string[]
+  evidence_ids?: string[]
+}
 export interface JobListItem {
   run_id: string
   question: string
@@ -66,13 +108,25 @@ export interface Usage {
   cost?: number | null
 }
 export interface Run extends JobListItem {
+  topic_study?: boolean
+  topic_options?: {
+    report_language: 'zh' | 'en'
+    max_tools: number
+    max_rounds: number
+    max_model_calls: number
+    require_approval: boolean
+  }
+  adaptive_revision?: number
   study_revision?: number
   study_source_titles?: Record<string, string>
   parent_run_id?: string | null
   plans: Plan[]
   tasks: Record<string, JobTask>
   stop_reason?: string
-  gap?: { description: string; gap_id: string; acceptance?: string }
+  gap?: {
+    description: string; gap_id: string; acceptance?: string
+    suggested_query?: { terms: string[] }
+  }
   approval?: { description: string }
   error?: { message: string }
   cancel_requested: boolean
@@ -88,12 +142,21 @@ export interface Run extends JobListItem {
 }
 export interface TraceEvent {
   event_id: number
+  run_id?: string
   node: string
   task_id?: string
   event_type: string
   public_summary: string
   timestamp: string
-  details: { task_ids?: string[]; library_ids?: string[]; provider?: string; error_code?: string }
+  details: {
+    task_ids?: string[]; library_ids?: string[]; provider?: string; error_code?: string
+    model_skipped?: boolean; review_skipped?: boolean
+    candidate_count?: number; claim_count?: number; not_sent_count?: number
+    indexed_pdf?: boolean; original_fit?: number
+    repairs?: number; revision?: number; references?: number; dropped_claims?: number
+    cited_claims_sha256?: string
+    draft?: { attempt?: number; writer_error?: string | null; verify_error?: string | null }
+  }
 }
 interface Evidence {
   evidence_id: string
@@ -138,6 +201,7 @@ export interface Report {
   library_titles?: string[]
   study_papers?: {
     identifier: string; status: 'local' | 'downloaded' | 'duplicate' | 'missing'
+    sha256?: string | null
     title: string | null; library_id: string | null; version: string | null; reason: string | null
   }[]
   question: string
@@ -160,6 +224,21 @@ export interface PdfLocation {
   excerpt: string
   section?: string | null
 }
+export interface CoverageHit {
+  evidence_id: string
+  page: number
+  section: string | null
+  excerpt: string
+  start: number
+  end: number
+  selected: boolean
+  citation: number | null
+  rounds: number[]
+}
+export interface EvidenceCoverage {
+  report_sha256: string
+  papers: { paper_id: string; sha256: string; title: string; hits: CoverageHit[] }[]
+}
 export interface SearchRanks {
   display: number
   relevance: number
@@ -178,10 +257,16 @@ export interface SearchRanking {
   rerank_ms: number | null
   coverage: boolean
 }
-export type SearchHit = PdfLocation & { start: number; end: number; matched_terms: string[]; ranks?: SearchRanks }
+export type SearchHit = PdfLocation & {
+  start: number; end: number; matched_terms: string[]; ranks?: SearchRanks
+  // Half-open code point coordinates in the original snapshot, like start/end.
+  literal_match?: { start: number; end: number; occurrences: number }
+}
 export interface FullTextResult {
   pages: number
   total_pages: number
+  literal?: 'phrase' | 'identifier' | 'number' | 'acronym'
+  literal_page?: { offset: number; limit: number; pages: number; occurrences: number }
   ranking?: SearchRanking
   inference?: {
     intra_op_num_threads: number
@@ -261,7 +346,9 @@ export function disconnectEngine() {
   for (const handle of outstanding) handle.abort()
 }
 
-export async function api<T>(path: string, options?: RequestInit): Promise<T> {
+type ReadResponse<T> = (response: Response) => Promise<T>
+
+export async function api<T>(path: string, options?: RequestInit, read?: ReadResponse<T>): Promise<T> {
   if (stopped) throw new ApiError(0, '本机服务已断开')
   const controller = new AbortController()
   const cancel = () => controller.abort()
@@ -277,7 +364,7 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
     const bound = write && path.startsWith('/api/') ? connection.value?.revision : undefined
     const headers = new Headers(options?.headers)
     if (bound) headers.set('X-ResearchOS-Connection', bound)
-    return await request<T>(path, { ...options, headers, signal: controller.signal }, bound)
+    return await request<T>(path, { ...options, headers, signal: controller.signal }, bound, read)
   } finally {
     if (write) {
       writes--
@@ -288,7 +375,7 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   }
 }
 
-async function request<T>(path: string, options: RequestInit, bound?: string): Promise<T> {
+async function request<T>(path: string, options: RequestInit, bound?: string, read?: ReadResponse<T>): Promise<T> {
   const response = await fetch(path, options)
   if (!response.ok) {
     if (response.status === 409 && bound && bound === connection.value?.revision &&
@@ -301,7 +388,45 @@ async function request<T>(path: string, options: RequestInit, bound?: string): P
     throw new ApiError(response.status, typeof detail === 'string' ? detail : `请求失败（${response.status}）`,
       response.headers.get('X-ResearchOS-Submission-Used') === '1')
   }
+  if (read) return read(response)
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
+}
+
+export function readReport(runId: string, signal?: AbortSignal) {
+  return api('/api/runs/' + encodeURIComponent(runId) + '/report', { cache: 'no-store', signal }, async response => {
+    const citations = response.headers.get('X-ResearchOS-Citations')
+    const access = response.headers.get('X-ResearchOS-Report-Access')
+    const digest = response.headers.get('X-ResearchOS-Report-Digest')
+    const standalone = !!citations && citations !== 'checked'
+    const report = await response.json() as Report
+    // Old servers may omit access altogether. Never infer permission to read
+    // uncited material from the absence of a read-only header.
+    const coverageDigest = !standalone && access === 'interactive' && report.mode === 'live' &&
+      report.library_titles?.length && digest && /^[a-f0-9]{64}$/.test(digest) ? digest : undefined
+    return {
+      report, coverageDigest,
+      standalone,
+      continueOnly: citations === 'checked' && access === 'continue-only' && report.mode === 'live'
+        && report.status === 'insufficient_evidence' && !!report.study_papers?.length
+        && report.study_papers.every(paper => paper.status === 'missing'),
+      readOnly: standalone || (access !== null && access !== 'interactive'),
+      nativeDownloads: response.headers.get('X-ResearchOS-Native-Downloads') === '1',
+    }
+  })
+}
+
+export function readEvidenceCoverage(runId: string, digest: string, signal: AbortSignal) {
+  const path = '/api/runs/' + encodeURIComponent(runId) + '/evidence-coverage?report_sha256=' + encodeURIComponent(digest)
+  return api<EvidenceCoverage>(path, { cache: 'no-store', signal })
+}
+
+export function reportAttachment(path: string, signal: AbortSignal) {
+  return api(path, { cache: 'no-store', signal }, async response => {
+    if (!/^attachment(?:;|$)/i.test(response.headers.get('Content-Disposition') ?? '')) {
+      throw new Error('未收到可下载的报告，请重新核对。')
+    }
+    return response.blob()
+  })
 }
 export function post<T>(path: string, data: object = {}, signal?: AbortSignal): Promise<T> {
   return api<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), signal })

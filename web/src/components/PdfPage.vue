@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { citationRuns, matchingRuns, plainPageText } from '../pdfText'
+import { citationRuns, pageHighlights, plainPageText } from '../pdfText'
+import { lookupRuns } from '../formulaMetadata'
 
 const props = defineProps<{
   engine: typeof import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -11,9 +12,10 @@ const props = defineProps<{
   renderWidth: number
   selected: boolean
   keyword: string
+  occurrence?: number
   citation?: string
 }>()
-const emit = defineEmits<{ size: [number, number]; ready: [number, string, boolean] }>()
+const emit = defineEmits<{ size: [number, number]; ready: [number, string, boolean, number] }>()
 const frame = ref<HTMLDivElement>()
 const paintedWidth = ref(0)
 const failed = ref(false)
@@ -21,22 +23,54 @@ let version = 0
 let source: PDFPageProxy | undefined
 let painting: RenderTask | undefined
 let layer: TextLayer | undefined
+let lookup: ReturnType<typeof lookupRuns> | undefined
 
 function highlight() {
-  if (!layer) return
-  const runs = matchingRuns(layer.textContentItemsStr, props.keyword)
-  layer.textDivs.forEach((span, index) => span.classList.toggle('match', runs[index]))
+  const host = frame.value
+  if (!host || !layer) return
+  host.querySelectorAll('.current-match').forEach(tag => tag.remove())
+  const { textDivs } = layer
+  const { marked, parts } = pageHighlights(lookup?.runs ?? layer.textContentItemsStr, props.keyword, props.occurrence)
+  textDivs.forEach((span, i) => span.classList.toggle('match', marked[i]))
+  if (!parts.length || !paintedWidth.value) return
+  // Never split text nodes or change the browser's selection. The page frame
+  // can be temporarily CSS-scaled while its replacement canvas is rendering.
+  const box = host.getBoundingClientRect()
+  const ratio = box.width / paintedWidth.value
+  if (!ratio) return
+  const markers = document.createDocumentFragment()
+  for (const { run, from, to } of parts) {
+    const node = textDivs[run]?.firstChild
+    if (!(node instanceof Text) || !node.isConnected || to > node.length) continue
+    const range = document.createRange()
+    range.setStart(node, from)
+    range.setEnd(node, to)
+    for (const rect of range.getClientRects()) {
+      if (!rect.width || !rect.height) continue
+      const tag = document.createElement('i')
+      tag.className = 'current-match'
+      tag.setAttribute('aria-hidden', 'true')
+      Object.assign(tag.style, {
+        left: (rect.left - box.left) / ratio + 'px', top: (rect.top - box.top) / ratio + 'px',
+        width: rect.width / ratio + 'px', height: rect.height / ratio + 'px',
+      })
+      markers.append(tag)
+    }
+  }
+  host.append(markers)
 }
 
 function markCitation(content: Awaited<ReturnType<PDFPageProxy['getTextContent']>> | null) {
-  if (!props.citation || !content || !layer) return false
+  if (!props.citation || !content || !layer || !lookup) return false
   const { textDivs, textContentItemsStr } = layer
   // A truncated PDF.js text layer cannot establish uniqueness across the page.
   if (textDivs.length !== content.items.filter(item => 'str' in item).length) return false
   const marked = citationRuns(textContentItemsStr, props.citation)
   if (!marked) return false
-  textDivs.forEach((span, index) => span.classList.toggle('citation-line', marked[index]))
-  return true
+  // Verify the original text verbatim before deciding which lines are visible.
+  const lines = marked.map((hit, i) => hit && lookup?.runs[i] === textContentItemsStr[i])
+  textDivs.forEach((span, index) => span.classList.toggle('citation-line', lines[index]))
+  return lines.some(Boolean)
 }
 
 function hasSelection() {
@@ -84,20 +118,33 @@ async function draw() {
     frame.value.style.height = height + 'px'
     frame.value.replaceChildren(canvas, overlay)
     paintedWidth.value = width
+    lookup = undefined
     if (content) {
       layer = new props.engine.TextLayer({ textContentSource: content, container: overlay, viewport })
       await layer.render()
+      if (version !== request || !layer) return
+      const items = content.items.filter(item => 'str' in item)
+      // A truncated or reordered text layer cannot safely address these runs.
+      if (items.length === layer.textContentItemsStr.length &&
+          items.every((item, index) => item.str === layer?.textContentItemsStr[index])) {
+        lookup = lookupRuns(content)
+        // The original nodes stay selectable and attached. Screen readers can
+        // inspect the complete text via the page's explicit original-text action.
+        if (lookup.folded) layer.textDivs.forEach((span, i) => {
+          if (lookup?.runs[i] !== items[i].str) span.setAttribute('aria-hidden', 'true')
+        })
+      }
     } else {
       layer = undefined
     }
     if (version === request) {
       highlight()
-      emit('ready', props.number, content ? plainPageText(content) : '', markCitation(content))
+      emit('ready', props.number, content ? plainPageText(content) : '', markCitation(content), lookup?.folded ?? 0)
     }
   } catch {
     if (version === request) {
       failed.value = true
-      emit('ready', props.number, '', false)
+      emit('ready', props.number, '', false, 0)
     }
   }
 }
@@ -106,7 +153,7 @@ watch(() => props.renderWidth, draw)
 watch(() => props.selected, selected => {
   if (!selected && paintedWidth.value !== props.renderWidth) void draw()
 })
-watch(() => props.keyword, highlight)
+watch([() => props.keyword, () => props.occurrence], highlight, { flush: 'post' })
 onMounted(() => void draw())
 onBeforeUnmount(() => {
   version++
@@ -147,5 +194,9 @@ onBeforeUnmount(() => {
 }
 .page-frame :deep(.citation-line) { background: #61b8ff59; box-shadow: inset 0 -1px #1779c9; }
 .page-frame :deep(.match) { background: #ffcb2990; }
+.page-frame :deep(.current-match) {
+  position: absolute; pointer-events: none; user-select: none; border-radius: 2px;
+  background: #ff8a0059; outline: 1.5px solid #ad5000;
+}
 .page-frame :deep(span::selection) { background: #498eff66; }
 </style>

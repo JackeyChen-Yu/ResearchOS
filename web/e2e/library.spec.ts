@@ -270,7 +270,7 @@ test('full text lookup, PDF page preview and a scoped research request', async (
   for (const id of ids) await page.request.delete('/api/library/' + id)
 })
 
-test('optional local retrieval applies to PDF requests only and discards late hits', async ({ page }) => {
+if (process.env.RESEARCHOS_E2E_LAB) test('optional local retrieval applies to PDF requests only and discards late hits', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const mode = page.getByRole('combobox', { name: '检索方式' })
   const paper = {

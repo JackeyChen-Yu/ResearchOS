@@ -1,5 +1,7 @@
 # Phase 13 动态研究验证
 
+**截至 v17 仍未通过完整交付验收。** [最近两道独立题](#v16-和-v17-独立题)分别比较目标检测和语音识别。新题与同题开发回归分开统计。默认策略保持不变，单独指定 `--adaptive-study` 仍对应 v7。后续优先推进[主题研究到综述更新](research-workflows.md)。
+
 首批同预算对照包含一组开发题和一组事前登记的独立题。两组均使用 DeepSeek Flash、相同版本的两篇 PDF、相同问题和相同预算。每次至多 8 次模型请求、8 次本机检索、2 轮、100,000 估算 Token、120 秒。PDF 事先固定到本机文库，运行期间没有文献服务调用。对照每组只跑一次。
 
 开发题使用 Transformer v7 和 ViT v2。独立题使用思维链提示 v6 和自洽解码 v4，比较提示变化、解码变化、PaLM-540B 的 GSM8K 结果及多路径推理开销。引用位置使用 PDF 文件页码。[Transformer](https://arxiv.org/abs/1706.03762v7) · [ViT](https://arxiv.org/abs/2010.11929v2) · [思维链提示](https://arxiv.org/abs/2201.11903v6) · [自洽解码](https://arxiv.org/abs/2203.11171v4)
@@ -82,4 +84,173 @@ LoRA／QLoRA 做了两次已知题回归，各限 4 次模型请求。第一次�
 
 用两组归档的首次检索计划复跑相同 PDF，并以固定模型响应检查审查、写作、核验到报告的证据传递。RAG 第 3 页方法段、第 6 页测试集表和第 4 页训练设置，以及 FiD 第 3 页方法段和测试集表、第 5 页开发集表均进入报告。LoRA 第 5 页的 1.2 TB 到 350 GB，以及 QLoRA 第 1 页的单张 48 GB GPU 也进入报告。两组都用固定的补写响应补齐遗漏项，并核对旧主张及引用完整保留。检索数与原初计划一致，新增 DeepSeek 请求为 0。
 
-v7 的证据传递和修订已通过本机回归。真实模型的覆盖与用量仍以 v6 的封存对照为准，Phase 13 的独立同预算验收待 v7 复跑。
+## BERT 与 RoBERTa 独立对照
+
+2026-12-29 UTC，在 [GitHub 基线 ec2132a](https://github.com/JackeyChen-Yu/ResearchOS/commit/ec2132a8c4cca494e886e1878fa3e61da97723c8) 的独立副本上，先登记[新题、七项标准和两个 PDF 的 SHA-256](../examples/phase13/bert-roberta.json)，再依次运行默认组与动态 v7 各一次。题目要求比较两个预训练目标、训练规模和 MNLI matched 的三项成绩，并判断能否作因果归因。核对表只用于事后检查。题目此前未用于本项目的策略开发，现已转入已知回归题。
+
+两次使用 DeepSeek Flash，温度 0，均从相同的本机 PDF 版本和 BM25 索引起步。pypdf 7.4.2 抽取 29 页，本批不含 Docling 表格。每组上限为 8 次模型请求、8 次本机检索、2 轮、10 万估算 Token、120 秒，单次上下文上限为 24,000，最多并发 3 个任务。运行中外部文献检索、独立裁判、人工接管均为 0。原始请求和回复留在本机，结果见[复算摘要](../examples/phase13/pair-audit.json)。
+
+| 流程 | 停止原因 | 有依据的整项 | 可定位引用 | 请求 / 本机检索 / 轮次 | 输入 + 输出 Token | 活跃耗时 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 默认 | 部分完成，达到轮次上限 | 4 / 7 | 7 / 7 | 5 / 5 / 2 | 15,458 + 5,043 | 17.766 秒 |
+| 动态 v7 | 部分完成，没有新策略 | 2 / 7 | 7 / 7 | 6 / 5 / 2 | 25,548 + 7,356 | 26.171 秒 |
+
+合计 11 / 16 次请求，53,405 Token。v7 多用 1 次请求、12,403 Token、8.405 秒，没有新增达标项，丢失第 4、7 项。两组均未达到七项齐全且报告完整的标准，各自成功数为 0 / 1，无法估计每次成功成本。用量记录没有账单金额。单题单次结果仅用于工程验收，不作显著性或总体优劣推断。
+
+### 逐项核对
+
+执行助手逐条对照报告所引片段、原件版本及 PDF 文件页码，未做人工盲审。只计整项。文中明确且正确转述另一篇的事实也计入覆盖，另记出处归属问题。后一条是本次核对时的解释，事前未将二手出处单列。若只接受各自论文的直接方法和训练依据，两组都要扣除第 1、3 项，覆盖分别为 2 / 7 和 0 / 7。两种口径均不改变验收结论。
+
+| 项 | 需要核实的事实或推论 | 默认 | 动态 v7 |
+| --- | --- | --- | --- |
+| 1 | [BERT 第 4 页](https://arxiv.org/pdf/1810.04805v2#page=4)的 MLM 和 NSP | 计入。依据是 [RoBERTa 第 2 页](https://arxiv.org/pdf/1907.11692v1#page=2)的回顾 | 计入。NSP 引到 BERT，MLM 的回顾被误称为 BERT 原文 |
+| 2 | [RoBERTa 动态掩码](https://arxiv.org/pdf/1907.11692v1#page=4)及[移除 NSP](https://arxiv.org/pdf/1907.11692v1#page=5) | 未计。说明了变化，但动态掩码所引片段只描述 BERT | 未计。缺完整方法依据 |
+| 3 | [BERT 第 13 页](https://arxiv.org/pdf/1810.04805v2#page=13)每批 256 条序列，共 100 万步 | 计入。引自 [RoBERTa 第 5 页](https://arxiv.org/pdf/1907.11692v1#page=5) | 计入。同一转述 |
+| 4 | [RoBERTa 第 7 页](https://arxiv.org/pdf/1907.11692v1#page=7)最长配置为每批 8K 条序列、500K 步 | 计入。引用[第 13 页附录](https://arxiv.org/pdf/1907.11692v1#page=13) | 未计。遗漏最长配置 |
+| 5 | [BERT 第 6 页表 1](https://arxiv.org/pdf/1810.04805v2#page=6)中 BERT-Large 的 MNLI matched 测试准确率为 86.7% | 未计。缺数值 | 未计。缺数值 |
+| 6 | [RoBERTa 第 8 页表 5](https://arxiv.org/pdf/1907.11692v1#page=8)单模型开发集 90.2%，集成测试集 90.8% | 未计。只答出开发集 | 未计。两项都缺失 |
+| 7 | 测试差距不能只归因于去掉 NSP，需引用至少一个同时变化的条件 | 计入。结合第 3、4 项指出批大小和步数也改变 | 未计。仅表示无法判断，混淆了训练配置的主体 |
+
+引用能打开原页只说明定位成立。v7 把 [BERT 第 8 页表 5](https://arxiv.org/pdf/1810.04805v2#page=8)的消融写成 RoBERTa 表 5，还把 [RoBERTa 第 6 页](https://arxiv.org/pdf/1907.11692v1#page=6)讨论的 XLNet 训练条件归给 RoBERTa。片段截断可能丢失主语，核对时须读回上文。
+
+## v8 固定轨迹回放
+
+诊断时事后选定四个特定片段，即 BERT 第 6、13 页和 RoBERTa 第 8、7 页中含目标数值的结果表与训练设置。这里统计指定片段是否出现，不计附录或其他位置的等价表述。这与上面的七项答题评分分开。
+
+| 证据所在阶段 | 默认真实运行 | v7 真实运行 | v8 复用 v7 查询 |
+| --- | --- | --- | --- |
+| BM25 候选 | 4 / 4 | 4 / 4 | 4 / 4 |
+| 各次返回的并集 | 2 / 4 | 1 / 4 | 4 / 4 |
+| 首轮 8 段预选池 | 未单列 | 未单列 | 4 / 4 |
+| 实际审查 / 写作 / 引用 | 0 / 0 / 0 段 | 0 / 0 / 0 段 | 未运行模型 |
+
+原生 PDF 中的表格可能只剩下表头和密集数字行。可选的 [v8 选段](../src/researchos/tools/pdf_index.py)结合表头与题意、成组数字行和开发集或测试集标记，按论文为明确的批量及步数留位置，保留已有结构化表格优先级。沿用 v7 的五次查询、每次的候选集合及返回上限。回放到审查前即止，未模拟审查、写作或核验。没有新增模型请求。下一次真实对照需另选新题、先登记预算，不能用本次回放宣称 v8 已提升答案质量。
+
+[v8 的论文归属提示](../src/researchos/providers/library.py)在审查、初稿和定向补写时标记每个片段来自哪篇论文。即使补写只取一篇的片段，也保留它在原任务里的编号。要求模型区分直接结果和转述，核对表头与主语。[本机契约测试](../tests/test_adaptive_study.py)覆盖补写成功、仅靠旧主张、重复编号和遗漏维度。实际模型能否正确归属仍待验证。
+
+### 本机复算
+
+保留两个原始运行目录及以完整 arXiv 版本号命名的 PDF，如 `1810.04805v2.pdf`。在项目根目录执行下列命令。复算依赖原档，源码包只含题目、摘要和[核对程序](../examples/phase13/verify_pair.py)。复算不会验证未留在档案中的服务端行为，也不会自动判断语义支持。
+
+```sh
+uv run --frozen python examples/phase13/verify_pair.py --default runs/默认组运行ID --v7 runs/动态组运行ID --pdfs 本机原件目录
+```
+
+程序核对请求策略与上限、运行事件与用量、PDF 及索引摘要、引用快照、原始排序和 v8 回放。仅有运行日志时，输出标记为 `logs_only`，不会推定实际发出的请求数。另加 `--receipts 本机登记目录` 可核对起跑登记、启动回执和两份请求计数回执。此次实际使用了回执，结果为 `registered_receipts`，11 次请求与两组事件吻合。登记文件 SHA-256 为 `289c5047b118c676265746f68e57c3586b6ad0dd8f85c91889a4435ca937354b`。
+
+仅有源码包时，执行 `uv run --frozen python examples/phase13/scorecard.py --output phase13.html` 可生成本次验收卡。它在显示逐项判断前核对两份公开 JSON 的指纹，不会对新任务自动评分。生成时不访问模型或论文服务，点击页码链接会打开公开论文。
+
+## ResNet 与 DenseNet
+
+[题目事前登记](../examples/phase13/resnet-densenet.json)包含原文版本、SHA-256、问题、预算和七项核对标准。对照使用同一批 21 页 PDF、原生 pypdf 解析和同一份 BM25 索引，DeepSeek Flash 温度为 0。每组最多 8 次模型调用、8 次本机检索、2 轮、10 万估算 Token、120 秒和 24,000 单次上下文上限。模型只接收问题与运行所需材料，检查项不进入模型。无外部论文检索、无额外裁判。
+
+| 试验 | 流程状态 | 原文直接支持 | 引用可定位 | 模型 / 本机检索 | 输入 + 输出 Token | 活动秒数 |
+| --- | --- | --- | --- | --- | --- | --- |
+| [独立对照 · 默认](../examples/phase13/v8-audit.json) | completed | 5 / 7 | 7 | 4 / 4 | 17,727 | 14.609 |
+| [独立对照 · v8](../examples/phase13/v8-audit.json) | partial | 4 / 7 | 5 | 5 / 4 | 28,533 | 17.828 |
+| [已知题回归 · v9](../examples/phase13/v9-audit.json) | partial | 6 / 7 | 7 | 6 / 4 | 32,936 | 20.844 |
+| [已知题回归 · v10](../examples/phase13/v10-audit.json) | partial | 7 / 7 | 8 | 6 / 4 | 36,142 | 22.359 |
+| [已知题回归 · v11](../examples/phase13/v11-audit.json) | completed | 7 / 7 | 6 | 6 / 4 | 28,576 | 13.782 |
+
+各运行只有一次。执行助手按编号逐项检查原文与报告，未做独立盲评。默认流程虽然标为完成，方法只找到了另一篇论文的转述，关于裁剪条件的解释也相互矛盾。v8 的补查遗漏 ResNet 结果表，两篇方法也没有完整写出。两者均未通过。后续已看过这道题的系统变化只能做已知题回归，不能合并为独立试验，也不能据此宣布普遍提升。
+
+- [v9 登记](../examples/phase13/v9-case.json)沿用原题、原库主键、索引和上限。分项选段让方法、训练与结果进入报告，但 S3 与 C8 都把两种裁剪协议解释反了。模型逐条复核也接受了错误。C9 另把单模型误作单裁剪。[ResNet 第 6 页](https://arxiv.org/pdf/1512.03385v1#page=6)表 3 和表 4 的条件需区分。
+- [v10 登记](../examples/phase13/v10-case.json)启用[成对指标检查](../src/researchos/evidence/paired_metrics.py)。从同一片段读取明确表头、连续行与表注，再按表注的协议顺序展开。缺少表注或指代含混时跳过。派生列只利用选择原文后剩余的上下文，不另算来源。对 [DenseNet 第 6 页](https://arxiv.org/pdf/1608.06993v5#page=6)表 3，S3 与 C10 均正确。C12 以两文不同的学习率日程支持归因限制。S4 却扩大到未证实的其他差异，与 C8 承认的缺口不一致。21 条初稿主张仅 16 条进核验。补写将单篇训练事实误分到跨篇条件，未合并。即使七项都有依据，仍然没有完整交付。
+- [v11 登记](../examples/phase13/v11-case.json)采用[紧凑比较结构](../src/researchos/providers/comparison.py)。单篇事实直接附带维度，跨篇结论单独列出。主张编号由系统分配，核验时检查每条引用的实际论文归属。原问题核验独立于规划子目标。按原口径 7 项必需信息均有依据，但 study-comparison-2 还称 ImageNet 训练时两文的 dropout 做法不同，DenseNet 所引片段不足以支持。按相关句子全部陈述都正确的口径只余 6 项，不能从流程标记推断已完整交付。
+
+### 复核方法
+
+只需源码包即可用下列命令生成[逐项验收卡](../examples/phase13/comparison_card.py)。卡片校验登记、回执摘要与历史报告的指纹后展示已记录的判断，不对新报告评分。
+
+```sh
+uv run --frozen python examples/phase13/comparison_card.py --output comparison.html
+```
+
+有本机原始资料时可再核验运行事件、检索回放、引用与用量。使用 `--receipts` 时须保留登记文件、启动时间、原始驱动 `pair.py`、源码 `base.zip`、每组总回执与逐笔请求响应时间和状态。核对程序会拒绝把已登记题改名后作为独立新题。它无法识别所有语义改写，文件相符本身也不能证明服务端账单。
+
+```sh
+uv run --frozen python examples/phase13/verify_pair.py --case examples/phase13/resnet-densenet.json --default runs/默认组ID --v8 runs/动态组ID --pdfs 原件目录 --receipts 登记目录
+uv run --frozen python examples/phase13/verify_pair.py --case examples/phase13/v10-case.json --v10 runs/回归ID --pdfs 原件目录 --receipts 回归登记目录
+```
+
+## BART 与 PEGASUS
+
+[独立题登记](../examples/phase13/bart-pegasus.json)固定 [BART v1](https://arxiv.org/abs/1910.13461v1) 和 [PEGASUS v3](https://arxiv.org/abs/1912.08777v3) 的 65 页原生文本。检索使用相同本机 BM25 索引，按默认、v11 顺序各运行一次。每组均使用 DeepSeek Flash、温度 0，模型请求与本机检索各至多 8 次，2 轮、10 万预算 Token、24,000 上下文、120 活动秒，不调用外部裁判。核对表未发给生成模型。以下由助手对照原件逐项核查，未做人工盲评。
+
+| 试验 | 流程状态 | 引文直接支持 | 可定位引用 | 模型 / 本机检索 | 输入 + 输出 Token | 活动秒数 |
+| --- | --- | --- | --- | --- | --- | --- |
+| [独立对照 · 默认](../examples/phase13/summarization-audit.json) | partial | 0 / 7 | 7 | 5 / 4 | 22,840 | 15.578 |
+| [独立对照 · v11](../examples/phase13/summarization-audit.json) | partial | 1 / 7 | 5 | 6 / 5 | 29,433 | 13.688 |
+| [回归 · v12](../examples/phase13/v12-audit.json) | partial | 3 / 7 | 8 | 5 / 5 | 27,040 | 13.765 |
+| [回归 · v13](../examples/phase13/v13-audit.json) | partial | 3 / 7 | 7 | 5 / 5 | 27,274 | 13.547 |
+| [回归 · v14](../examples/phase13/v14-audit.json) | completed | 5 / 7 | 10 | 5 / 5 | 29,209 | 15.094 |
+| [回归 · v15](../examples/phase13/v15-audit.json) | partial | 7 / 7 | 11 | 7 / 5 | 43,497 | 17.703 |
+
+七项依次检查两种预训练方法、两种模型在两个数据集上各自的三项 ROUGE 分数、两篇的束宽及归因限制。每项均须由所问论文自己的引文完整支持。只定位到原页或从另一论文抄到正确数字不计。后续回归沿用题目与预算，各轮实际查询可能不同。
+
+- **独立对照**　默认组没有给出四组数字。v11 只满足第 7 项，报告了两边束宽 5 和 8 及归因限制。两组均未达标。[事后诊断](../examples/phase13/window-replay.json)选择了 8 个关键位置。v11 候选命中 8 段、返回 3 段、审查见到 3 段、写作见到 2 段、引用 2 段。固定首轮查询回放 v12 时前 8 段含全部目标。回放没有重新生成报告。
+- **[v12](../examples/phase13/v12-case.json)**　只在同一篇、同一页、偏移和重合原文一致时关联表头和数值行，保留各自原始编号。12 个 ROUGE 数值均正确，但 BART 第 6 页的引文从字符 781 开始，列名在 648–684，读者需要另开原页才能核对。只有第 2、5、6 项直接成立。若另开整页核对内容可达 5 项。
+- **[v13](../examples/phase13/v13-case.json)**　同一查询保留实验表和解码设置。第 1、2、7 项满足必需内容，但归因句越界断言其他参数也不同。首次审查见过两行分数，补检后排名降至第 9、10，原先只检查前 8 段是否有分表，丢失了数据行。
+- **[v14](../examples/phase13/v14-case.json)**　在截断前对已返回的证据查找相邻原段，每篇最多增加一个名额，仍检查提示词与输出预留。第 2–6 项均有原文支持，四组数值与表头齐全。第 1 项只写了候选变换，第 7 项缺 PEGASUS 束宽。第一轮审查已见该束宽，第二轮把它排出，核验器却接受了“可见片段未报告”。这是一次错误的完成判断。
+- **[v15](../examples/phase13/v15-case.json)**　[跨轮选段](../src/researchos/graph/study_evidence.py)只取当前已返回的原文，先看反例、当前审查与分表配对，再补入前轮的依据。早先的推论不会当作原始证据。初稿的 study-fact-4 未获核验支持。一次补写后 7 项必需信息均可核对，但 new-fact-3 把表 1 的 HugeNews 列称为行，涉及两组结果，按整句严格核对为 5 项。补写重复多条已核实的事实和比较结论，流程仍标记部分完成。同题实测不能用于推断新题性能。
+
+### 逐轮核对
+
+[证据流转记录](../examples/phase13/evidence-flow.json)只记录集合大小、事后选定的目标名称和指纹。v13 两次审查的并集覆盖 8 段，但写作只见到 6 段。v14 写作见到 7 段，缺少第二篇的解码参数。v15 两次写作都见到 8 段，最终全部被引用。各次生成重新规划，不能把差值单独归因于策略代码。目标命中也无法判断原句是否正确。
+
+有本机已登记资料时，可分别复查独立题、选段和单组回归。共用的源码包只带登记、指纹、计数和核验程序，不含原始 PDF、请求或本机数据库。对其他登记题运行 `evidence_flow.py` 时省略摘要题专用的 `--summary-targets`。
+
+```sh
+uv run --frozen python examples/phase13/verify_pair.py --case examples/phase13/bart-pegasus.json --default runs/默认组ID --v11 runs/动态组ID --pdfs 原件目录 --receipts 登记目录
+uv run --frozen python examples/phase13/window_replay.py --v11 runs/动态组ID --pdfs 原件目录
+uv run --frozen python examples/phase13/verify_pair.py --case examples/phase13/v14-case.json --v14 runs/回归ID --pdfs 原件目录 --receipts 回归登记目录
+uv run --frozen python examples/phase13/evidence_flow.py --case examples/phase13/v15-case.json --arm v15 --run runs/回归ID --pdfs 原件目录 --summary-targets
+```
+
+## SimCLR 与 MoCo
+
+在摘要题回归后，保持 v15 及其源码包不变，再准备[独立题与事前验收要求](../examples/phase13/simclr-moco.json)。原件是 [SimCLR v3](https://arxiv.org/pdf/2002.05709v3#page=7) 与 [MoCo v3](https://arxiv.org/pdf/1911.05722v3#page=6)，共 32 页。同一个原生 BM25 索引，DeepSeek Flash，温度 0，上下文 24,000，单组上限 8 模型请求、8 本机检索、2 轮、10 万预算 Token、120 活动秒。默认组先运行，v15 后运行，各一次。没有把评分条件发给模型。未用外部裁判或人工盲评。
+
+| [双组核验](../examples/phase13/contrast-audit.json) | 流程状态 | 直接支持 | 另开原页核实内容 | 引用可定位 | 模型 / 本机检索 | 输入 + 输出 Token | 活动秒数 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 默认 | partial · round_limit | 2 / 7 | 4 / 7 | 7 | 5 / 5 | 20,285 | 14.438 |
+| v15 | partial · no_new_strategy | 3 / 7 | 5 / 7 | 6 | 6 / 5 | 31,805 | 14.297 |
+
+| 验收项 | 默认 | v15 |
+| --- | --- | --- |
+| SimCLR 正负对 | 同一原图的正对定义缺引文 | 同样缺少该定义 |
+| MoCo 队列和键更新 | C4、C5 支持 | study-fact-2 支持 |
+| SimCLR 标准宽度线性分类 | C7 数值正确，引文缺列名 | study-fact-3 同引两段，表头和数值齐全 |
+| MoCo 标准宽度线性分类 | 未给结果 | 结果正确，只引了另一论文的转述 |
+| SimCLR 预训练轮数 | S2、C7 有第 7 页原文 | 未给主比较轮数 |
+| MoCo 预训练轮数 | 未给轮数 | study-fact-5 引第 5 页 IN-1M 设置 |
+| 差值与归因 | 缺数值 | 给出差值，缺双方训练设置及 MoCo 原始结果引文 |
+
+两个流程都未达标。默认组 C8 还误以为 SimCLR 表 6 仅含加宽版 MoCo。v15 成功阻止把“选段未给出”当作单篇事实，但比较推论仍能借助另一篇的表格转述数值。只检查推论同时引用两篇论文，无法保证每个数字都出自对应原文。
+
+[位置清单](../examples/phase13/contrast-targets.json)和[实际流转记录](../examples/phase13/contrast-flow.json)用于事后诊断。默认组候选、返回、写作、引用分别命中 10、5、5、5 个位置。v15 分别命中 10、9、5、5 个。其候选里有 SimCLR 第 7 页第 6 节的主实验设置，但没有返回。MoCo 第 5 页的结果段和第 6 页的结果表均已返回，却都未进入审查和写作。一个目标可能有多个等价位置，这些计数不能替代逐项评分。
+
+核验程序会重新解析原件，检查版本、检索轨迹、输入范围、最终引文与预算。定位清单的 `case_sha256` 绑定原始登记字节。`locations` 每项为从零开始的论文序号、从一开始的页码和从零开始的切片起点。拒绝越界值、重复的定位和无法唯一匹配的片段。只有已选择的标签与计数会进入流转记录，不导出原文。
+
+```sh
+uv run --frozen python examples/phase13/verify_pair.py --case examples/phase13/simclr-moco.json --default runs/默认组ID --v15 runs/动态组ID --pdfs 原件目录 --receipts 登记目录
+uv run --frozen python examples/phase13/evidence_flow.py --case examples/phase13/simclr-moco.json --arm v15 --run runs/动态组ID --pdfs 原件目录 --targets examples/phase13/contrast-targets.json
+```
+
+## v16 和 v17 独立题
+
+两次均先冻结源码，再登记问题、原件哈希与七项判据。默认组先行，指定版本后行。每组一次，温度 0，同一原生 BM25 索引、DeepSeek Flash、24,000 上下文，每组最多 8 次模型、8 次本机检索、2 轮、100,000 估算 Token、120 活动秒。问题以外的核对条件没有传入研究图。每组独立判断是否完整交付，要求报告完成、无人工接管、预算内七项全部正确且引文可定位并直接支持。以下按报告正文和绑定引文共同判断。由执行助手对原件核查，未人工盲评。
+
+| 事前登记与回执 | 默认 / 动态 | 模型请求 | 实际 Token | 核查发现 |
+| --- | --- | --- | --- | --- |
+| [DETR 与 Deformable DETR](../examples/phase13/detr-deformable.json) · [v16](../examples/phase13/detection-audit.json) | 2/7 与 5/7 | 4 与 4 | 16,676 与 20,945 | 动态组仍未充分交代并行解码、偏移预测与加权聚合。 |
+| [wav2vec 2.0 与 HuBERT](../examples/phase13/wav2vec-hubert.json) · [v17](../examples/phase13/speech-audit.json) | 6/7 与 6/7 | 5 与 4 | 21,291 与 20,361 | 两组各有 6 条可定位引文。v17 第 2 项所引原文有离线聚类，但正文遗漏“离线”，掩蔽损失仅在特定条件下说明。 |
+
+若允许引文替正文补完必答项，语音题 v17 可计 7/7。这是事后宽松口径，主结果仍为 6/7。两题四份报告的运行状态均为 completed。单题少一次调用不足以证明成本普遍下降，运行完成也不能保证答案完整。
+
+### 先用固定轨迹定位，再用新题验收
+
+1. [v16 选段](../src/researchos/tools/scoped_targets.py)在原候选内为相互补充的段落留位置。使用 [v15 的固定轨迹回放](../examples/phase13/scoped-replay.json)时，SimCLR 与 MoCo 的 10 个事后目标从 5 个变为 8 个，摘要题 8 个目标从 7 个变为 8 个。使用相同查询、候选池与返回名额，只测预选。早期九段临时清单的分母不同，后续以十段定位表为准。
+2. [数值归属](../src/researchos/evidence/study_provenance.py)只在同一来源有明确的模型名和数值绑定时标记疑似转述。[增量补写](../src/researchos/providers/study_repair.py)要求单条已核实主张覆盖原意、维度和引文才过滤重复。不能从多条相关事实拼出一条假定已证实的结论。v16 [对比学习回归](../examples/phase13/v16-contrast-audit.json)必答信息 7/7，按整句 4/7。[摘要题回归](../examples/phase13/v16-summary-audit.json)为 4/7 与 1/7，在审查处部分停止。
+3. [v17 机制选段](../src/researchos/tools/mechanism_targets.py)补充方法定义与计算细节。第一份冻结版在[检测题回归](../examples/phase13/v17-detection-audit.json)消耗 6 次、34,582 Token，分问缺少标识，未交付有引文的主张。[摘要题](../examples/phase13/v17-summary-case.json)规划两次返回超出 12 项的短语列表，花费 3,524 Token，状态 invalid_output，没有报告。另一组未启动。失败用量保留。
+4. 在新题登记前修正同一开发版本。[分问核验](../src/researchos/providers/study_checks.py)以原问题编号映射，错误条目保留待查，不按位置猜测。[决策](../src/researchos/providers/study_decision.py)仅对合法写作动作消除冗余复述。可合并的长短语列表保留原词序，超界和无法无损处理的输入继续拒绝。修正前源码指纹为 `d2ef806de7677876d12c66320d3bdb193cab96363757e227f2e1ec7478ace664`，语音题冻结指纹为 `49de5cc893f7e000061e6ada66de30b6b360f7ceeb9a2a935b0c1a25c034116c`。修正前两题未再次计费重跑。

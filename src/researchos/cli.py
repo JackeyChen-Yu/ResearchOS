@@ -19,8 +19,27 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--mode", choices=("offline", "papers", "live"))
     run.add_argument("--question", required=True)
     run.add_argument("--paper", action="append", help="指定全文研究的 arXiv ID 或 DOI，可重复使用")
+    run.add_argument(
+        "--retrieval",
+        choices=("baseline", "bm25", "embedding", "rrf", "rerank"),
+        default="baseline",
+        help="指定论文的本机全文检索方式，默认使用既有 BM25 检索",
+    )
     run.add_argument("--allow-open-pdf", action="store_true", help="允许下载缺失的开放 PDF")
     run.add_argument("--adaptive-study", action="store_true", help="为指定论文试用动态选段与补检")
+    run.add_argument(
+        "--adaptive-revision",
+        type=int,
+        choices=(7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17),
+        help=(
+            "动态版本，8 原页选段，9 分项选段，10 表注核对，11 结构化对比，"
+            "12 关联表头与数据行，13 联合保留表格与解码设置，14 补检后保留表格配对"
+            "，15 保留前轮审查原文并检查未回答项，16 区分实验条件、核对数值归属与补写增量"
+            "，17 补全机制说明并校验审查动作、分问映射与短语合并"
+        ),
+    )
+    run.add_argument("--topic-study", action="store_true", help="探索主题、定向寻找原作与反例")
+    run.add_argument("--years", type=int, nargs=2, metavar=("FIRST", "LAST"), help="主题发表年份")
     run.add_argument("--max-tools", type=int, help="检索尝试次数上限")
     run.add_argument("--max-models", type=int, help="模型请求次数上限")
     run.add_argument("--max-tokens", type=int, help="模型 Token 预留上限")
@@ -35,6 +54,36 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--max-rounds", type=int, help="总研究轮次上限（含初始轮）")
     run.add_argument("--corpus", type=Path, help="替换默认合成语料的本地 JSON 文件")
     run.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    registry = commands.add_parser("topic-registry", help="本机查看文献、发现路径与引用")
+    registry.add_argument("--run-dir", type=Path, required=True)
+    registry.add_argument("--limit", type=int, choices=(1, 2, 3), default=3)
+    registry.add_argument("--pin", action="append", default=[])
+    registry.add_argument("--exclude", action="append", default=[])
+    registry.add_argument(
+        "--strategy",
+        choices=("discovery", "evidence"),
+        default="discovery",
+        help="按发现路径选文，或优先覆盖已引用事实、推论和审查反例",
+    )
+    coverage = commands.add_parser("topic-coverage", help="将已有研究与独立文献清单按工作核对")
+    coverage.add_argument("--run-dir", type=Path, required=True)
+    coverage.add_argument("--reference", type=Path, required=True)
+    coverage.add_argument("--limit", type=int, choices=(1, 2, 3), default=3)
+    draft = commands.add_parser("review-draft", help="用已有报告整理可编辑、带出处的综述")
+    draft.add_argument("--run-dir", type=Path, required=True)
+    draft.add_argument("--output", type=Path, required=True)
+    draft.add_argument("--outline-only", action="store_true")
+    update = commands.add_parser("research-update", help="核对同题新旧资料、分歧与引用")
+    update.add_argument("--before", type=Path, required=True)
+    update.add_argument("--after", type=Path, required=True)
+    update.add_argument("--bibtex", type=Path, help="新建书目文件")
+    reading = commands.add_parser("update-reading", help="从同题新旧归档选择需回读的原作和反例")
+    reading.add_argument("--before", type=Path, required=True)
+    reading.add_argument("--after", type=Path, required=True)
+    reading.add_argument("--limit", type=int, choices=(1, 2, 3), default=3)
+    from researchos.update_plan import add_arguments
+
+    add_arguments(commands.add_parser("update-plan", help="预览、核对并主动更新已归档的研究"))
     for command, help_text in (
         ("inspect", "查看运行状态和产物"),
         ("resume", "使用原 SQLite 检查点恢复"),
@@ -133,6 +182,48 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             serve(args.host, args.port, load_settings(), args.runs_dir, args.web_dir)
             return 0
+        elif args.command == "topic-registry":
+            from researchos.topic_registry import read_registry, select_works
+
+            registry = read_registry(args.run_dir)
+            chosen = select_works(
+                registry, args.limit, pinned=args.pin, excluded=args.exclude, strategy=args.strategy
+            )
+            result = {
+                "registry": registry.model_dump(mode="json"),
+                "shortlist": chosen,
+                "model_requests": 0,
+            }
+        elif args.command == "topic-coverage":
+            from researchos.topic_coverage import coverage_from_run
+
+            result = coverage_from_run(args.run_dir, args.reference, args.limit)
+        elif args.command == "update-plan":
+            from researchos.update_plan import run_command
+
+            result = run_command(args)
+        elif args.command == "update-reading":
+            from researchos.update_reading import plan_reading
+
+            try:
+                result = plan_reading(args.before, args.after, args.limit)
+            except OSError:
+                raise ValueError("无法读取归档，请检查文件权限") from None
+        elif args.command == "research-update":
+            from researchos.research_update import compare_runs
+
+            try:
+                result = compare_runs(args.before, args.after, bibtex=args.bibtex).model_dump(
+                    mode="json"
+                )
+            except FileExistsError:
+                raise ValueError("书目文件已存在，请改用新文件名") from None
+            except OSError:
+                raise ValueError("无法读取归档或写入书目，请检查文件权限") from None
+        elif args.command == "review-draft":
+            from researchos.review_draft import refresh_review
+
+            result = refresh_review(args.run_dir, args.output, outline_only=args.outline_only)
         elif args.command == "run":
             settings = load_settings()
             mode = args.mode or settings.researchos_mode
@@ -141,9 +232,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ConfigError(f"请显式添加 --mode {mode} 以启动联网研究")
             if args.corpus and mode != "offline":
                 raise ConfigError("--corpus 仅适用于 offline 模式")
-            if args.paper_source and mode != "papers":
-                raise ConfigError("--paper-source 仅适用于 papers 模式")
+            if args.paper_source and mode != "papers" and not args.topic_study:
+                raise ConfigError("--paper-source 仅适用于 papers 或主题研究")
+            if args.years and not args.topic_study:
+                raise ConfigError("--years 需要同时使用 --topic-study")
+            if args.adaptive_revision and not args.adaptive_study:
+                raise ConfigError("--adaptive-revision 需要同时使用 --adaptive-study")
 
+            from researchos.config import DEFAULT_STUDY_CONTEXT
             from researchos.contracts import PaperStudy, PaperTool, Request
             from researchos.service import memory_for, run_offline, run_online
             from researchos.tools.local import LocalCorpus, default_corpus
@@ -151,6 +247,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             scope = Scope(args.user_id, args.project_id)
             if args.paper and mode != "live":
                 raise ConfigError("--paper 仅适用于 --mode live")
+            if args.retrieval != "baseline" and not args.paper:
+                raise ConfigError("--retrieval 需要同时使用 --paper")
             if args.allow_open_pdf and not args.paper:
                 raise ConfigError("--allow-open-pdf 需要同时使用 --paper")
             if args.adaptive_study and not args.paper:
@@ -166,17 +264,27 @@ def main(argv: Sequence[str] | None = None) -> int:
                     sources=study_sources,
                     allow_download=args.allow_open_pdf,
                     adaptive=args.adaptive_study,
+                    adaptive_revision=args.adaptive_revision,
                     max_context_tokens=args.max_context,
                 )
                 if args.paper
                 else None
             )
-            memory = memory_for(settings)
+            memory = memory_for(settings) if not args.topic_study or args.remember else None
             preferences = memory.preferences(scope) if memory else {}
+            scoped_sources: tuple[PaperTool, ...] | None = None
+            if args.topic_study and args.paper_source:
+                scoped_sources = (
+                    "search_openalex" if args.paper_source == "openalex" else "search_arxiv",
+                )
             request = Request(
                 question=args.question,
                 mode=mode,
                 paper_study=paper_study,
+                retrieval=args.retrieval,
+                topic_study=args.topic_study,
+                paper_sources=scoped_sources,
+                publication_years=(args.years[0], args.years[1]) if args.years else None,
                 user_id=scope.user_id,
                 project_id=scope.project_id,
                 require_approval=args.require_approval,
@@ -213,6 +321,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else "search_arxiv"
             )
             if args.dry_run:
+                if paper_study:
+                    from researchos.tools.local import retrieval_models
+
+                    retrieval_models(
+                        request.retrieval, settings.embedding_model_dir, settings.reranker_model_dir
+                    )
                 destinations: dict[str, str] = {}
                 if mode == "live":
                     from urllib.parse import urlsplit
@@ -230,13 +344,29 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if paper_study.allow_download:
                         destinations["开放全文来源"] = "论文标识和 PDF 获取请求"
                 elif mode != "offline":
-                    destinations["api.openalex.org"] = "论文查询词、过滤条件"
-                    destinations["export.arxiv.org"] = "论文查询词、过滤条件"
+                    if not scoped_sources or "search_openalex" in scoped_sources:
+                        destinations["api.openalex.org"] = "论文查询词、过滤条件"
+                    if not scoped_sources or "search_arxiv" in scoped_sources:
+                        destinations["export.arxiv.org"] = "论文查询词、过滤条件"
                 print(
                     json.dumps(
                         {
                             "mode": mode,
                             "destinations": destinations,
+                            **(
+                                {
+                                    "topic_study": True,
+                                    "publication_years": request.publication_years,
+                                    "material_scope": "metadata_and_abstracts",
+                                }
+                                if request.topic_study
+                                else {}
+                            ),
+                            **(
+                                {"adaptive_revision": paper_study.adaptive_revision or 7}
+                                if paper_study and paper_study.adaptive
+                                else {}
+                            ),
                             "max_external_requests": (
                                 request.max_tools - 1
                                 if paper_study
@@ -244,9 +374,22 @@ def main(argv: Sequence[str] | None = None) -> int:
                                 if mode != "offline"
                                 else 0
                             ),
-                            **({"max_total_tool_calls": request.max_tools} if paper_study else {}),
                             **(
-                                {"max_context_tokens": paper_study.max_context_tokens or 24_000}
+                                {
+                                    "max_total_tool_calls": request.max_tools,
+                                    "max_rounds": request.max_rounds,
+                                    "max_active_seconds": request.max_active_seconds,
+                                    "max_concurrency": request.max_concurrency,
+                                }
+                                if paper_study or request.topic_study
+                                else {}
+                            ),
+                            **(
+                                {
+                                    "max_context_tokens": paper_study.max_context_tokens
+                                    or DEFAULT_STUDY_CONTEXT,
+                                    "retrieval": request.retrieval,
+                                }
                                 if paper_study
                                 else {}
                             ),

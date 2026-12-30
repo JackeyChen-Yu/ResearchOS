@@ -291,7 +291,9 @@ def check_web_entry(dist: Path) -> None:
 WEB_STAMP = "workbench-build.json"
 
 
-def web_fingerprint(base: Path, paths: list[Path], *, source: bool = False) -> str:
+def web_fingerprint(
+    base: Path, paths: list[Path], *, source: bool = False, mode: str = "production"
+) -> str:
     rows = []
     for path in paths:
         if path.is_symlink() or path.resolve(strict=True) != path or not path.is_file():
@@ -301,7 +303,9 @@ def web_fingerprint(base: Path, paths: list[Path], *, source: bool = False) -> s
         if source:
             data = data.replace(b"\r\n", b"\n")
         rows.append(f"{name}\0{sha256(data).hexdigest()}\n".encode())
-    return sha256(b"".join(sorted(rows))).hexdigest()
+    # Keep the byte-level protocol in sync with web/vite.config.ts.
+    prefix = b"" if source else f"mode\0{mode}\n".encode()
+    return sha256(prefix + b"".join(sorted(rows))).hexdigest()
 
 
 def web_inputs(web: Path) -> str:
@@ -327,12 +331,13 @@ def check_web_build(dist: Path, version: str | None = None, web: Path | None = N
     if stamp.resolve(strict=True) != stamp or stamp.stat().st_size > 1024:
         raise ValueError("Invalid workbench build metadata")
     meta = json.loads(stamp.read_bytes())
-    keys = {"schema", "version", "files", "inputs_sha256", "assets_sha256"}
+    keys = {"schema", "mode", "version", "files", "inputs_sha256", "assets_sha256"}
     if (
         not isinstance(meta, dict)
         or set(meta) != keys
         or type(meta["schema"]) is not int
-        or meta["schema"] != 1
+        or meta["schema"] != 2
+        or meta["mode"] != "production"
         or type(meta["files"]) is not int
         or not isinstance(meta["version"], str)
         or not meta["version"]
@@ -341,7 +346,7 @@ def check_web_build(dist: Path, version: str | None = None, web: Path | None = N
             for k in ("inputs_sha256", "assets_sha256")
         )
     ):
-        raise ValueError("Invalid workbench build metadata")
+        raise ValueError("Invalid workbench build metadata, rerun npm run build (production)")
     if version is not None and meta["version"] != version:
         raise ValueError("Workbench version differs from application")
     paths = []

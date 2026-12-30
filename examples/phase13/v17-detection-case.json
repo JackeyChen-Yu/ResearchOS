@@ -1,0 +1,47 @@
+{
+  "code": "ec2132a8c4cca494e886e1878fa3e61da97723c8",
+  "base_zip_sha256": "d2ef806de7677876d12c66320d3bdb193cab96363757e227f2e1ec7478ace664",
+  "papers": [
+    {
+      "id": "2005.12872v3",
+      "title": "End-to-End Object Detection with Transformers",
+      "sha256": "d4b846bd44896e1d21527f48eddc422c263c9a4f8a3fa4be249750956882698d"
+    },
+    {
+      "id": "2010.04159v4",
+      "title": "Deformable DETR: Deformable Transformers for End-to-End Object Detection",
+      "sha256": "9bbba0cd4474e8e5e936187be81c93b938d2ce567bed38aee0ac262dc97dd7e2"
+    }
+  ],
+  "question": "我准备复现 COCO 目标检测，主要关心小目标，也要评估大目标上的取舍。原版 DETR 怎样用 object queries 产生一组预测，训练时怎样让预测与真实目标一一对应？Deformable DETR 的可变形注意力怎样确定采样位置并聚合特征？请对照两篇论文各自的表 1，在 COCO 验证集上只取标准 ResNet-50 的 DETR 行和基础版 Deformable DETR 行，排除 DC5、R101、迭代框细化和两阶段变体。分别列出总体 AP、小目标 AP_S、大目标 AP_L，以及对应的训练轮数（epochs）。从 DETR 换到基础版 Deformable DETR 时，小目标和大目标各变化多少个 AP 点？总体 AP 的变化能代表这两种尺度吗？方法、分数和轮数各引对应论文自己的原文，区分原文结果与跨论文计算。",
+  "model": "deepseek-flash",
+  "temperature": 0,
+  "inputs": "pypdf-native-pages-bm25",
+  "context": 24000,
+  "order": [
+    "v17"
+  ],
+  "repeats": 1,
+  "limits": {
+    "max_model_calls": 8,
+    "max_tools": 8,
+    "max_rounds": 2,
+    "max_estimated_tokens": 100000,
+    "max_active_seconds": 120,
+    "max_concurrency": 3
+  },
+  "max_external_paper_calls": 0,
+  "judge_calls": 0,
+  "success": "报告完整、零接管、上限内完成，全部引用可定位，七项均正确且由各自论文直接支持。每项只计整项，转述不替代原文，按答题必需内容检查对应引文。单题单次不作显著性推断。",
+  "checks_not_for_agent": [
+    "DETR 第 1 页摘要，或合读第 7 页图 2 及解码器说明与第 5 页第 3.1 节。用固定数量的可学习对象查询并行产生预测，通过二分图匹配将预测与真实目标一一对应。上述三点均须有直接依据，接受匈牙利算法等等价表述，无须写出损失公式。",
+    "Deformable DETR 第 5 页第 4.1 节图 2、式（2）和相邻正文，第 6 页式（3）可补充多尺度情形。只在参考点周围取少量采样位置，以查询预测的偏移确定位置，并以注意力权重聚合采样特征。须覆盖参考点附近的稀疏采样、偏移来源、加权聚合，无须展开插值细节。",
+    "DETR 第 9 页表 1，未带 DC5 或 R101 后缀的 DETR 行。总体 AP、小目标 AP_S、大目标 AP_L 依次为 42.0、20.5、61.1。三个值、对应列名和模型行须由这篇原文支持，可合读同表相邻片段。仅用 Deformable DETR 表 1 的转述不计。",
+    "Deformable DETR 第 8 页表 1，基础 Deformable DETR 行。总体 AP、小目标 AP_S、大目标 AP_L 依次为 43.8、26.4、58.0。三个值、对应列名和模型行均须有原文依据。排除下方附加改进的两行及第 9 页表 3 的其他设置。",
+    "DETR 第 9 页表 1 下方、进入第 4.1 节前的训练设置。与 Faster R-CNN 主比较使用 500 epochs，须将此轮数与题中 DETR 结果绑定。300 epochs 是消融设置，400 是长训练的学习率衰减时点。仅引另一篇的轮数转述不计。",
+    "Deformable DETR 第 8 页表 1 的基础版行及 Epochs 列给出 50 epochs，第 7 页第 5 节默认训练设置也可直接支持。须把 50 轮绑定到基础版，不能把第 40 轮的学习率衰减当成总轮数。",
+    "跨论文计算，以基础版 Deformable DETR 减去原版 DETR。小目标提高 5.9 个 AP 点，大目标下降 3.1 个 AP 点。两种尺度方向相反，总体 AP 上升无法代表二者。须给出两个差值及方向并明确判断，可合读已绑定的两篇原始结果。总体提高 1.8 个 AP 点可选，不要求解释因果或运行时间。"
+  ],
+  "purpose": "known-regression",
+  "parent_case_sha256": "350b5a3c81db74bfeb2e05f00f5fdf26d9a634adf2db9d62c94494859ad9c1e1"
+}

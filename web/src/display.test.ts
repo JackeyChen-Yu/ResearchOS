@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TraceEvent } from './api'
-import { eventLabels, isActive, label, mergeEvents, safeSourceUrl, significant } from './display'
+import { eventLabels, isActive, label, mergeEvents, opensReport, safeSourceUrl, significant } from './display'
 
 const event = (event_id: number): TraceEvent => ({
   event_id, node: 'researcher', event_type: 'worker_merged',
@@ -8,6 +8,15 @@ const event = (event_id: number): TraceEvent => ({
 })
 
 describe('display helpers', () => {
+  it('opens a ready report by default only for finished research', () => {
+    for (const status of ['completed', 'partial', 'insufficient_evidence'] as const) {
+      expect(opensReport({ status, report_ready: true })).toBe(true)
+      expect(opensReport({ status, report_ready: false })).toBe(false)
+    }
+    for (const status of ['awaiting_approval', 'incomplete', 'failed', 'queued', 'running'] as const) {
+      expect(opensReport({ status, report_ready: true })).toBe(false)
+    }
+  })
   it('orders replayed events and keeps a single event per server id', () => {
     const result = mergeEvents(mergeEvents([event(2)], event(1)), event(2))
     expect(result.map(row => row.event_id)).toEqual([1, 2])

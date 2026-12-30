@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { BookOpen, CheckCircle2, Circle, FileSearch, FileText, Library, Plus, RefreshCw, Upload } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { BookOpen, CheckCircle2, Circle, FileSearch, FileText, Library, Plus, RefreshCw, Search, Upload } from 'lucide-vue-next'
 import { api, post, uploadPdf, type Config, type LibraryPaper } from '../api'
 import PaperWorkspace from './PaperWorkspace.vue'
 import PdfExplanations from './PdfExplanations.vue'
@@ -9,10 +9,14 @@ import LibraryExport from './LibraryExport.vue'
 import FullTextResearch from './FullTextResearch.vue'
 import { useDrafts } from '../drafts'
 import { focusFind } from '../findKeys'
+import { retainedSelection, targetIssue, type LibraryTarget } from '../localLookup'
+import { alreadyImported, displayName, displayTitle, fileLabels } from '../libraryIdentity'
 
-const props = defineProps<{ initialId: string; model?: string; endpoint?: string; config: Config | null }>()
+const props = defineProps<{ target?: LibraryTarget; guideImport?: boolean; model?: string; endpoint?: string; config: Config | null }>()
 const emit = defineEmits<{ settings: []; started: [id: string] }>()
 const researching = ref(false)
+const lookupOnly = ref(false)
+const quickLookup = ref<HTMLButtonElement>()
 const drafts = useDrafts()
 const changedSelection = ref(false)
 const starting = ref(false)
@@ -20,7 +24,13 @@ const selected = ref<string[]>([])
 const selectedPapers = computed(() => papers.value.filter(item => selected.value.includes(item.id)))
 const statuses = { unread: '未读', reading: '在读', read: '已读' }
 const papers = ref<LibraryPaper[]>([])
+const labels = computed(() => fileLabels(papers.value))
+const reusedDigest = ref('')
+const canLookup = computed(() => import.meta.env.MODE !== 'benchmark' && papers.value.some(item => item.has_pdf))
 const current = ref('')
+const target = ref(props.target)
+const targetError = ref('')
+const needsChoice = computed(() => !!target.value && (!current.value || !!targetError.value))
 const query = ref('')
 const status = ref('')
 const tag = ref('')
@@ -35,9 +45,13 @@ const error = ref('')
 const addError = ref('')
 const dialog = ref<HTMLDialogElement>()
 const picker = ref<HTMLInputElement>()
+const importAction = ref<HTMLButtonElement>()
 const identifier = ref('')
 const title = ref('')
 const paper = computed(() => papers.value.find(item => item.id === current.value))
+watch(() => paper.value?.pdf_sha256, value => {
+  if (value !== reusedDigest.value) reusedDigest.value = ''
+})
 const canExport = computed(() => !!papers.value.length && !adding.value && !loading.value &&
   !starting.value && !workspace.value?.editing)
 const tags = computed(() => [...new Set(papers.value.flatMap(item => item.tags))].sort())
@@ -47,30 +61,56 @@ const matches = computed(() => {
     if (status.value && status.value !== item.status) return false
     if (tag.value && !item.tags.includes(tag.value)) return false
     if (!terms.length) return true
-    const text = [item.title, ...(item.authors ?? []), item.doi, item.arxiv_id, item.canonical_url, ...item.tags, item.notes].join(' ').toLowerCase()
+    const text = [displayTitle(item.title), ...(item.authors ?? []), item.doi, item.arxiv_id, item.canonical_url,
+      labels.value.get(item.id), ...item.tags, item.notes].join(' ').toLowerCase()
     return terms.every(term => text.includes(term))
   })
 })
+const hiddenSelection = computed(() => selected.value.filter(id => !matches.value.some(item => item.id === id)).length)
+function alignCurrent() {
+  // Keep explicit report targets pinned, including while the list is filtered
+  // or refreshed. Only a deliberate selection may substitute another paper.
+  targetError.value = target.value ? targetIssue(target.value, papers.value) : ''
+  const preferred = target.value?.id ?? current.value
+  const match = matches.value.find(item => item.id === preferred)
+  current.value = targetError.value ? '' : match?.id ?? (target.value ? '' : matches.value[0]?.id ?? '')
+}
 watch([query, status, tag], () => {
   if (workspace.value?.editing || adding.value || reading.value) return
-  if (!matches.value.some(item => item.id === current.value)) current.value = matches.value[0]?.id ?? ''
+  alignCurrent()
+})
+watch(() => workspace.value?.editing, editing => {
+  // A rejected note save may reveal a replacement PDF. Never unmount the
+  // conflict editor until the user has saved or discarded the original draft.
+  if (!editing && targetError.value && current.value) alignCurrent()
 })
 
 async function load() {
-  if (loading.value || researching.value || !await savePending()) return
+  if (loading.value || (researching.value && !lookupOnly.value) || !await savePending()) return
+  reusedDigest.value = ''
   loading.value = true
-  const preferred = current.value || props.initialId
+  const prior = selectedPapers.value
   error.value = ''
   try {
     papers.value = await api<LibraryPaper[]>('/api/library', { cache: 'no-store' })
+    if (lookupOnly.value) {
+      selected.value = retainedSelection(prior, papers.value)
+      changedSelection.value = selected.value.length !== prior.length
+    }
     if (!tags.value.includes(tag.value)) tag.value = ''
-    current.value = matches.value.find(item => item.id === preferred)?.id ?? matches.value[0]?.id ?? ''
+    alignCurrent()
     generation.value++
   } catch (reason) {
     error.value = (reason as Error).message
   } finally { loading.value = false }
 }
-onMounted(load)
+onMounted(async () => {
+  await load()
+  await nextTick()
+  if (document.activeElement !== document.body) return
+  if (props.guideImport) importAction.value?.focus()
+  else if (target.value && window.matchMedia('(max-width: 900px)').matches) workspace.value?.focusReader()
+})
 
 async function savePending() {
   if (adding.value || starting.value || loading.value) return false
@@ -102,26 +142,65 @@ async function choose(id: string) {
     else if (selected.value.length < 3) selected.value.push(id)
     return
   }
-  if (id !== current.value && await savePending()) current.value = id
+  if (id !== current.value && await savePending()) {
+    target.value = undefined
+    targetError.value = ''
+    current.value = id
+  }
+  if (id === current.value && window.matchMedia('(max-width: 900px)').matches) {
+    await nextTick()
+    if (current.value === id) workspace.value?.focusReader()
+  }
 }
-async function toggleResearch() {
+async function toggleResearch(local = false) {
+  const trigger = document.activeElement
   if (!await savePending()) return
+  reusedDigest.value = ''
+  if (researching.value) {
+    const returning = lookupOnly.value
+    researching.value = lookupOnly.value = changedSelection.value = false
+    selected.value = []
+    if (returning) {
+      await nextTick()
+      if (needsChoice.value) catalogSearch.value?.focus()
+      else quickLookup.value?.focus()
+    }
+    return
+  }
+  if (needsChoice.value) return
+  researching.value = true
+  lookupOnly.value = local
+  if (local) {
+    selected.value = paper.value?.has_pdf ? [current.value] : []
+    await nextTick()
+    fullText.value?.focusSearch(null)
+    return
+  }
   const restored = drafts.restoreSelection(papers.value)
   changedSelection.value = restored.changed
   // Do not auto-select a different paper for an existing question.
   selected.value = drafts.state.fullText ? restored.ids : paper.value?.has_pdf ? [current.value] : []
-  researching.value = !researching.value
+  // On narrow screens the question is below the entire catalog. Only a
+  // deliberate entry may move focus, never a later draft or selection update.
+  if (window.matchMedia('(max-width: 900px)').matches) {
+    await nextTick()
+    if (document.activeElement === trigger) fullText.value?.revealQuestion()
+  }
 }
 function replace(value: LibraryPaper) {
   const index = papers.value.findIndex(item => item.id === value.id)
   if (index === -1) papers.value.unshift(value)
   else papers.value[index] = value
+  if (target.value?.id === value.id) {
+    targetError.value = targetIssue(target.value, [value])
+    if (targetError.value && !workspace.value?.editing) current.value = ''
+  }
   if (!tags.value.includes(tag.value)) tag.value = ''
 }
 function remove(id: string) {
   papers.value = papers.value.filter(item => item.id !== id)
   if (!tags.value.includes(tag.value)) tag.value = ''
-  current.value = matches.value[0]?.id ?? ''
+  alignCurrent()
   reading.value = false
 }
 function resetFilters() {
@@ -140,6 +219,7 @@ async function add(file?: File) {
   if (adding.value || (!file && !identifier.value.trim())) return
   if (file && !await savePending()) return
   adding.value = true
+  reusedDigest.value = ''
   error.value = addError.value = ''
   try {
     const result = file
@@ -149,11 +229,21 @@ async function add(file?: File) {
       })
     // A duplicate import can return newer notes from another window. Refresh
     // the entire editor, so a stale draft never inherits the new revision.
+    if (file && alreadyImported(papers.value, result)) reusedDigest.value = result.pdf_sha256 ?? ''
     if (current.value === result.id) generation.value++
+    target.value = undefined
+    targetError.value = ''
     replace(result)
     resetFilters()
     current.value = result.id
     dialog.value?.close()
+    if (file) {
+      adding.value = false
+      await nextTick()
+      // A slow upload must not steal focus if the user started filtering.
+      if (current.value === result.id && (document.activeElement === document.body ||
+        document.activeElement === importAction.value)) workspace.value?.focusReader()
+    }
   } catch (reason) {
     if (file) error.value = (reason as Error).message
     else addError.value = (reason as Error).message
@@ -174,26 +264,34 @@ function importFile() {
           <h2><Library :size="18" />全部论文</h2>
           <div class="tag-row">
             <span class="muted">{{ matches.length }} / {{ papers.length }} 篇</span>
-            <button v-if="!researching" class="icon-button" title="刷新论文库" aria-label="刷新论文库"
+            <button v-if="!researching || lookupOnly" class="icon-button" title="刷新论文库" aria-label="刷新论文库"
               :disabled="adding || loading" @click="load"><RefreshCw :size="15" /></button>
           </div>
         </div>
         <PdfExplanations :papers="papers" @empty="catalogSearch?.focus()" />
         <div v-if="!researching" class="pair">
-          <button class="button compact primary" :disabled="loading || adding" @click="startAdding">
+          <button class="button compact" :class="papers.length ? 'primary' : 'secondary'" :disabled="loading || adding" @click="startAdding">
             <Plus :size="15" />添加论文
           </button>
-          <button class="button compact secondary" :disabled="loading || adding" @click="picker?.click()">
+          <button ref="importAction" class="button compact" :class="papers.length ? 'secondary' : 'primary'"
+            :disabled="loading || adding" @click="picker?.click()">
             <Upload :size="15" />导入 PDF
           </button>
           <input ref="picker" type="file" accept="application/pdf,.pdf" aria-label="导入 PDF" hidden @change="importFile">
         </div>
-        <button v-if="papers.length || drafts.state.fullText || researching" class="button compact secondary" :disabled="loading || adding || starting"
-          :aria-pressed="researching" @click="toggleResearch">
-          <FileSearch :size="15" />{{ researching ? '返回论文详情' : '全文研究' }}
-          <span v-if="!researching && drafts.state.fullText" class="tag" aria-hidden="true">草稿</span>
-        </button>
-        <p v-if="researching" class="muted">选择 1–3 篇带 PDF 的论文 · 已选 {{ selected.length }} 篇</p>
+        <div v-if="papers.length || drafts.state.fullText || researching" :class="{ pair: !researching && canLookup }">
+          <button v-if="!researching && canLookup" ref="quickLookup" class="button compact secondary"
+            :disabled="loading || adding || needsChoice" @click="toggleResearch(true)"><Search :size="15" />本机查找</button>
+          <button class="button compact secondary research-button" :disabled="loading || adding || starting || (!researching && needsChoice)"
+            :aria-pressed="researching" @click="toggleResearch()">
+            <FileSearch :size="15" />{{ researching ? '返回论文详情' : '全文研究' }}
+            <span v-if="!researching && drafts.state.fullText" class="tag" aria-hidden="true">草稿</span>
+          </button>
+        </div>
+        <p v-if="researching" class="muted" aria-live="polite">
+          选择 1–3 篇带 PDF 的论文 · 已选 {{ selected.length }} 篇
+          <template v-if="hiddenSelection">（含筛选隐藏的 {{ hiddenSelection }} 篇）</template>
+        </p>
         <input ref="catalogSearch" v-model="query" type="search" aria-label="搜索论文" placeholder="标题、作者、标识、标签或笔记"
           :aria-keyshortcuts="researching ? undefined : 'Meta+f Control+f'" :title="researching ? undefined : '搜索论文（⌘F / Ctrl+F）'">
         <div class="pair">
@@ -213,17 +311,20 @@ function importFile() {
       </div>
       <div v-if="matches.length" class="results">
         <button v-for="item in matches" :key="item.id" class="result"
-          :aria-pressed="researching ? selected.includes(item.id) : current === item.id" :aria-label="item.title"
+          :aria-pressed="researching ? selected.includes(item.id) : current === item.id" :aria-label="displayName(item, labels)"
           :disabled="adding || loading || starting || (researching && (!item.has_pdf || (selected.length === 3 && !selected.includes(item.id))))"
           @click="choose(item.id)">
           <strong>
             <component :is="selected.includes(item.id) ? CheckCircle2 : Circle" v-if="researching" :size="16" />
-            {{ item.title }}
+            {{ displayTitle(item.title) }}
           </strong>
           <span class="tag-row">
             <span class="muted">{{ statuses[item.status] }}</span>
-            <span v-if="item.has_pdf" class="pdf"><FileText :size="12" />PDF</span>
+            <span v-if="item.has_pdf" class="pdf">
+              <FileText :size="12" />PDF<template v-if="labels.has(item.id)"> · {{ (item.pdf_bytes / 1048576).toFixed(2) }} MiB</template>
+            </span>
             <span v-else-if="researching" class="muted">未添加 PDF</span>
+            <span v-if="labels.has(item.id)" class="file-label muted">{{ labels.get(item.id) }}</span>
             <span v-for="label in item.tags.slice(0, 2)" :key="label" class="tag">{{ label }}</span>
           </span>
         </button>
@@ -239,15 +340,24 @@ function importFile() {
       </div>
     </aside>
     <FullTextResearch v-if="researching" ref="fullText" v-model:starting="starting" :papers="selectedPapers" :changed-selection="changedSelection"
+      :file-labels="labels"
+      :lookup-only="lookupOnly" :refreshing="loading"
       :model="model" :endpoint="endpoint" :config="config"
       @remove="choose" @settings="emit('settings')" @started="emit('started', $event)" />
     <PaperWorkspace v-else-if="paper" :key="paper.id + ':' + generation" ref="workspace" v-model:reading="reading" :inert="adding || loading"
+      :target-error="targetError" :file-label="labels.get(paper.id)" :reused="!!reusedDigest && reusedDigest === paper.pdf_sha256"
       :paper="paper" :statuses="statuses" @update="replace" @removed="remove" />
-    <div v-else-if="!loading && !papers.length && !error" class="card empty-card">
+    <div v-else-if="!targetError && !loading && !papers.length && !error" class="card empty-card">
       <BookOpen :size="30" />
       <h2>添加第一篇论文</h2>
-      <p>从报告的参考来源加入论文，也可以输入 arXiv ID、DOI 或导入本地 PDF。</p>
+      <p>导入 PDF 后即可阅读、查找原文和记笔记，无需配置模型。</p>
+      <p>也可以从报告加入论文，或通过「添加论文」输入 arXiv ID、DOI。</p>
       <p class="muted">论文和阅读笔记保存在本机。单个 PDF 最大 40 MiB。</p>
+    </div>
+    <div v-if="targetError && !paper" class="card empty-card lost-target" role="alert">
+      <FileSearch :size="28" />
+      <h2>{{ targetError }}</h2>
+      <p>未自动选择其他论文。请返回报告核对，或在论文库手动选择。</p>
     </div>
     <dialog ref="dialog" class="confirm-dialog" aria-labelledby="add-title" @cancel="adding && $event.preventDefault()"
       @close="identifier = title = ''">
@@ -273,10 +383,14 @@ function importFile() {
 .library { display: grid; gap: 16px; align-items: start; grid-template-columns: clamp(260px, 30%, 340px) minmax(0, 1fr); }
 .library.reading { grid-template-columns: minmax(0, 1fr); }
 .catalog { overflow: hidden; }
+.lost-target { align-self: start; padding: 24px; }
+.lost-target h2 { line-height: 1.5; }
+.research + .lost-target { grid-column: 1 / -1; }
 .filters { display: grid; gap: 10px; padding: 16px; }
 .filters h2, .pdf { display: flex; align-items: center; gap: 6px; }
 .pair { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pair button { padding-inline: 5px; }
+.research-button { width: 100%; }
 input:not([type=file]), select { width: 100%; min-width: 0; min-height: 36px; padding: 7px 9px; font-size: 13px; border: 1px solid var(--edge); background: var(--field); border-radius: 8px; }
 .exports { padding: 10px 16px; border-top: 1px solid var(--line); }
 .exports p { grid-column: 1 / -1; }
@@ -285,6 +399,7 @@ input:not([type=file]), select { width: 100%; min-width: 0; min-height: 36px; pa
 .result strong { line-height: 1.55; font-weight: 600; overflow-wrap: anywhere; }
 .result strong svg { vertical-align: -3px; margin-right: 4px; }
 .result .tag { overflow: hidden; }
+.result .file-label { overflow-wrap: anywhere; max-width: 100%; }
 .result:hover { background: var(--field); }
 .result[aria-pressed=true] { background: var(--tint); color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 .result:focus-visible { outline-offset: -3px; }
@@ -292,6 +407,15 @@ input:not([type=file]), select { width: 100%; min-width: 0; min-height: 36px; pa
 label { display: grid; gap: 6px; margin-top: 16px; }
 @media (max-width: 900px) {
   .library { grid-template-columns: minmax(0, 1fr); }
+  .lost-target { grid-row: 1; min-height: 0; padding: 16px; }
   .results { max-height: 28dvh; }
+}
+@media (max-width: 480px) {
+  .filters { padding: 10px 12px 12px; gap: 8px; }
+  .filters .button, .filters .icon-button { min-height: 44px; }
+  .filters .icon-button { width: 44px; }
+  .result { padding: 12px; }
+  .result .pdf, .result .muted { flex-shrink: 0; font-size: 12px; }
+  .result .tag { white-space: normal; overflow-wrap: anywhere; }
 }
 </style>

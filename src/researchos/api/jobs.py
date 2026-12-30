@@ -11,9 +11,12 @@ from uuid import UUID
 
 import httpx
 
+from researchos.api.study_confirmation import StudyReview
 from researchos.config import Settings
 from researchos.contracts import Request
 from researchos.persistence.run import RunStore, exclusive_run
+from researchos.persistence.sqlite_paths import windows_path
+from researchos.providers.topic import TOPIC_POLICY
 from researchos.service import (
     Decision,
     continue_study,
@@ -151,6 +154,7 @@ class Jobs:
             {
                 "run_id": directory.name,
                 "status": "queued",
+                **({"topic_policy": TOPIC_POLICY} if request.topic_study else {}),
                 "mode": request.mode,
                 "model": settings.llm_model if request.mode == "live" else None,
             },
@@ -183,7 +187,14 @@ class Jobs:
         self._submit(directory, settings, start)
         return directory
 
-    def resume(self, directory: Path, decision: Decision | None, settings: Settings) -> None:
+    def resume(
+        self,
+        directory: Path,
+        decision: Decision | None,
+        settings: Settings,
+        *,
+        authorized_request: Request,
+    ) -> None:
         self._submit(
             directory,
             settings,
@@ -192,26 +203,55 @@ class Jobs:
                 self.root,
                 settings,
                 decision=decision,
+                authorized_request=authorized_request,
             ),
         )
 
-    def continue_study(self, directory: Path, settings: Settings, choices: dict[str, str]) -> None:
+    def continue_study(
+        self,
+        directory: Path,
+        settings: Settings,
+        choices: dict[str, str],
+        *,
+        authorized_request: Request,
+        review: StudyReview,
+    ) -> None:
         def work() -> None:
             with httpx.Client(follow_redirects=False, trust_env=False) as client:
-                continue_study(directory, settings, client, choices)
+                continue_study(
+                    directory,
+                    settings,
+                    client,
+                    choices,
+                    authorized_request=authorized_request,
+                    recheck=review.recheck,
+                )
 
         self._submit(directory, settings, work)
 
+    def _deletion_root(self) -> Path:
+        # Even a short run path can exceed MAX_PATH only after the rename
+        # adds ".removing-" to every descendant. Use one namespace for all
+        # checks, locks, renames, inspection and removal, without resolving links.
+        root = windows_path(self.root)
+        if root != self.root and any(
+            part.endswith((" ", ".")) and part != ".." for part in self.root.parts
+        ):
+            # A literal extended name could denote a different directory.
+            raise ValueError("研究目录路径不一致")
+        return root
+
     def _check_directory(self, directory: Path, *, inspect: bool = False) -> os.stat_result:
-        _plain_directory(self.root)
+        root = self._deletion_root()
+        _plain_directory(root)
         info = _plain_directory(directory)
         resolved = directory.resolve(strict=True)
-        if resolved.parent != self.root.resolve(strict=True) or resolved.name != directory.name:
+        if resolved.parent != root.resolve(strict=True) or resolved.name != directory.name:
             raise ValueError("研究目录路径不一致")
         # On a case-insensitive volume resolve() may retain the requested spelling.
         # Inspection already uses the actual names from scandir. Check again on deletion.
         if not inspect:
-            with os.scandir(self.root) as entries:
+            with os.scandir(root) as entries:
                 if not any(item.name == directory.name for item in entries):
                     raise ValueError("研究目录名称不匹配")
         return info
@@ -220,8 +260,9 @@ class Jobs:
     def _deletion(self, run_id: str, *, retry: bool, inspect: bool = False) -> Iterator[Path]:
         if len(run_id) != 36 or str(UUID(run_id)) != run_id:
             raise ValueError("运行 ID 必须是规范 UUID")
-        original = self.root / run_id
-        removed = self.root / f"{REMOVING}{run_id}"
+        root = self._deletion_root()
+        original = root / run_id
+        removed = root / f"{REMOVING}{run_id}"
         directory = removed if retry else original
         before = self._check_directory(directory, inspect=inspect)
         with _deletion_lock(directory, run_id, inspect=inspect):
@@ -252,8 +293,9 @@ class Jobs:
     def pending_deletions(self) -> list[str]:
         pending = []
         try:
-            _plain_directory(self.root)
-            with os.scandir(self.root) as entries:
+            root = self._deletion_root()
+            _plain_directory(root)
+            with os.scandir(root) as entries:
                 for item in entries:
                     if not item.name.startswith(REMOVING):
                         continue

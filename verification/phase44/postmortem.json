@@ -1,0 +1,269 @@
+{
+  "registered_check_passed": 0,
+  "audit_new_requests": 0,
+  "original_calls": {
+    "requests": 5,
+    "http_200": 5,
+    "local_searches": 5,
+    "external_tools": 0,
+    "model_calls_without_usage": 0,
+    "unknown_operations": 0,
+    "pending_operations": 0,
+    "rounds": 2,
+    "supplement_plans": 1,
+    "input_tokens": 16644,
+    "output_tokens": 6259,
+    "tokens_accounted": 22903,
+    "input_output_tokens_by_call": [
+      [
+        552,
+        255
+      ],
+      [
+        3685,
+        488
+      ],
+      [
+        3730,
+        495
+      ],
+      [
+        4333,
+        2611
+      ],
+      [
+        4344,
+        2410
+      ]
+    ]
+  },
+  "cross_checks": {
+    "case_registration_hash_verified": 1,
+    "criteria_hash_verified": 1,
+    "archived_package_hash_verified": 1,
+    "original_pdfs_sha256_verified": 2,
+    "source_pages": 20,
+    "exact_retrieved_spans": 19,
+    "operation_hits_checked": 28,
+    "fallback_reference_spans_checked": 9,
+    "writer_context_set_matches_event": [
+      1,
+      1
+    ]
+  },
+  "schema_only_by_attempt": [
+    {
+      "json_complete": 1,
+      "claims": 19,
+      "facts": 9,
+      "assignments": 16,
+      "invalid_assignment_fields": 3,
+      "invalid_fields_on_proposals": 3,
+      "accepted_original_schema": 0,
+      "in_memory_schema_only_after_omitting_3_invalid_mappings": 1,
+      "semantic_reviews": 0
+    },
+    {
+      "json_complete": 1,
+      "claims": 17,
+      "facts": 8,
+      "assignments": 16,
+      "invalid_assignment_fields": 3,
+      "invalid_fields_on_proposals": 3,
+      "accepted_original_schema": 0,
+      "in_memory_schema_only_after_omitting_3_invalid_mappings": 1,
+      "semantic_reviews": 0
+    }
+  ],
+  "registered_anchors": 10,
+  "retrieval": {
+    "occurrences": 28,
+    "unique": 19,
+    "known_occurrences": 28,
+    "paper_1": 2,
+    "paper_2": 3,
+    "total": 5,
+    "mask": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      0,
+      1,
+      0
+    ]
+  },
+  "writer_inputs": [
+    {
+      "occurrences": 9,
+      "unique": 9,
+      "known_occurrences": 9,
+      "paper_1": 2,
+      "paper_2": 2,
+      "total": 4,
+      "mask": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "occurrences": 9,
+      "unique": 9,
+      "known_occurrences": 9,
+      "paper_1": 2,
+      "paper_2": 2,
+      "total": 4,
+      "mask": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        1,
+        0
+      ]
+    }
+  ],
+  "unaccepted_raw_links_only": [
+    {
+      "occurrences": 36,
+      "unique": 6,
+      "known_occurrences": 36,
+      "paper_1": 2,
+      "paper_2": 2,
+      "total": 4,
+      "mask": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "occurrences": 35,
+      "unique": 7,
+      "known_occurrences": 35,
+      "paper_1": 2,
+      "paper_2": 2,
+      "total": 4,
+      "mask": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        1,
+        0
+      ]
+    }
+  ],
+  "accepted_citations_by_attempt": [
+    {
+      "occurrences": 0,
+      "unique": 0,
+      "known_occurrences": 0,
+      "paper_1": 0,
+      "paper_2": 0,
+      "total": 0,
+      "mask": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "occurrences": 0,
+      "unique": 0,
+      "known_occurrences": 0,
+      "paper_1": 0,
+      "paper_2": 0,
+      "total": 0,
+      "mask": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "published_model_citations": {
+    "occurrences": 0,
+    "unique": 0,
+    "known_occurrences": 0,
+    "paper_1": 0,
+    "paper_2": 0,
+    "total": 0,
+    "mask": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "fallback_excerpts_only": {
+    "occurrences": 9,
+    "unique": 9,
+    "known_occurrences": 9,
+    "paper_1": 2,
+    "paper_2": 2,
+    "total": 4,
+    "mask": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      0
+    ]
+  },
+  "failed_checks": {
+    "nonempty_fallback_vs_empty_published": 1,
+    "fallback_outside_supported_model_citations": 9
+  }
+}

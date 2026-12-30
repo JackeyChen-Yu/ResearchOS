@@ -20,7 +20,9 @@ from researchos.tools.pdf_structure import DoclingParser
 pytestmark = pytest.mark.allow_hosts(["127.0.0.1"], allow_unix_socket=True)
 
 
-def test_structure_is_cached_searchable_and_tied_to_the_current_pdf(tmp_path, monkeypatch):
+@pytest.mark.parametrize("eol", [b"\n", b"\r\n"], ids=["lf", "crlf"])
+def test_structure_is_cached_searchable_and_tied_to_the_current_pdf(tmp_path, monkeypatch, eol):
+    markdown_bytes = eol.join([b"## Main results", b"", b"82.3", b""])
     calls = 0
 
     def run(command, *, cwd, env, **options):
@@ -50,7 +52,7 @@ def test_structure_is_cached_searchable_and_tied_to_the_current_pdf(tmp_path, mo
             ],
         }
         (cwd / "paper.json").write_text(json.dumps(doc), encoding="utf-8")
-        (cwd / "paper.md").write_text("## Main results\n\n82.3\n", encoding="utf-8")
+        (cwd / "paper.md").write_bytes(markdown_bytes)
 
     original = pdf("", "Original PDF text")
     with app_client(tmp_path) as client:
@@ -90,7 +92,7 @@ def test_structure_is_cached_searchable_and_tied_to_the_current_pdf(tmp_path, mo
         assert exported["pdf_sha256"] == digest and exported["ocr"] is False
         assert exported["document"]["tables"][0]["data"]["table_cells"][0]["bbox"]["l"] == 10
         markdown = client.get(f"{route}/export", params=params | {"format": "md"})
-        assert markdown.text == "## Main results\n\n82.3\n"
+        assert markdown.content == markdown_bytes
         assert markdown.headers["cache-control"] == "no-store"
         assert markdown.headers["content-disposition"].startswith("attachment")
         assert Library(tmp_path / "data").corpus((imported["id"],)).documents[0].text == (

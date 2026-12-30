@@ -1,5 +1,15 @@
 # ResearchOS 架构索引
 
+[主题研究与本机后处理](research-workflows.md)复用现有 LangGraph 工作流和证据账本。主题入口由 [TopicAdapter](../src/researchos/providers/topic.py) 提供结构化规划与审查。文献去重、覆盖核对、综述大纲与更新对比只读已导出的材料。指定论文研究的[动态决策](phase13-validation.md#v16-和-v17-独立题)需要显式启用。
+
+| 操作 | 输入与边界 | 输出 |
+| --- | --- | --- |
+| [覆盖核对](../src/researchos/topic_coverage.py) | 归档注册表与外置清单，检查题目摘要和标识冲突 | 候选、三种选文、引文用途与未覆盖阶段 |
+| [分节复核](../src/researchos/review_checks.py) | 报告、账本、审查和本地大纲，按证据 ID 关联 | 阅读单、审查缺口、差异和引文检查 |
+| [题录扩展](../src/researchos/tools/crossref_source.py) | 进程启动时选定的数据文件与额度 | CLI 和 MCP 共用的只读检索 |
+| [更新计划](../src/researchos/update_plan.py) | 归档、范围、策略、预算与预览指纹，实际执行另需显式启动 | 调用既有研究服务并新建运行目录 |
+| [更新后选读](../src/researchos/update_reading.py) | 同题、同用户、同项目、同范围的新旧档，按身份和版本对齐 | 1–3 篇建议或空清单，不携带下载权限 |
+
 [CLI](../src/researchos/cli.py) 和[工作台](../src/researchos/api/jobs.py)通过[研究服务](../src/researchos/service.py)运行同一张图。查看当前编译结果及单项 JSON Schema，无需配置模型。
 
 ```sh

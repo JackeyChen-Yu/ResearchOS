@@ -19,6 +19,7 @@ from pydantic import Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from researchos.api.library_backup import backup_routes, download_backup
+from researchos.api.literal_search import literal_preview
 from researchos.api.pdf_structure import structure_routes
 from researchos.api.preferences import ConnectionRevision, Preferences
 from researchos.api.search_ranks import explain_search
@@ -40,7 +41,8 @@ from researchos.tools.fulltext import MAX_PDF_BYTES, FullTextError, download_pdf
 from researchos.tools.hybrid import HybridIndex, PassageVectors
 from researchos.tools.inference import inference_fields
 from researchos.tools.local import LocalCorpus
-from researchos.tools.papers import arxiv_parts, normalize_doi
+from researchos.tools.papers import arxiv_parts, normalize_doi, valid_arxiv_version
+from researchos.tools.pdf_index import MAX_PAGES
 
 
 class SaveSource(Contract):
@@ -76,9 +78,11 @@ type PDFVersions = Annotated[
 class FullTextSearch(Contract):
     paper_ids: LibraryIDs
     retrieval: Retriever = "baseline"
+    automatic: StrictBool = False
     pdf_versions: PDFVersions | None = None
     query: str = Field(min_length=1, max_length=500)
     limit: int = Field(default=8, ge=1, le=10)
+    literal_offset: int | None = Field(default=None, ge=0, lt=3 * MAX_PAGES, strict=True)
 
 
 class PreviewVectors:
@@ -172,6 +176,10 @@ def from_identifier(data: AddIdentifier) -> LibraryPaper:
     arxiv, version = arxiv_parts(value)
     if doi and doi.startswith("10.48550/arxiv."):
         arxiv, version = arxiv_parts(doi.removeprefix("10.48550/arxiv."))
+        if not arxiv:
+            raise HTTPException(422, "请核对 arXiv DOI 中的论文编号")
+    if version and not valid_arxiv_version(version):
+        raise HTTPException(422, "请核对 arXiv 版本号，例如 v1 或 v2")
     if arxiv and arxiv.isascii() and len(arxiv) <= 80:
         arxiv += (version or "").lower()
         url = f"https://arxiv.org/abs/{arxiv}"
@@ -311,9 +319,28 @@ def library_routes(
 
     def lookup_passages(data: FullTextSearch, check: Callable[[], None]) -> dict[str, object]:
         check()
+        if data.literal_offset is not None and (not data.automatic or not data.pdf_versions):
+            raise HTTPException(422, "翻页需要原文查找和所选 PDF 的版本")
         generation = preview.generation
         corpus = selected_pdfs(store, data.paper_ids, data.pdf_versions, preview=True, check=check)
         check()
+        assert corpus.pdf_index is not None
+        counts = {
+            "pages": corpus.pdf_index.searchable_pages,
+            "total_pages": sum(
+                {d.pdf.paper_id: d.pdf.total for d in corpus.documents if d.pdf}.values()
+            ),
+        }
+        if data.automatic:
+            lookup = literal_preview(
+                corpus, data.query, data.limit, check, offset=data.literal_offset
+            )
+            if lookup is not None:
+                check()
+                store.check_pdf_versions(corpus.pdf_index.versions)
+                return {**counts, **lookup}
+            if data.literal_offset:
+                raise HTTPException(422, "仅原文查找支持翻页")
         try:
             corpus = corpus.with_retrieval(
                 data.retrieval,
@@ -346,10 +373,7 @@ def library_routes(
                 if channels and channels.encoded_queries
                 else {}
             ),
-            "pages": len(corpus.documents),
-            "total_pages": sum(
-                {d.pdf.paper_id: d.pdf.total for d in corpus.documents if d.pdf}.values()
-            ),
+            **counts,
             **explain_search(result, corpus.pdf_index),
         }
 
@@ -472,7 +496,7 @@ def library_routes(
                 canonical_url=paper.canonical_url,
                 openalex_key=key,
             )
-        return store.put_pdf(content, paper_id=paper_id, revision=revision)
+        return store.put_pdf(content, paper_id=paper_id, revision=paper.revision)
 
     @router.post("/{paper_id}/explain")
     def explain(

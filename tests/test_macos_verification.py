@@ -162,6 +162,33 @@ def test_missing_records_probe_rejects_exposed_paths_and_restores_files(tmp_path
     assert {file.name: file.read_bytes() for file in folder.iterdir()} == original
 
 
+def test_legacy_pdf_probe_checks_references_but_never_grants_permission(tmp_path):
+    paper_id = "a" * 32
+    digest = sha256(VERIFY["two_page_pdf"]()).hexdigest()
+    folder = VERIFY["archived_pdf"](tmp_path, paper_id, digest)
+    settings = Settings(_env_file=None, researchos_data_dir=tmp_path)
+    app = create_app(settings, tmp_path / "runs")
+    url = f"/api/runs/{folder.name}"
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        VERIFY["check_archive"](client, folder, paper_id, digest)
+        denied = client.post(
+            url + "/conversation",
+            json={"allow_external": True, "question": "What is this?", "revision": "0"},
+        )
+        assert denied.status_code == 409 and "仅供阅读" in denied.text
+        assert not (folder / "run.sqlite3").exists()
+        for name, update in (
+            ("report.json", {"summary_claims": []}),
+            ("manifest.json", {"run_id": "another-run"}),
+        ):
+            path = folder / name
+            original = path.read_bytes()
+            path.write_text(json.dumps(json.loads(original) | update), encoding="utf-8")
+            assert client.get(url + "/report").status_code == 409
+            path.write_bytes(original)
+        VERIFY["check_archive"](client, folder, paper_id, digest)
+
+
 def test_verify_desktop_workflows_across_restart(tmp_path):
     data = tmp_path / "data"
     data.mkdir()

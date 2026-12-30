@@ -1,0 +1,848 @@
+{
+  "scope": "7 development runs on two public pairs. Counts are position coverage, not answer scores.",
+  "runs": [
+    {
+      "phase": 38,
+      "question_group": "se-eca-resnet50-imagenet",
+      "new_case": true,
+      "model": "deepseek-flash",
+      "papers": [
+        {
+          "id": "1709.01507v4",
+          "title": "Squeeze-and-Excitation Networks",
+          "sha256": "d6e451c492c7c492fdcf1e40265bae9bf51fd9ecb45e624aaaeeebcdb38b2828"
+        },
+        {
+          "id": "1910.03151v4",
+          "title": "ECA-Net: Efficient Channel Attention for Deep Convolutional Neural Networks",
+          "sha256": "da52fa676a74bf99960249be093e6f3f986f11b69926e09bf90ba12d14a8ca5f"
+        }
+      ],
+      "registration_sha256": "bc6ad9fed712bd1a0aa62dc46932039f0ad25ea6578cdca533921cd9573dafbc",
+      "source_zip_sha256": "b95ab329964b9c5b4954f61ca9c9993161195192f17b857496340196bd1b5be5",
+      "policy": "pdf-procedure-components-v5",
+      "condition_policy": "stage-and-table-v2",
+      "stage_review_passed": true,
+      "report_sha256": "98ece011a806cfb1088ae7572fd17afa99c6a095b522cf58efe6f2b2807a6d74",
+      "trace_sha256": "f778ef2101010d6ee69b1c1f731b65b8d0fb793f2212f935816d55763019293f",
+      "status": "partial",
+      "stop_reason": "round_limit",
+      "usage": {
+        "model_calls": 5,
+        "input_tokens": 17324,
+        "output_tokens": 5936,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "rounds": 2,
+        "active_seconds": 15.999
+      },
+      "limits": [
+        5,
+        8,
+        8,
+        5,
+        5
+      ],
+      "returned": {
+        "unique_excerpts": 26,
+        "hits": 3,
+        "points": [
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+        ]
+      },
+      "writer": [
+        {
+          "unique_excerpts": 9,
+          "hits": 2,
+          "points": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "published": {
+        "unique_excerpts": 7,
+        "hits": 2,
+        "points": [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+        ]
+      },
+      "fallback": {
+        "unique_excerpts": 0,
+        "hits": 0,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "errors": [
+        null
+      ],
+      "later_local_checks": {}
+    },
+    {
+      "phase": 40,
+      "question_group": "se-eca-resnet50-imagenet",
+      "new_case": false,
+      "model": "deepseek-flash",
+      "papers": [
+        {
+          "id": "1709.01507v4",
+          "title": "Squeeze-and-Excitation Networks",
+          "sha256": "d6e451c492c7c492fdcf1e40265bae9bf51fd9ecb45e624aaaeeebcdb38b2828"
+        },
+        {
+          "id": "1910.03151v4",
+          "title": "ECA-Net: Efficient Channel Attention for Deep Convolutional Neural Networks",
+          "sha256": "da52fa676a74bf99960249be093e6f3f986f11b69926e09bf90ba12d14a8ca5f"
+        }
+      ],
+      "registration_sha256": "4ae982fedef250c907aaeab546440a37c0977ab4d0c352c3cb0bd6182040c140",
+      "source_zip_sha256": "deeaa9bd013b712aca40e36119d8099170cef98c3c84e83b58fa5de4f5236546",
+      "policy": "pdf-procedure-results-v7",
+      "condition_policy": "stage-and-table-v3",
+      "stage_review_passed": false,
+      "report_sha256": "9c39a9b0c99e23c928df4e317e3cdad1d58ebdafdfa331c29c4854c568d7ef46",
+      "trace_sha256": "0f28c4d808f422f26868af9038566f4122f7d3a9002213a68bc3bfd385c56c01",
+      "status": "partial",
+      "stop_reason": "round_limit",
+      "usage": {
+        "model_calls": 6,
+        "input_tokens": 33200,
+        "output_tokens": 9998,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "rounds": 2,
+        "active_seconds": 23.704
+      },
+      "limits": [
+        8,
+        8,
+        5,
+        8,
+        5
+      ],
+      "returned": {
+        "unique_excerpts": 31,
+        "hits": 7,
+        "points": [
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ]
+      },
+      "writer": [
+        {
+          "unique_excerpts": 16,
+          "hits": 7,
+          "points": [
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            1
+          ]
+        },
+        {
+          "unique_excerpts": 16,
+          "hits": 7,
+          "points": [
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            1
+          ]
+        }
+      ],
+      "published": {
+        "unique_excerpts": 0,
+        "hits": 0,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "fallback": {
+        "unique_excerpts": 16,
+        "hits": 7,
+        "points": [
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1
+        ]
+      },
+      "errors": [
+        null,
+        "incomplete_output"
+      ],
+      "later_local_checks": {}
+    },
+    {
+      "phase": 42,
+      "question_group": "se-eca-resnet50-imagenet",
+      "new_case": false,
+      "model": "deepseek-flash",
+      "papers": [
+        {
+          "id": "1709.01507v4",
+          "title": "Squeeze-and-Excitation Networks",
+          "sha256": "d6e451c492c7c492fdcf1e40265bae9bf51fd9ecb45e624aaaeeebcdb38b2828"
+        },
+        {
+          "id": "1910.03151v4",
+          "title": "ECA-Net: Efficient Channel Attention for Deep Convolutional Neural Networks",
+          "sha256": "da52fa676a74bf99960249be093e6f3f986f11b69926e09bf90ba12d14a8ca5f"
+        }
+      ],
+      "registration_sha256": "72a7f343dc0f3c9c460c408abbd0046e605dfeff7330d4008c1d5a073b33060b",
+      "source_zip_sha256": "5fa9faa195e6a511baa8600a8b872296d39c4ce5a1aa69972cdea03392cd8923",
+      "policy": "pdf-procedure-numbered-v8",
+      "condition_policy": "stage-and-table-v4",
+      "stage_review_passed": true,
+      "report_sha256": "c4a59a2675386e65c80bc706c4c64825ef7726ada7b2b346d2e7b980621a1c80",
+      "trace_sha256": "e408b08af17d39fa49b1d2fa053c9cf0a8c7384f05cdbde1f9f31810b380a96e",
+      "status": "partial",
+      "stop_reason": "round_limit",
+      "usage": {
+        "model_calls": 5,
+        "input_tokens": 26687,
+        "output_tokens": 6796,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "rounds": 2,
+        "active_seconds": 17.344
+      },
+      "limits": [
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "returned": {
+        "unique_excerpts": 34,
+        "hits": 8,
+        "points": [
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "writer": [
+        {
+          "unique_excerpts": 16,
+          "hits": 6,
+          "points": [
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "published": {
+        "unique_excerpts": 13,
+        "hits": 6,
+        "points": [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "fallback": {
+        "unique_excerpts": 0,
+        "hits": 0,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "errors": [
+        null
+      ],
+      "later_local_checks": {}
+    },
+    {
+      "phase": 43,
+      "question_group": "se-eca-resnet50-imagenet",
+      "new_case": false,
+      "model": "deepseek-flash",
+      "papers": [
+        {
+          "id": "1709.01507v4",
+          "title": "Squeeze-and-Excitation Networks",
+          "sha256": "d6e451c492c7c492fdcf1e40265bae9bf51fd9ecb45e624aaaeeebcdb38b2828"
+        },
+        {
+          "id": "1910.03151v4",
+          "title": "ECA-Net: Efficient Channel Attention for Deep Convolutional Neural Networks",
+          "sha256": "da52fa676a74bf99960249be093e6f3f986f11b69926e09bf90ba12d14a8ca5f"
+        }
+      ],
+      "registration_sha256": "aadd432507373c561648b9a075c8a2d2cd9879cf0d1540a041074895d0840a23",
+      "source_zip_sha256": "2e6ab07fa756c2f224ec7e3bab12745b0e720b388a826dc768e131f5e8b23a34",
+      "policy": "pdf-procedure-comparison-v9",
+      "condition_policy": "stage-and-table-v4",
+      "stage_review_passed": true,
+      "report_sha256": "823e0a96b5926edf82d6d501e39b5416bc5ba4a5593b01b7edb3431729275567",
+      "trace_sha256": "92ca77b944b13dfe0351de83cbeb48fb1aaced360b511f6f81848280be725d02",
+      "status": "partial",
+      "stop_reason": "round_limit",
+      "usage": {
+        "model_calls": 5,
+        "input_tokens": 30390,
+        "output_tokens": 7184,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "rounds": 2,
+        "active_seconds": 17.75
+      },
+      "limits": [
+        8,
+        8,
+        8,
+        8,
+        5
+      ],
+      "returned": {
+        "unique_excerpts": 34,
+        "hits": 10,
+        "points": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "writer": [
+        {
+          "unique_excerpts": 18,
+          "hits": 10,
+          "points": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "published": {
+        "unique_excerpts": 14,
+        "hits": 10,
+        "points": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "fallback": {
+        "unique_excerpts": 0,
+        "hits": 0,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "errors": [
+        null
+      ],
+      "later_local_checks": {
+        "percent_issues_on_frozen_report": 1
+      }
+    },
+    {
+      "phase": 44,
+      "question_group": "mnasnet-efficientnet-mobile",
+      "new_case": true,
+      "model": "deepseek-flash",
+      "papers": [
+        {
+          "id": "1807.11626v3",
+          "title": "MnasNet: Platform-Aware Neural Architecture Search for Mobile",
+          "sha256": "2fc643814c9822a63ebf97fb55933a2b4995f627d54870ca880e9e97d47aa2b2"
+        },
+        {
+          "id": "1905.11946v5",
+          "title": "EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks",
+          "sha256": "af6b1bd620f81bfaea81edf8227484588e1fcc2427d6b5020fa17454d7566c70"
+        }
+      ],
+      "registration_sha256": "fbd9a4198547c0133265b77c9e1612531662e1b4a60d71e78fa452953b8959cd",
+      "source_zip_sha256": "2e6ab07fa756c2f224ec7e3bab12745b0e720b388a826dc768e131f5e8b23a34",
+      "policy": "pdf-procedure-comparison-v9",
+      "condition_policy": "stage-and-table-v4",
+      "stage_review_passed": false,
+      "report_sha256": "345af3cd8dca46d223aaf35343bde716a444d5791eaa4fdb1858c4c1317b6f2d",
+      "trace_sha256": "bc0ac6b219923192b77289f2d25695bfb2727755b48d5532b3f0ea9bd6f513af",
+      "status": "partial",
+      "stop_reason": "round_limit",
+      "usage": {
+        "model_calls": 5,
+        "input_tokens": 16644,
+        "output_tokens": 6259,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "rounds": 2,
+        "active_seconds": 15.36
+      },
+      "limits": [
+        5,
+        8,
+        5,
+        5,
+        5
+      ],
+      "returned": {
+        "unique_excerpts": 19,
+        "hits": 5,
+        "points": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0
+        ]
+      },
+      "writer": [
+        {
+          "unique_excerpts": 9,
+          "hits": 4,
+          "points": [
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "unique_excerpts": 9,
+          "hits": 4,
+          "points": [
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "published": {
+        "unique_excerpts": 0,
+        "hits": 0,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "fallback": {
+        "unique_excerpts": 9,
+        "hits": 4,
+        "points": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      "errors": [
+        "invalid_output",
+        "invalid_output"
+      ],
+      "later_local_checks": {
+        "ignored_redundant_proposal_annotations_by_draft": [
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "phase": 46,
+      "question_group": "mnasnet-efficientnet-mobile",
+      "new_case": false,
+      "model": "deepseek-flash",
+      "papers": [
+        {
+          "id": "1807.11626v3",
+          "title": "MnasNet: Platform-Aware Neural Architecture Search for Mobile",
+          "sha256": "2fc643814c9822a63ebf97fb55933a2b4995f627d54870ca880e9e97d47aa2b2"
+        },
+        {
+          "id": "1905.11946v5",
+          "title": "EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks",
+          "sha256": "af6b1bd620f81bfaea81edf8227484588e1fcc2427d6b5020fa17454d7566c70"
+        }
+      ],
+      "registration_sha256": "b6215a0ed0c7739c69a2fea061bcc7197a1bf8db240aa62da6d24194362b74bb",
+      "source_zip_sha256": "6fe5b195f7bab266ac621c063b3592bb57b82b99426431e3d3658139a7b3c15f",
+      "policy": "pdf-procedure-cost-v10",
+      "condition_policy": "stage-and-table-v5",
+      "stage_review_passed": true,
+      "report_sha256": "917da3e5783100d8495d0847342e5703e1ef07893e79bbb8e65b82672d30677c",
+      "trace_sha256": "379c5c5fcb010caa456f66079b155d8b1a1d7c6e95007cee76ed7a113255a0be",
+      "status": "partial",
+      "stop_reason": "round_limit",
+      "usage": {
+        "model_calls": 5,
+        "input_tokens": 25544,
+        "output_tokens": 5416,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "rounds": 2,
+        "active_seconds": 13.359
+      },
+      "limits": [
+        8,
+        8,
+        8,
+        5,
+        5
+      ],
+      "returned": {
+        "unique_excerpts": 26,
+        "hits": 9,
+        "points": [
+          1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "writer": [
+        {
+          "unique_excerpts": 16,
+          "hits": 9,
+          "points": [
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "published": {
+        "unique_excerpts": 11,
+        "hits": 9,
+        "points": [
+          1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "fallback": {
+        "unique_excerpts": 0,
+        "hits": 0,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "errors": [
+        null
+      ],
+      "later_local_checks": {}
+    },
+    {
+      "phase": 48,
+      "question_group": "mnasnet-efficientnet-mobile",
+      "new_case": false,
+      "model": "deepseek-flash",
+      "papers": [
+        {
+          "id": "1807.11626v3",
+          "title": "MnasNet: Platform-Aware Neural Architecture Search for Mobile",
+          "sha256": "2fc643814c9822a63ebf97fb55933a2b4995f627d54870ca880e9e97d47aa2b2"
+        },
+        {
+          "id": "1905.11946v5",
+          "title": "EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks",
+          "sha256": "af6b1bd620f81bfaea81edf8227484588e1fcc2427d6b5020fa17454d7566c70"
+        }
+      ],
+      "registration_sha256": "fd05731e9bd6f17d815736926b8592b542577a7306e209bf7487f4abcce48220",
+      "source_zip_sha256": "e85d7c0c4c5c0474247e6ab1b747e4b2823360e60a71bcc86de5e7a9bbf288a1",
+      "policy": "pdf-procedure-cost-rows-v11",
+      "condition_policy": "stage-and-table-v5",
+      "stage_review_passed": true,
+      "report_sha256": "a5145060e70e27ba20ea7a85a0e86945467ad6f13af32ffff7ce4476759fd299",
+      "trace_sha256": "5e6c6753276e25e6ff92f58bd397298f5600658274f8dfe61a30aa2b9c6af27b",
+      "status": "partial",
+      "stop_reason": "round_limit",
+      "usage": {
+        "model_calls": 5,
+        "input_tokens": 25466,
+        "output_tokens": 5615,
+        "local_tool_calls": 5,
+        "external_tool_calls": 0,
+        "rounds": 2,
+        "active_seconds": 14.157
+      },
+      "limits": [
+        8,
+        8,
+        8,
+        5,
+        5
+      ],
+      "returned": {
+        "unique_excerpts": 26,
+        "hits": 10,
+        "points": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "writer": [
+        {
+          "unique_excerpts": 16,
+          "hits": 8,
+          "points": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1
+          ]
+        }
+      ],
+      "published": {
+        "unique_excerpts": 13,
+        "hits": 8,
+        "points": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          1
+        ]
+      },
+      "fallback": {
+        "unique_excerpts": 0,
+        "hits": 0,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "errors": [
+        null
+      ],
+      "later_local_checks": {}
+    }
+  ],
+  "requests": 36,
+  "tokens": 222459,
+  "earlier_record": {
+    "phase": "18-35",
+    "requests": 80,
+    "tokens": 372734
+  },
+  "phase18_through_49": {
+    "requests": 116,
+    "tokens": 595193
+  }
+}

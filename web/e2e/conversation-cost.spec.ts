@@ -80,8 +80,10 @@ async function openReports(page: Page, failStartup = false) {
   return { sent, loaded, release }
 }
 
-async function openConversation(page: Page) {
-  await page.getByRole('button', { name: '打开报告' }).click()
+async function openConversation(page: Page, fromHistory?: string) {
+  if (fromHistory) {
+    await page.getByRole('button', { name: '直接打开报告' }).filter({ hasText: fromHistory }).click()
+  } else await page.getByRole('button', { name: '打开报告' }).click()
   await page.getByRole('button', { name: '追问报告' }).click()
   await expect(page.getByLabel('追问内容')).toBeVisible()
 }
@@ -94,13 +96,11 @@ test('failed startup blocks live shortcuts and resumes only after a bound retry 
   await expect(send).toBeDisabled()
   await draft.press('Control+Enter')
   await page.getByRole('main').getByRole('button', { name: '研究历史' }).click()
-  await page.getByRole('button', { name: /本地摘录示例/ }).click()
-  await openConversation(page)
+  await openConversation(page, '本地摘录示例')
   await draft.fill('离线问题')
   await expect(send).toBeEnabled()
   await page.getByRole('main').getByRole('button', { name: '研究历史' }).click()
-  await page.getByRole('button', { name: /在线对比/ }).click()
-  await openConversation(page)
+  await openConversation(page, '在线对比')
   await expect(draft).toHaveValue('保留线上草稿')
   await page.getByRole('button', { name: '重新载入配置' }).click()
   await expect(send).toBeEnabled()
@@ -150,8 +150,7 @@ test('a late conflict cannot reload, submit or move a draft into the next report
   await draft.press('Control+Enter')
   await expect.poll(() => sent.length).toBe(1)
   await page.getByRole('main').getByRole('button', { name: '研究历史' }).click()
-  await page.getByRole('button', { name: /本地摘录示例/ }).click()
-  await openConversation(page)
+  await openConversation(page, '本地摘录示例')
   await expect(draft).toHaveValue('')
   await expect(page.getByText(/最多 1 次模型请求/)).toHaveCount(0)
   await draft.fill('本地追问')
@@ -176,16 +175,14 @@ test('recover an accepted follow-up after switching away and losing the response
   await draft.press('Control+Enter')
   await expect.poll(() => sent.length).toBe(1)
   await page.getByRole('main').getByRole('button', { name: '研究历史' }).click()
-  await page.getByRole('button', { name: /本地摘录示例/ }).click()
-  await openConversation(page)
+  await openConversation(page, '本地摘录示例')
   const lost = page.waitForEvent('requestfailed', req => req.url().endsWith('/live/conversation'))
   release(0)
   await lost
   await expect(draft).toHaveValue('')
   expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain('敏感问题')
   await page.getByRole('main').getByRole('button', { name: '研究历史' }).click()
-  await page.getByRole('button', { name: /在线对比/ }).click()
-  await openConversation(page)
+  await openConversation(page, '在线对比')
   await expect(page.getByText('已落盘的回答')).toBeVisible()
   await expect(page.getByText(/已从本机找回第 3 轮/)).toBeVisible()
   await expect(page.getByText(/输入 115 · 输出 0 Token/)).toBeVisible()

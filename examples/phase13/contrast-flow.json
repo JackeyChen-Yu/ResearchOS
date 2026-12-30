@@ -1,0 +1,268 @@
+[
+  {
+    "scope": "post_hoc_passage_tracking",
+    "arm": "default",
+    "case_sha256": "a1c22405a62c7eee1ae65501f8ef3f40cb04019b7b74cf2deec3b4e86f927467",
+    "report_sha256": "97231a2bd338ef403eaf16bb2e015bb18fefc43ae1dd8f6b5320cd680cdc0357",
+    "trace_sha256": "97305ea857bfa60b21378982c58cd36611f901974dd09201ae685fec1c44a467",
+    "events_sha256": "a0c1492456cd8743b89a5f1c5e62e0180a4b9195f643e7a5c4114afde5b85a88",
+    "candidates": {
+      "passages": 185,
+      "targets": [
+        "simclr_positive",
+        "simclr_negatives",
+        "simclr_column",
+        "simclr_result",
+        "simclr_training",
+        "moco_queue",
+        "moco_keys",
+        "moco_training",
+        "moco_result_text",
+        "moco_result_table"
+      ]
+    },
+    "returned": {
+      "passages": 20,
+      "targets": [
+        "simclr_negatives",
+        "simclr_result",
+        "simclr_training",
+        "moco_queue",
+        "moco_keys"
+      ]
+    },
+    "timeline": [
+      {
+        "node": "critic",
+        "passages": 8,
+        "targets": [
+          "simclr_negatives",
+          "simclr_training",
+          "moco_queue",
+          "moco_keys"
+        ],
+        "removed_since_last_review": {
+          "passages": 0,
+          "targets": []
+        }
+      },
+      {
+        "node": "critic",
+        "passages": 8,
+        "targets": [
+          "simclr_negatives",
+          "simclr_result",
+          "simclr_training",
+          "moco_queue",
+          "moco_keys"
+        ],
+        "removed_since_last_review": {
+          "passages": 1,
+          "targets": []
+        }
+      },
+      {
+        "node": "writer",
+        "passages": 8,
+        "targets": [
+          "simclr_negatives",
+          "simclr_result",
+          "simclr_training",
+          "moco_queue",
+          "moco_keys"
+        ],
+        "from_earlier_reviews_only": {
+          "passages": 0,
+          "targets": []
+        },
+        "never_in_review": {
+          "passages": 0,
+          "targets": []
+        }
+      }
+    ],
+    "reviewed": {
+      "passages": 9,
+      "targets": [
+        "simclr_negatives",
+        "simclr_result",
+        "simclr_training",
+        "moco_queue",
+        "moco_keys"
+      ]
+    },
+    "writer_input": {
+      "passages": 8,
+      "targets": [
+        "simclr_negatives",
+        "simclr_result",
+        "simclr_training",
+        "moco_queue",
+        "moco_keys"
+      ]
+    },
+    "reviewed_never_sent_to_writer": {
+      "passages": 1,
+      "targets": []
+    },
+    "writer_input_not_cited": {
+      "passages": 1,
+      "targets": []
+    },
+    "published": {
+      "passages": 7,
+      "targets": [
+        "simclr_negatives",
+        "simclr_result",
+        "simclr_training",
+        "moco_queue",
+        "moco_keys"
+      ]
+    }
+  },
+  {
+    "scope": "post_hoc_passage_tracking",
+    "arm": "v15",
+    "case_sha256": "a1c22405a62c7eee1ae65501f8ef3f40cb04019b7b74cf2deec3b4e86f927467",
+    "report_sha256": "43bc7cae2c5d60939c9937b9b3d48e6538ce835fb5cfb4a16face034ab8f70ea",
+    "trace_sha256": "6bc7af462ff037fdbac2a219f95c4f94380f1476614ee5200c24250b029c9ba0",
+    "events_sha256": "8f7172405be20783be6aa60badfd08aec0bddf09b93fe1b3d5450df2149b0081",
+    "candidates": {
+      "passages": 154,
+      "targets": [
+        "simclr_positive",
+        "simclr_negatives",
+        "simclr_column",
+        "simclr_result",
+        "simclr_training",
+        "moco_queue",
+        "moco_keys",
+        "moco_training",
+        "moco_result_text",
+        "moco_result_table"
+      ]
+    },
+    "returned": {
+      "passages": 20,
+      "targets": [
+        "simclr_positive",
+        "simclr_negatives",
+        "simclr_column",
+        "simclr_result",
+        "moco_queue",
+        "moco_keys",
+        "moco_training",
+        "moco_result_text",
+        "moco_result_table"
+      ]
+    },
+    "timeline": [
+      {
+        "node": "critic",
+        "passages": 10,
+        "targets": [
+          "simclr_negatives",
+          "simclr_column",
+          "simclr_result",
+          "moco_keys",
+          "moco_training"
+        ],
+        "removed_since_last_review": {
+          "passages": 0,
+          "targets": []
+        }
+      },
+      {
+        "node": "critic",
+        "passages": 9,
+        "targets": [
+          "simclr_negatives",
+          "simclr_column",
+          "simclr_result",
+          "moco_keys",
+          "moco_training"
+        ],
+        "removed_since_last_review": {
+          "passages": 1,
+          "targets": []
+        }
+      },
+      {
+        "node": "writer",
+        "passages": 9,
+        "targets": [
+          "simclr_negatives",
+          "simclr_column",
+          "simclr_result",
+          "moco_keys",
+          "moco_training"
+        ],
+        "from_earlier_reviews_only": {
+          "passages": 0,
+          "targets": []
+        },
+        "never_in_review": {
+          "passages": 0,
+          "targets": []
+        }
+      },
+      {
+        "node": "writer",
+        "passages": 9,
+        "targets": [
+          "simclr_negatives",
+          "simclr_column",
+          "simclr_result",
+          "moco_keys",
+          "moco_training"
+        ],
+        "from_earlier_reviews_only": {
+          "passages": 0,
+          "targets": []
+        },
+        "never_in_review": {
+          "passages": 0,
+          "targets": []
+        }
+      }
+    ],
+    "reviewed": {
+      "passages": 10,
+      "targets": [
+        "simclr_negatives",
+        "simclr_column",
+        "simclr_result",
+        "moco_keys",
+        "moco_training"
+      ]
+    },
+    "writer_input": {
+      "passages": 9,
+      "targets": [
+        "simclr_negatives",
+        "simclr_column",
+        "simclr_result",
+        "moco_keys",
+        "moco_training"
+      ]
+    },
+    "reviewed_never_sent_to_writer": {
+      "passages": 1,
+      "targets": []
+    },
+    "writer_input_not_cited": {
+      "passages": 3,
+      "targets": []
+    },
+    "published": {
+      "passages": 6,
+      "targets": [
+        "simclr_negatives",
+        "simclr_column",
+        "simclr_result",
+        "moco_keys",
+        "moco_training"
+      ]
+    }
+  }
+]

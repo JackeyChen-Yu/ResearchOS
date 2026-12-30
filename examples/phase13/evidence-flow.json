@@ -1,0 +1,692 @@
+[
+  {
+    "scope": "post_hoc_passage_tracking",
+    "arm": "v11",
+    "case_sha256": "7678022a3eb4682aa55e12507328ba42fdb8ece4eb7584f945f9859d2a993366",
+    "report_sha256": "9967423ecaff486854f1c8d79c48bb3e93bd5a38ad5abdf4c18af024220715fe",
+    "trace_sha256": "2923aeae9cdf8ede8f7f096c97ba0d9d3fe4f8647c0193719d1145639ace1273",
+    "events_sha256": "7adbbcea89d2d9bca966a05f1d4adff22a249fe1e5daf62a02b59034e1350062",
+    "candidates": {
+      "passages": 294,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "returned": {
+      "passages": 18,
+      "targets": [
+        "header_a",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "timeline": [
+      {
+        "node": "critic",
+        "passages": 9,
+        "targets": [
+          "header_a",
+          "decoding_a",
+          "decoding_b"
+        ],
+        "removed_since_last_review": {
+          "passages": 0,
+          "targets": []
+        }
+      },
+      {
+        "node": "writer",
+        "passages": 8,
+        "targets": [
+          "decoding_a",
+          "decoding_b"
+        ],
+        "from_earlier_reviews_only": {
+          "passages": 0,
+          "targets": []
+        },
+        "never_in_review": {
+          "passages": 1,
+          "targets": []
+        }
+      },
+      {
+        "node": "writer",
+        "passages": 8,
+        "targets": [
+          "decoding_a",
+          "decoding_b"
+        ],
+        "from_earlier_reviews_only": {
+          "passages": 0,
+          "targets": []
+        },
+        "never_in_review": {
+          "passages": 1,
+          "targets": []
+        }
+      }
+    ],
+    "reviewed": {
+      "passages": 9,
+      "targets": [
+        "header_a",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "writer_input": {
+      "passages": 8,
+      "targets": [
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "reviewed_never_sent_to_writer": {
+      "passages": 2,
+      "targets": [
+        "header_a"
+      ]
+    },
+    "writer_input_not_cited": {
+      "passages": 3,
+      "targets": []
+    },
+    "published": {
+      "passages": 5,
+      "targets": [
+        "decoding_a",
+        "decoding_b"
+      ]
+    }
+  },
+  {
+    "scope": "post_hoc_passage_tracking",
+    "arm": "v12",
+    "case_sha256": "77a157b518615c127f9aef65a0a62fe4bd543d7f3e6d961066953a94728cee2e",
+    "report_sha256": "f1bb58afe517cbe120b9fe82741937eecbb7175a3b3f9196fc922d4332f64c0f",
+    "trace_sha256": "05cb96e711184b91b2d236392691ab3c19e9daada32bec97d19166f5670e9fef",
+    "events_sha256": "10498b50eb21e7e9c4d92a605523a44d9d3a4d56c68df64c50cb101e3a29d553",
+    "candidates": {
+      "passages": 279,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "returned": {
+      "passages": 21,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "timeline": [
+      {
+        "node": "critic",
+        "passages": 8,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "row_a",
+          "caption_b"
+        ],
+        "removed_since_last_review": {
+          "passages": 0,
+          "targets": []
+        }
+      },
+      {
+        "node": "critic",
+        "passages": 7,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "caption_b",
+          "decoding_a"
+        ],
+        "removed_since_last_review": {
+          "passages": 2,
+          "targets": [
+            "row_a"
+          ]
+        }
+      },
+      {
+        "node": "writer",
+        "passages": 9,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "row_a",
+          "caption_b",
+          "rows_b",
+          "decoding_a"
+        ],
+        "from_earlier_reviews_only": {
+          "passages": 1,
+          "targets": [
+            "row_a"
+          ]
+        },
+        "never_in_review": {
+          "passages": 1,
+          "targets": [
+            "rows_b"
+          ]
+        }
+      }
+    ],
+    "reviewed": {
+      "passages": 9,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "decoding_a"
+      ]
+    },
+    "writer_input": {
+      "passages": 9,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a"
+      ]
+    },
+    "reviewed_never_sent_to_writer": {
+      "passages": 1,
+      "targets": []
+    },
+    "writer_input_not_cited": {
+      "passages": 1,
+      "targets": [
+        "header_a"
+      ]
+    },
+    "published": {
+      "passages": 8,
+      "targets": [
+        "method_a",
+        "method_b",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a"
+      ]
+    }
+  },
+  {
+    "scope": "post_hoc_passage_tracking",
+    "arm": "v13",
+    "case_sha256": "4631f20abc2dac695c0bf8d83fa33d72efc5727c8cef40cadd99b6d2f0fec012",
+    "report_sha256": "e7250ac0e3a054e01ee323c408c9b639833598b0b3247eb36aec09843f167903",
+    "trace_sha256": "ba0df9f7806c678752583ab2a290748e6bfaca755454a391bf987d6cc904ef24",
+    "events_sha256": "c3fc5d2cad8703e4f2fd64bea95cd69fc11af44f71ee5d55502d8b688da5dc8b",
+    "candidates": {
+      "passages": 280,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "returned": {
+      "passages": 22,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "timeline": [
+      {
+        "node": "critic",
+        "passages": 8,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "row_a",
+          "caption_b",
+          "rows_b"
+        ],
+        "removed_since_last_review": {
+          "passages": 0,
+          "targets": []
+        }
+      },
+      {
+        "node": "critic",
+        "passages": 8,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "caption_b",
+          "decoding_a",
+          "decoding_b"
+        ],
+        "removed_since_last_review": {
+          "passages": 3,
+          "targets": [
+            "row_a",
+            "rows_b"
+          ]
+        }
+      },
+      {
+        "node": "writer",
+        "passages": 8,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "caption_b",
+          "decoding_a",
+          "decoding_b"
+        ],
+        "from_earlier_reviews_only": {
+          "passages": 1,
+          "targets": []
+        },
+        "never_in_review": {
+          "passages": 0,
+          "targets": []
+        }
+      }
+    ],
+    "reviewed": {
+      "passages": 11,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "writer_input": {
+      "passages": 8,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "caption_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "reviewed_never_sent_to_writer": {
+      "passages": 3,
+      "targets": [
+        "row_a",
+        "rows_b"
+      ]
+    },
+    "writer_input_not_cited": {
+      "passages": 1,
+      "targets": [
+        "header_a"
+      ]
+    },
+    "published": {
+      "passages": 7,
+      "targets": [
+        "method_a",
+        "method_b",
+        "caption_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    }
+  },
+  {
+    "scope": "post_hoc_passage_tracking",
+    "arm": "v14",
+    "case_sha256": "c8b44e3ddb39b185c19bd21a5d49daa091fdd9286f250a51ea6ebdbc84869d5a",
+    "report_sha256": "77b933db96e26bcb6cec8d349c1a50a7995b60ce48bea207e911887609cdab7e",
+    "trace_sha256": "713332aec26140c76fe91618450fd9196b072718233187767165231be1c825bd",
+    "events_sha256": "21d75804faade2f2cbbc8996e5e55906ef0a7f14c7d9bec35d5ac5bb331f3855",
+    "candidates": {
+      "passages": 276,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "returned": {
+      "passages": 19,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "timeline": [
+      {
+        "node": "critic",
+        "passages": 10,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "row_a",
+          "caption_b",
+          "rows_b",
+          "decoding_b"
+        ],
+        "removed_since_last_review": {
+          "passages": 0,
+          "targets": []
+        }
+      },
+      {
+        "node": "critic",
+        "passages": 9,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "row_a",
+          "caption_b",
+          "rows_b",
+          "decoding_a"
+        ],
+        "removed_since_last_review": {
+          "passages": 2,
+          "targets": [
+            "decoding_b"
+          ]
+        }
+      },
+      {
+        "node": "writer",
+        "passages": 10,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "row_a",
+          "caption_b",
+          "rows_b",
+          "decoding_a"
+        ],
+        "from_earlier_reviews_only": {
+          "passages": 1,
+          "targets": []
+        },
+        "never_in_review": {
+          "passages": 0,
+          "targets": []
+        }
+      }
+    ],
+    "reviewed": {
+      "passages": 11,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "writer_input": {
+      "passages": 10,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a"
+      ]
+    },
+    "reviewed_never_sent_to_writer": {
+      "passages": 1,
+      "targets": [
+        "decoding_b"
+      ]
+    },
+    "writer_input_not_cited": {
+      "passages": 0,
+      "targets": []
+    },
+    "published": {
+      "passages": 10,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a"
+      ]
+    }
+  },
+  {
+    "scope": "post_hoc_passage_tracking",
+    "arm": "v15",
+    "case_sha256": "450e0f94479d654cfaa6c46fdfd8aa3f0893bcc573d01560e8a95e4f43aec0b2",
+    "report_sha256": "8dbf56bc1a2072afc1409368c8a453e66ef56cd740d69df5d1f9903334b187d5",
+    "trace_sha256": "0e4033ef473e159334384a6af87dc7e5e4cf50421198f1050e5af1289b4a7e59",
+    "events_sha256": "c176f7cf25edbedfec0ff3e5ead7e8227322a2169ab0e0fba98e0ec826caafe4",
+    "candidates": {
+      "passages": 278,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "returned": {
+      "passages": 23,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "timeline": [
+      {
+        "node": "critic",
+        "passages": 10,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "row_a",
+          "caption_b",
+          "rows_b",
+          "decoding_a"
+        ],
+        "removed_since_last_review": {
+          "passages": 0,
+          "targets": []
+        }
+      },
+      {
+        "node": "critic",
+        "passages": 10,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "row_a",
+          "caption_b",
+          "rows_b",
+          "decoding_b"
+        ],
+        "removed_since_last_review": {
+          "passages": 2,
+          "targets": [
+            "decoding_a"
+          ]
+        }
+      },
+      {
+        "node": "writer",
+        "passages": 11,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "row_a",
+          "caption_b",
+          "rows_b",
+          "decoding_a",
+          "decoding_b"
+        ],
+        "from_earlier_reviews_only": {
+          "passages": 1,
+          "targets": [
+            "decoding_a"
+          ]
+        },
+        "never_in_review": {
+          "passages": 0,
+          "targets": []
+        }
+      },
+      {
+        "node": "writer",
+        "passages": 12,
+        "targets": [
+          "method_a",
+          "method_b",
+          "header_a",
+          "row_a",
+          "caption_b",
+          "rows_b",
+          "decoding_a",
+          "decoding_b"
+        ],
+        "from_earlier_reviews_only": {
+          "passages": 2,
+          "targets": [
+            "decoding_a"
+          ]
+        },
+        "never_in_review": {
+          "passages": 0,
+          "targets": []
+        }
+      }
+    ],
+    "reviewed": {
+      "passages": 12,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "writer_input": {
+      "passages": 12,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    },
+    "reviewed_never_sent_to_writer": {
+      "passages": 0,
+      "targets": []
+    },
+    "writer_input_not_cited": {
+      "passages": 1,
+      "targets": []
+    },
+    "published": {
+      "passages": 11,
+      "targets": [
+        "method_a",
+        "method_b",
+        "header_a",
+        "row_a",
+        "caption_b",
+        "rows_b",
+        "decoding_a",
+        "decoding_b"
+      ]
+    }
+  }
+]

@@ -134,7 +134,7 @@ def test_pdf_comparison_keeps_source_version_and_citation_in_each_cell(tmp_path,
         for field, label in DIMENSION_LABELS.items():
             value = rows[label][page - 1]
             if field not in column.cells:
-                assert value == "未找到依据"
+                assert value == "未单列"
                 continue
             cell = column.cells[field]
             (key,) = cell.evidence_ids
@@ -180,13 +180,13 @@ def test_two_paper_inference_cannot_establish_three_paper_conditions(tmp_path):
     _, report, md = run_pdf(tmp_path, ("Alpha", "Beta", "Gamma"), writer)
     assert all("metric" in paper.cells for paper in report.comparison.papers)
     assert report.comparison.conditions is None
-    assert "### 实验条件与可比性\n\n未找到依据" in md
+    assert "### 实验条件与可比性\n\n未单列可比性结论" in md
 
 
 def test_single_pdf_keeps_the_original_writer_contract(tmp_path):
     _, report, md = run_pdf(tmp_path, ("Alpha",))
     assert report.status == "completed" and report.comparison is None
-    assert "未找到依据" not in md
+    assert "未单列" not in md
 
 
 def test_pre_table_multi_pdf_reports_remain_readable(tmp_path):
@@ -195,7 +195,7 @@ def test_pre_table_multi_pdf_reports_remain_readable(tmp_path):
     restored = Report.model_validate(old)
     assert restored.comparison is None
     md = markdown(restored, 1)
-    assert "未找到依据" not in md and CONDITIONS in md and "PDF 第 2 页" in md
+    assert "未单列" not in md and CONDITIONS in md and "PDF 第 2 页" in md
 
 
 def test_missing_dimensions_are_not_silently_passed_off_as_complete(tmp_path):

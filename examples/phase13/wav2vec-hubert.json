@@ -1,0 +1,46 @@
+{
+  "code": "ec2132a8c4cca494e886e1878fa3e61da97723c8",
+  "base_zip_sha256": "49de5cc893f7e000061e6ada66de30b6b360f7ceeb9a2a935b0c1a25c034116c",
+  "papers": [
+    {
+      "id": "2006.11477v3",
+      "title": "wav2vec 2.0: A Framework for Self-Supervised Learning of Speech Representations",
+      "sha256": "4a881708378143547a5c053f62090104afb49782a4c71d78441dde0a818758ff"
+    },
+    {
+      "id": "2106.07447v1",
+      "title": "HuBERT: Self-Supervised Speech Representation Learning by Masked Prediction of Hidden Units",
+      "sha256": "3a919c3ede82b15c3c28f648ea8c8ef7417bab533b04f9b2b97a324c9be688d9"
+    }
+  ],
+  "question": "我准备复现低资源英语语音识别，目前只有 10 分钟带转写的语音，后续可以扩到 1 小时。想按不同测试集的表现选择 wav2vec 2.0 或 HuBERT。预训练时，wav2vec 2.0 在被掩蔽的时间步要从候选中识别什么，干扰项从哪里抽取？HuBERT 的预测标签如何得到，预测损失在哪些位置计算？请对照两篇原论文各自的 LibriSpeech 结果表（wav2vec 2.0 表 1、HuBERT 表 II），只比较用 LS-960 无标注语音预训练、用 4-gram 语言模型解码的 BASE 模型。分别列出两种标注量下两个模型在 test-clean 和 test-other 上的词错误率（WER）。每种标注量下，两个测试集分别是哪种方法 WER 更低、低多少个百分点？持平也请注明。方法与结果各引对应论文自己的原文，区分原文数值与跨论文计算。",
+  "model": "deepseek-flash",
+  "temperature": 0,
+  "inputs": "pypdf-native-pages-bm25",
+  "context": 24000,
+  "order": [
+    "default",
+    "v17"
+  ],
+  "repeats": 1,
+  "limits": {
+    "max_model_calls": 8,
+    "max_tools": 8,
+    "max_rounds": 2,
+    "max_estimated_tokens": 100000,
+    "max_active_seconds": 120,
+    "max_concurrency": 3
+  },
+  "max_external_paper_calls": 0,
+  "judge_calls": 0,
+  "success": "报告完整、零接管、上限内完成，全部引用可定位，七项均正确且由各自论文直接支持。每项只计整项，转述不替代原文，按答题必需内容检查对应引文。单题单次不作显著性推断。",
+  "checks_not_for_agent": [
+    "wav2vec 2.0 第 3 页第 3.2 节 Contrastive Loss，式（3）前。模型在候选中识别该被掩蔽时间步真正的量化潜在语音表示，干扰项从同一句语音的其他被掩蔽时间步抽取。须直接支持目标经过量化、同一句语音和其他掩蔽位置，不要求写出均匀抽样、候选数或公式。",
+    "HuBERT 第 1 页摘要。离线聚类产生与语音对齐的目标标签，预测损失仅在掩蔽区域计算。须直接支持离线聚类得到标签和损失只计掩蔽位置，不要求写聚类数、迭代轮数或特征类型。",
+    "wav2vec 2.0 第 6 页表 1，10 min labeled 分组的 BASE、LS-960、4-gram 行。test-clean 为 9.1%，test-other 为 15.6%。须由本篇原表支持分组、配置、两个值及对应测试列，可合读同表相邻片段。8.9 和 15.7 属于开发集，仅引 HuBERT 的转述不计。",
+    "wav2vec 2.0 第 6 页表 1，1h labeled 分组的 BASE、LS-960、4-gram 行。test-clean 为 5.5%，test-other 为 11.3%。须由本篇原表支持分组、配置、两个值及对应测试列，可合读同表相邻片段。5.0 和 10.8 属于开发集，仅引 HuBERT 的转述不计。",
+    "HuBERT 第 6 页表 II，10-min labeled 分组的 HuBERT BASE、LS-960、4-gram 行。test-clean 为 9.7%，test-other 为 15.3%。须由本篇原表支持分组、配置、两个值及对应测试列，可合读同表相邻片段。9.1 和 15.0 属于开发集。",
+    "HuBERT 第 6 页表 II，1-hour labeled 分组的 HuBERT BASE、LS-960、4-gram 行。test-clean 为 6.1%，test-other 为 11.3%。须由本篇原表支持分组、配置、两个值及对应测试列，可合读同表相邻片段。5.6 和 10.9 属于开发集。",
+    "跨论文计算，合读两篇各自第 6 页的原始表格，可沿用前面已明确绑定的引文。10 分钟时，test-clean 上 wav2vec 2.0 低 0.6 个百分点，test-other 上 HuBERT 低 0.3 个百分点。1 小时时，test-clean 上 wav2vec 2.0 低 0.6 个百分点，test-other 上两者持平（均为 11.3%）。须说清三处差值、方向和一处持平，持平处无须另写零。相对降幅不能代替百分点差。"
+  ]
+}

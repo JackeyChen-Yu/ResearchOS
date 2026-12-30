@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 from hashlib import sha256
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -230,7 +231,8 @@ class Ledger:
         self.work_by_source[source_id] = source_id
         if not paper.abstract:
             return None
-        snapshot_id = paper_snapshot_id(source_id, content_hash, paper.provider, version)
+        origin = abstract_url(HttpUrl(url), arxiv_id, version)
+        snapshot_id = paper_snapshot_id(source_id, content_hash, paper.provider, version, origin)
         self.snapshots.setdefault(
             snapshot_id,
             Snapshot(
@@ -240,6 +242,7 @@ class Ledger:
                 text=paper.abstract,
                 provider=paper.provider,
                 version=version,
+                origin_url=origin,
             ),
         )
         excerpt = paper.abstract[:1800].rstrip()
@@ -287,6 +290,24 @@ class Ledger:
             and source.work_id not in cited_works
         )
 
+    def citation_source(self, evidence_id: str) -> Source:
+        """Bind a verified quotation to its own edition without mutating the work."""
+        row = self.evidence[evidence_id]
+        source = self.sources[row.source_id]
+        if row.scope != "abstract" or source.source_type != "paper":
+            return source
+        if not self.verifies(evidence_id) or source.canonical_url is None:
+            raise ValueError("摘要快照或引用定位不一致")
+        snap = self.snapshots[row.snapshot_id]
+        # Pre-binding archives retain only the work metadata and snapshot version.
+        origin = snap.origin_url or abstract_url(
+            source.canonical_url, source.arxiv_id, snap.version
+        )
+        update: dict[str, object] = {"canonical_url": origin, "content_hash": snap.content_hash}
+        if identifier := arxiv_parts(str(origin))[0]:
+            update["arxiv_id"] = identifier
+        return source.model_copy(update=update)
+
     def verifies(self, evidence_id: str) -> bool:
         evidence = self.evidence.get(evidence_id)
         if evidence is None:
@@ -296,23 +317,38 @@ class Ledger:
         if not snapshot or not source:
             return False
         start, end = evidence.locator.start, evidence.locator.end
+        if (
+            evidence.evidence_id != evidence_id
+            or evidence.snapshot_id != snapshot.snapshot_id
+            or evidence.source_id != source.source_id
+            or evidence_id != span_evidence_id(snapshot.snapshot_id, start, end)
+            or (
+                snapshot.origin_url is not None
+                and (
+                    evidence.scope != "abstract"
+                    or not snapshot.provider
+                    or source.source_type != "paper"
+                )
+            )
+        ):
+            return False
         if source.library_id or evidence.locator.page is not None:
             if (
                 not source.library_id
                 or source.source_type != "paper"
-                or evidence.evidence_id != evidence_id
-                or evidence.snapshot_id != snapshot.snapshot_id
-                or evidence.source_id != source.source_id
                 or evidence.scope != "full_text"
                 or source.source_id != pdf_source_id(source.library_id, source.content_hash)
                 or snapshot.version
                 != pdf_version(evidence.locator.page, evidence.locator.table_index)
-                or evidence_id != span_evidence_id(snapshot.snapshot_id, start, end)
             ):
                 return False
         if source.source_type == "paper":
             if snapshot.snapshot_id != paper_snapshot_id(
-                snapshot.source_id, snapshot.content_hash, snapshot.provider, snapshot.version
+                snapshot.source_id,
+                snapshot.content_hash,
+                snapshot.provider,
+                snapshot.version,
+                snapshot.origin_url,
             ):
                 return False
         elif source.content_hash != snapshot.content_hash:
@@ -341,7 +377,30 @@ def canonical_url(value: str) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc.casefold(), parsed.path, query, ""))
 
 
+def abstract_url(url: HttpUrl, arxiv_id: str | None, version: str | None) -> HttpUrl:
+    """Never take a version suffix from a mutable work URL."""
+    base, _ = arxiv_parts(arxiv_id)
+    linked, _ = arxiv_parts(str(url))
+    doi = normalize_doi(str(url))
+    if doi and doi.startswith("10.48550/arxiv."):
+        linked, _ = arxiv_parts(doi.removeprefix("10.48550/arxiv."))
+    suffix = version.lower() if version and re.fullmatch(r"v[1-9][0-9]{0,5}", version, re.I) else ""
+    # A journal URL remains the observed source when no preprint edition was recorded.
+    arxiv_host = url.host in ("arxiv.org", "www.arxiv.org", "export.arxiv.org")
+    identifier = (base or linked) if suffix or arxiv_host else linked
+    if identifier and identifier.isascii() and len(identifier) <= 80:
+        return HttpUrl(f"https://arxiv.org/abs/{identifier}{suffix}")
+    return url
+
+
 def paper_snapshot_id(
-    source_id: str, content_hash: str, provider: str | None, version: str | None
+    source_id: str,
+    content_hash: str,
+    provider: str | None,
+    version: str | None,
+    origin_url: HttpUrl | None = None,
 ) -> str:
-    return f"snap-{digest(f'{source_id}:{content_hash}:{provider}:{version}')[:16]}"
+    payload = f"{source_id}:{content_hash}:{provider}:{version}"
+    if origin_url is not None:
+        payload = f"abstract-v2:{payload}:{origin_url}"
+    return f"snap-{digest(payload)[:16]}"

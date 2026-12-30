@@ -1,0 +1,55 @@
+{
+  "case_sha256": "a1c22405a62c7eee1ae65501f8ef3f40cb04019b7b74cf2deec3b4e86f927467",
+  "locations": {
+    "simclr_positive": [
+      0,
+      2,
+      1527
+    ],
+    "simclr_negatives": [
+      0,
+      2,
+      3814
+    ],
+    "simclr_column": [
+      0,
+      7,
+      1263
+    ],
+    "simclr_result": [
+      0,
+      7,
+      2056
+    ],
+    "simclr_training": [
+      0,
+      7,
+      3576
+    ],
+    "moco_queue": [
+      1,
+      3,
+      1619
+    ],
+    "moco_keys": [
+      1,
+      4,
+      787
+    ],
+    "moco_training": [
+      1,
+      5,
+      0
+    ],
+    "moco_result_text": [
+      1,
+      5,
+      4462
+    ],
+    "moco_result_table": [
+      1,
+      6,
+      791
+    ]
+  }
+}

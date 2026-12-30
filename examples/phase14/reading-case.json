@@ -1,0 +1,38 @@
+{
+  "code": "ec2132a8c4cca494e886e1878fa3e61da97723c8",
+  "base_zip_sha256": "dc11198ee7b7903f8bff1fd7dc1f44223c383afd1d20158db3fda83b9c77be75",
+  "papers": [
+    {
+      "id": "2005.11401v4",
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "sha256": "23e3249e9a1e75418d82efecab0ea8c4d033b89c93742f63208d47ce01f21233"
+    },
+    {
+      "id": "2407.12216v2",
+      "title": "Mindful-RAG: A Study of Points of Failure in Retrieval Augmented Generation",
+      "sha256": "1725cb57677a1f3c351e74e3f264758fe767e1824f2c66f7e98316138ddeef2c"
+    },
+    {
+      "id": "2403.08904v1",
+      "title": "Detecting Hallucination and Coverage Errors in Retrieval Augmented Generation for Controversial Topics",
+      "sha256": "0a8f88a1939ef02984b80a1024f0f953c4d871a5d18ea575c63bb1ea2262c040"
+    }
+  ],
+  "question": "2020 至 2024 年，检索增强生成如何减少语言模型的事实性错误，又在什么条件下仍然会失败？请只用这三篇论文的全文分别回答。原作怎样把检索和生成结合起来，RAG-Sequence 和 RAG-Token 在使用文档时有什么区别？Mindful-RAG 观察到哪些失败原因，检索到相关材料是否足够？针对争议话题的研究怎样区分幻觉和覆盖错误，为什么两者需要分别检查？综合三篇给出一条有适用边界的建议。每篇的事实和方法直接引用该篇原文并标明页码，跨篇推论与单篇事实分开。",
+  "model": "deepseek-flash",
+  "temperature": 0,
+  "limits": {
+    "max_model_calls": 8,
+    "max_tools": 8,
+    "max_rounds": 2,
+    "max_estimated_tokens": 100000,
+    "max_active_seconds": 120,
+    "max_concurrency": 3
+  },
+  "context": 24000,
+  "order": [
+    "default"
+  ],
+  "repeats": 1,
+  "scope": "已见 RAG 主题的跨归档精读联调。与独立验收和精读前单次召回分开。"
+}

@@ -22,7 +22,7 @@ function files(dir: string): string[] {
     return [path]
   })
 }
-function fingerprint(base: string, paths: string[], source = false) {
+function fingerprint(base: string, paths: string[], { source = false, mode = '' } = {}) {
   const rows = paths.map(path => {
     if (!lstatSync(path).isFile()) throw new Error('Expected regular workbench input')
     const name = relative(base, path).split(sep).join('/')
@@ -30,16 +30,20 @@ function fingerprint(base: string, paths: string[], source = false) {
     const hash = createHash('sha256').update(data).digest('hex')
     return Buffer.from(name + '\0' + hash + '\n')
   }).sort(Buffer.compare)
-  return createHash('sha256').update(Buffer.concat(rows)).digest('hex')
+  const hash = createHash('sha256')
+  // Identical source trees can produce the benchmark UI. Bind the actual Vite
+  // mode to the asset digest so relabelling the stamp alone fails verification.
+  if (!source) hash.update('mode\0' + mode + '\n')
+  return hash.update(Buffer.concat(rows)).digest('hex')
 }
 function sourceHash() {
   const fixed = ['package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts', 'index.html']
   const inputs = files(resolve(root, 'src')).filter(p => /\.(?:vue|ts|css)$/.test(p) && !p.endsWith('.test.ts'))
-  return fingerprint(root, [...fixed.map(name => resolve(root, name)), ...inputs], true)
+  return fingerprint(root, [...fixed.map(name => resolve(root, name)), ...inputs], { source: true })
 }
 let started = ''
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [vue(), {
     name: 'local-pdf-resources',
     configureServer(server) {
@@ -66,8 +70,8 @@ export default defineConfig({
         if (started !== sourceHash()) throw new Error('Workbench inputs changed during build')
         const assets = files(dist).filter(p => p !== resolve(dist, stamp))
         const version = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).version
-        const record = { schema: 1, version, inputs_sha256: started,
-          files: assets.length, assets_sha256: fingerprint(dist, assets) }
+        const record = { schema: 2, mode, version, inputs_sha256: started,
+          files: assets.length, assets_sha256: fingerprint(dist, assets, { mode }) }
         writeFileSync(resolve(dist, stamp), JSON.stringify(record) + '\n', { flag: 'wx' })
       },
     },
@@ -77,4 +81,4 @@ export default defineConfig({
     proxy: { '/api': 'http://127.0.0.1:8000' },
   },
   test: { include: ['src/**/*.test.ts'] },
-})
+}))

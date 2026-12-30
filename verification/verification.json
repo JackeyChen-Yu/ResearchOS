@@ -1,0 +1,64 @@
+{
+  "platform": "Windows x64",
+  "release_published": false,
+  "version": "0.5.1",
+  "tested_source_zip_sha256": "5d37eb33928121d8e35c13acf0e1f50c1d21381d768d8e2100162ed5448b4913",
+  "source_files": 701,
+  "python": "3.12.14",
+  "node": "22.22.0",
+  "onnxruntime": "1.32.0",
+  "test_suites": {
+    "phase47_python": {
+      "passed": 3064,
+      "skipped_macos": 2
+    },
+    "phase49_python": {
+      "passed": 3074,
+      "skipped_macos": 2,
+      "suites": [
+        774,
+        500,
+        679,
+        687,
+        434
+      ],
+      "files": 202
+    },
+    "web_unit": 157,
+    "typecheck": true,
+    "production_build": true,
+    "edge": 130,
+    "edge_with_installed_cpu_models": 3,
+    "diagnostic_client_with_models": 9
+  },
+  "static_checks": [
+    "Ruff",
+    "Ruff format",
+    "mypy",
+    "source ZIP",
+    "production web inputs"
+  ],
+  "cli": {
+    "unchanged_archive_files": 46,
+    "latest_flags": [
+      [
+        2
+      ],
+      [],
+      [
+        2
+      ]
+    ],
+    "checks": [
+      "topic-coverage",
+      "update-plan",
+      "verify",
+      "research-update",
+      "update-reading",
+      "review-draft",
+      "inspect_gap",
+      "review_pair"
+    ],
+    "actual_model_requests": 0
+  }
+}

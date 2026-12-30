@@ -58,11 +58,15 @@ def explain_search(result: RankedSearch, index: PDFIndex) -> dict[str, object]:
     hits = []
     for display, (key, hit) in enumerate(zip(ranking.returned_ids, result.hits, strict=True), 1):
         span = spans[key]
+        # Hit strips boundary whitespace through Contract. A PDF heading can
+        # end in a non-breaking space. Preserve the original indexed window
+        # and its fingerprint while comparing the displayed heading.
+        heading = span.section.strip() if span.section is not None else None
         _check(
             span.doc == hit.document
             and span.start == hit.start
             and span.end == hit.end
-            and span.section == hit.section
+            and heading == hit.section
             and (not coverage or hit.relevance_rank is not None)
         )
         pdf = span.doc.pdf
@@ -74,7 +78,7 @@ def explain_search(result: RankedSearch, index: PDFIndex) -> dict[str, object]:
                 "sha256": pdf.sha256,
                 "title": span.doc.title,
                 "page": pdf.page,
-                "section": span.section,
+                "section": hit.section,
                 "start": span.start,
                 "end": span.end,
                 "excerpt": span.doc.text[span.start : span.end],

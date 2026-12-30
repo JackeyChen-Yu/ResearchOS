@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue'
 import { BookOpen, X } from 'lucide-vue-next'
 import type { LibraryPaper } from '../api'
 import { discardExplanation, explanationList } from '../pdfExplanation'
+import { displayTitle } from '../libraryIdentity'
 
 defineProps<{ papers: LibraryPaper[] }>()
 const emit = defineEmits<{ empty: [] }>()
@@ -58,7 +59,7 @@ function discard(id: number) {
       </div>
       <p class="muted">仅在当前窗口保留。请在退出前复制需要的内容，或回到原版 PDF 将回答加入笔记并保存。</p>
       <section v-for="(item, index) in explanationList" :key="item.id">
-        <h3>{{ item.title || 'PDF 解读' }} · 第 {{ item.page }} 页</h3>
+        <h3>{{ displayTitle(item.title || 'PDF 解读') }} · 第 {{ item.page }} 页</h3>
         <p v-if="!papers.some(p => p.id === item.paperId && p.pdf_sha256 === item.digest)" class="muted">
           当前列表未找到原版 PDF。页码和回答仅对应原版。
         </p>

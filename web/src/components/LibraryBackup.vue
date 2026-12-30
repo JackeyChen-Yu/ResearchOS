@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { ArchiveRestore, Download, HardDrive, X } from 'lucide-vue-next'
 import { api, ApiError } from '../api'
+import { displayTitle } from '../libraryIdentity'
 
 interface Summary { papers: number; pdfs: number; pdf_bytes: number; revision: string }
 const reasons = {
@@ -136,7 +137,7 @@ async function restore() {
         <p class="muted">列出备份中的标题和一个冲突原因，最多显示前 50 条。</p>
         <ul>
           <li v-for="(row, index) in plan.conflict_titles" :key="index">
-            <bdi>{{ row.title }}</bdi>
+            <bdi>{{ displayTitle(row.title) }}</bdi>
             <span class="muted">{{ reasons[row.reason] }}</span>
           </li>
         </ul>

@@ -1,10 +1,11 @@
 import json
-from collections.abc import Iterable
+import sqlite3
+from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager, closing, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
-from time import time
+from time import monotonic, time
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
@@ -14,7 +15,7 @@ from langgraph.types import Command
 from langsmith import tracing_context
 from pydantic import TypeAdapter
 
-from researchos.config import Settings
+from researchos.config import DEFAULT_STUDY_CONTEXT, Settings
 from researchos.contracts import (
     UNCONFIRMED_BEFORE_WRITING,
     PaperTool,
@@ -28,9 +29,15 @@ from researchos.contracts import (
     TaskResult,
 )
 from researchos.evidence.ledger import Ledger, digest
+from researchos.evidence.row_context import RowContext
 from researchos.graph.researcher import LOCAL_RESULT, InterruptedSearch, PaperPolicy
 from researchos.graph.workflow import State, Workflow, compile_workflow
-from researchos.paper_study import STUDY_RESULTS, continuation_sources, prepare_study
+from researchos.paper_study import (
+    STUDY_RESULTS,
+    StudyCandidate,
+    continuation_sources,
+    prepare_study,
+)
 from researchos.persistence.artifacts import artifacts, pdf_receipt
 from researchos.persistence.checkpoint import checkpointer, heartbeat
 from researchos.persistence.library import Library, PaperMissing
@@ -44,17 +51,24 @@ from researchos.providers.library import (
 )
 from researchos.providers.offline import ResearchAdapter, RuleAdapter
 from researchos.providers.papers import PAPER_TOOLS, PROMPT_VERSION, LiveAdapter, PapersAdapter
+from researchos.providers.topic import TOPIC_POLICY, TopicAdapter
 from researchos.publication_dates import relative_publication_dates
+from researchos.recovery import check_recovery_limits, recovery_request
 from researchos.storage import Trace, retry_sharing_violation, write_json, write_text
-from researchos.tools.hybrid import profile
+from researchos.tools.hybrid import profile, query_signature
 from researchos.tools.inference import inference_fields, recorded_inference
-from researchos.tools.local import Fixture, LocalCorpus, RankedSearch
+from researchos.tools.local import Fixture, LocalCorpus, RankedSearch, retrieval_models
 from researchos.tools.papers import PaperTools
-from researchos.tools.pdf_index import CONTEXT_POLICY, STUDY_CONTEXT_POLICY
+from researchos.tools.pdf_index import (
+    CONTEXT_POLICY,
+    PROCEDURE_CONTEXT_POLICY,
+    STUDY_CONTEXT_POLICY,
+)
 
 type Decision = Literal["approve", "deny"]
 FIXTURES = TypeAdapter(list[Fixture])
 PLANS = TypeAdapter(tuple[Plan, ...])
+CONDITION_CHECK_POLICY = "stage-and-table-v5"
 
 
 @dataclass(frozen=True)
@@ -161,6 +175,13 @@ def execute(
     expected_inference: dict[str, object] | None = None,
     pdf_budget_sha256: str | None = None,
 ) -> Run:
+    if request.topic_study and (corpus is not None or adapter is not None or initial_plan):
+        raise ValueError("主题研究需要独立规划，不能混用冻结语料或自定义计划")
+    if request.topic_study and request.paper_sort == "citations":
+        # Only OpenAlex supports this ordering. Pin the saved scope so neither a
+        # retry nor an approved supplement silently switches to arXiv date order.
+        request = request.model_copy(update={"paper_sources": ("search_openalex",)})
+        paper_source = "search_openalex"
     if request.paper_study:
         if (
             settings is None
@@ -216,7 +237,13 @@ def execute(
                 else request.paper_sort,
             }
         )
-    memory = memory_for(settings) if request.strategy != "A3" and not request.library_ids else None
+    memory = (
+        memory_for(settings)
+        if request.strategy != "A3"
+        and not request.library_ids
+        and (not request.topic_study or request.remember)
+        else None
+    )
     if request.remember and memory is None:
         raise ValueError("保存经验需要启用 ENABLE_LONG_TERM_MEMORY")
     redactor = redactor_for(settings)
@@ -253,6 +280,8 @@ def execute(
         if settings and settings.openalex_api_key.get_secret_value().strip()
         else "search_arxiv"
     )
+    if request.topic_study and request.paper_sources and selected not in request.paper_sources:
+        selected = request.paper_sources[0]
     directory = reserved_directory or reserve_run_directory(runs_dir)
     with exclusive_run(directory), closing(RunStore(directory / "run.sqlite3")) as store:
         store.put("thread_id", str(uuid4()))
@@ -308,20 +337,141 @@ def initialize_study(
     assert study
     study = study.model_copy(
         update={
-            "max_context_tokens": study.max_context_tokens or 24_000,
+            "max_context_tokens": study.max_context_tokens or DEFAULT_STUDY_CONTEXT,
             "adaptive_revision": (study.adaptive_revision or 7) if study.adaptive else None,
         }
     )
     cleaned = cleaned.model_copy(update={"paper_study": study})
-    store.put("thread_id", str(uuid4()))
-    store.put("model_identity", model_identity(settings))
-    store.put("request", cleaned.model_dump(mode="json"))
+    store.put_many(
+        {
+            "thread_id": str(uuid4()),
+            "model_identity": model_identity(settings),
+            "request": cleaned.model_dump(mode="json"),
+            "retriever": profile(cleaned.retrieval),
+            **({"procedure_policy": PROCEDURE_CONTEXT_POLICY} if study.procedure_focus else {}),
+            **inference_fields(cleaned.retrieval),
+        }
+    )
     write_json(directory / "request.json", cleaned.model_dump(mode="json"))
+
+
+class ProcedurePolicyError(ValueError):
+    def __init__(self) -> None:
+        super().__init__(
+            "原文选段策略已改变或无法核对，无法继续原研究。已生成的报告仍可查看，请用原件新建研究。"
+        )
+
+
+def check_procedure_policy(
+    db: sqlite3.Connection, request: Request, manifest: dict[str, object]
+) -> None:
+    """Do not relabel existing scores or a paused writer under a new PDF policy."""
+    state = dict(
+        db.execute("SELECT key,value FROM state WHERE key IN ('procedure_policy','thread_id')")
+    )
+    recorded = state.get("procedure_policy")
+    label = manifest.get("context_policy")
+    # The retrieval version did not change when condition and table checks
+    # were added. A previously planned run must also match its prompt policy.
+    study = request.paper_study
+    checks_conditions = bool(study and study.procedure_focus and not study.adaptive)
+    if "condition_check" in manifest and (
+        not checks_conditions or manifest["condition_check"] != CONDITION_CHECK_POLICY
+    ):
+        raise ProcedurePolicyError
+    if not (request.paper_study and request.paper_study.procedure_focus):
+        if recorded is not None or (isinstance(label, str) and label.startswith("pdf-procedure-")):
+            raise ProcedurePolicyError
+        return
+    version = json.loads(recorded) if recorded is not None else None
+    # A queue or acquisition-only run has no local scores or writer context
+    # to mix. Only a matching pair of old acquisition labels may be upgraded.
+    unplanned = (
+        not db.execute("SELECT 1 FROM state WHERE key='ledger'").fetchone()
+        and not db.execute(
+            "SELECT 1 FROM operations WHERE category IN ('local','model') LIMIT 1"
+        ).fetchone()
+        and not db.execute("SELECT 1 FROM events WHERE dedupe='plan:1'").fetchone()
+    )
+    if checks_conditions and "condition_check" not in manifest and not unplanned:
+        raise ProcedurePolicyError
+    unscored = manifest.get("retrieval") in (None, "paper_study") and unplanned
+    if (
+        unscored
+        and manifest.get("retrieval") == "paper_study"
+        and isinstance(label, str)
+        and label.startswith("pdf-procedure-")
+    ):
+        if not request.library_ids and version == label:
+            return
+        # The first attachment updates its state atomically, then starts the
+        # graph. A crash between those steps leaves the old acquisition manifest.
+        if (
+            request.library_ids
+            and version == PROCEDURE_CONTEXT_POLICY
+            and manifest.get("status") == "insufficient_evidence"
+            and db.execute(
+                "SELECT 1 FROM state WHERE key='study_revision' AND value='1'"
+            ).fetchone()
+            and db.execute(
+                "SELECT 1 FROM state WHERE key='study_continuation_plan' AND value='null'"
+            ).fetchone()
+        ):
+            return
+    if recorded is not None and version != PROCEDURE_CONTEXT_POLICY:
+        raise ProcedurePolicyError
+    if "context_policy" in manifest:
+        if label != PROCEDURE_CONTEXT_POLICY:
+            raise ProcedurePolicyError
+        # Old checkpoints carried the policy only in the active graph manifest.
+        if recorded is None and (
+            manifest.get("retrieval") != "library_pdf"
+            or not manifest.get("thread_id")
+            or manifest["thread_id"] != json.loads(state.get("thread_id") or "null")
+        ):
+            raise ProcedurePolicyError
+        return
+    # A missing label after planning must never imply the current version.
+    if not unscored or (request.library_ids and recorded is None):
+        raise ProcedurePolicyError
+
+
+def _check_retrieval(
+    store: RunStore,
+    request: Request,
+    manifest: dict[str, object],
+    *,
+    frozen_graph: bool = False,
+) -> None:
+    """Reject drift before lookup, continuation or a checkpointed graph run."""
+    check_procedure_policy(store.db, request, manifest)
+    if request.paper_study and not request.library_ids and manifest.get("status") == "queued":
+        # The API's queued placeholder predates lookup and has no inference state.
+        manifest = {}
+    previous = json.loads(store.get("retriever") or "null")
+    if previous is None and request.retrieval == "baseline":
+        previous = profile("baseline")  # pre-9.2 and pre-index study checkpoints
+    if previous != profile(request.retrieval) or manifest.get("retriever", previous) != previous:
+        raise ValueError("检索策略或向量模型版本已改变，请新建研究")
+    current = inference_fields(request.retrieval, frozen_graph=frozen_graph).get("inference")
+    saved = store.get("inference")
+    if current is not None and saved is None:
+        raise ValueError("旧检查点未记录本机推理配置，无法核实，请保留原记录并新建研究")
+    recorded = recorded_inference(
+        request.retrieval, {"inference": json.loads(saved)} if saved is not None else {}
+    )
+    if recorded != current or (
+        manifest and recorded_inference(request.retrieval, manifest) != recorded
+    ):
+        raise ValueError("本机推理配置已改变，请恢复原配置或新建研究")
 
 
 def drive_study(
     directory: Path, store: RunStore, request: Request, settings: Settings, client: httpx.Client
 ) -> Run:
+    previous = read_manifest(directory)
+    _check_retrieval(store, request, previous)
+    retrieval_models(request.retrieval, settings.embedding_model_dir, settings.reranker_model_dir)
     redactor = redactor_for(settings)
     trace = Trace(
         directory.name,
@@ -336,7 +486,12 @@ def drive_study(
         "mode": "live",
         "model": settings.llm_model,
         "retrieval": "paper_study",
+        "retriever": profile(request.retrieval),
+        **inference_fields(request.retrieval),
     }
+    if request.paper_study and request.paper_study.procedure_focus:
+        store.put("procedure_policy", PROCEDURE_CONTEXT_POLICY)
+        meta["context_policy"] = PROCEDURE_CONTEXT_POLICY
     write_json(directory / "manifest.json", meta)
     trace.emit("input", "paper_study_started", "开始获取指定论文的原文", once="paper-study")
     with heartbeat(store, trace.started):
@@ -369,6 +524,9 @@ def drive_study(
         return Run(directory.name, directory, report)
 
     corpus = _clean_corpus(corpus, redactor)
+    corpus = corpus.with_retrieval(
+        request.retrieval, settings.embedding_model_dir, settings.reranker_model_dir, study=True
+    )
     assert corpus.pdf_index
     request = request.model_copy(update={"library_ids": tuple(corpus.pdf_index.versions)})
     store.put_many(
@@ -390,21 +548,36 @@ def drive_study(
 
 
 def continue_study(
-    directory: Path, settings: Settings, client: httpx.Client, choices: dict[str, str]
+    directory: Path,
+    settings: Settings,
+    client: httpx.Client,
+    choices: dict[str, str],
+    *,
+    authorized_request: Request | None = None,
+    recheck: Callable[[Path, Report, tuple[Plan, ...]], tuple[StudyCandidate, ...]] | None = None,
 ) -> Run:
     with exclusive_run(directory), closing(RunStore(directory / "run.sqlite3")) as store:
         manifest = read_manifest(directory)
         if "report" not in manifest:
             raise ValueError("研究尚未交付部分报告，请先恢复原运行")
-        request = Request.model_validate_json(store.get("request") or "null")
+        request = recovery_request(directory, store.db, authorized_request)
+        check_recovery_limits(request, settings)
         report = Report.model_validate_json((directory / "report.json").read_bytes())
         if not request.paper_study or not any(p.status == "missing" for p in report.study_papers):
             raise ValueError("该报告没有待补入的指定论文")
+        if (
+            report.question != request.question
+            or report.mode != request.mode
+            or tuple(p.identifier for p in report.study_papers) != request.paper_study.identifiers
+            or report.study_papers != STUDY_RESULTS.validate_json(store.get("study_papers") or "[]")
+        ):
+            raise ValueError("已交付的论文清单与检查点不一致，请核对原研究")
         settings.check_mode("live")
         if json.loads(store.get("model_identity") or "null") != model_identity(settings):
             raise ValueError("继续研究需沿用原模型和服务地址")
         if store.has_unconfirmed_models():
             raise ValueError("原任务有结果未确认的模型请求，已保留现有报告")
+        _check_retrieval(store, request, manifest)
 
         plans = PLANS.validate_json((directory / "plan_versions.json").read_bytes())
         remaining = request.max_tools - store.count("local") - store.count("tool")
@@ -417,7 +590,10 @@ def continue_study(
             raise ValueError("原任务的剩余预算不足以继续全文研究")
 
         library = Library(settings.researchos_data_dir)
-        papers, added = continuation_sources(report.study_papers, library, choices)
+        reviewed = recheck(directory, report, plans) if recheck else None
+        papers, added = continuation_sources(
+            report.study_papers, library, choices, reviewed=reviewed
+        )
         versions = {
             paper.library_id: paper.sha256
             for paper in papers
@@ -437,15 +613,29 @@ def continue_study(
             raise ValueError("研究所需的 PDF 已移除，请恢复相同版本后继续") from None
         if not corpus.pdf_index or corpus.pdf_index.versions != versions:
             raise ValueError("确认的 PDF 已变化，请重新检查原文版本")
+        if reviewed is not None and any(
+            corpus.pdf_index.titles[row.library_id] != row.title
+            for row in reviewed
+            if row.library_id in added
+        ):
+            raise ValueError("已确认的论文标题已变化，请刷新后重新选择")
         corpus = _clean_corpus(corpus, redactor, corpus.pdf_index.titles | original_titles)
-        assert corpus.pdf_index
+        corpus = corpus.with_retrieval(
+            request.retrieval, settings.embedding_model_dir, settings.reranker_model_dir, study=True
+        )
 
         revision = int(store.get("study_revision") or "0") + 1
         plan = None
         if plans:
             # Use the existing research questions and terms to read only the newly added works.
             queries = {
-                task.query.signature: task for item in reversed(plans) for task in item.tasks
+                (
+                    task.query.signature
+                    if request.retrieval in ("baseline", "bm25")
+                    else query_signature(request, task.query)
+                ): task
+                for item in reversed(plans)
+                for task in item.tasks
             }
             tasks = tuple(queries.values())[: min(4, remaining)]
             plan = Plan(
@@ -473,6 +663,11 @@ def continue_study(
                 "study_continuation_plan": plan.model_dump(mode="json") if plan else None,
                 "study_prior_report": report.model_dump(mode="json"),
                 "study_papers": STUDY_RESULTS.dump_python(papers, mode="json"),
+                **(
+                    {"procedure_policy": PROCEDURE_CONTEXT_POLICY}
+                    if request.paper_study and request.paper_study.procedure_focus
+                    else {}
+                ),
                 **_pdf_index_state(corpus),
                 "retriever": profile(request.retrieval),
                 "cancelled": False,
@@ -573,6 +768,8 @@ def resume_run(
     *,
     decision: Decision | None = None,
     client: httpx.Client | None = None,
+    authorized_topic: Request | Literal[False] | None = None,
+    authorized_request: Request | None = None,
 ) -> Run:
     directory = run_directory(runs_dir, run_id)
     database = directory / "run.sqlite3"
@@ -582,7 +779,12 @@ def resume_run(
         saved = store.get("request")
         if not saved:
             raise ValueError("运行尚未保存输入，无法恢复")
-        request = Request.model_validate_json(saved)
+        # Bind mode, permissions and limits under the same lock as the approval.
+        request = recovery_request(directory, store.db, authorized_request)
+        # Older task runners used the topic-specific binding.
+        if authorized_topic is not None and (request.topic_study or authorized_topic):
+            if request != authorized_topic:
+                raise ValueError("主题研究的请求已变化，请重新核对资料来源和预算")
         recorded = json.loads(store.get("approval_decision") or "null")
         if recorded is not None and decision and decision != recorded["value"]:
             raise ValueError("审批已提交，不能改写之前的决定")
@@ -597,6 +799,10 @@ def resume_run(
                 directory,
                 Report.model_validate_json((directory / "report.json").read_bytes()),
             )
+        if request.topic_study and manifest and manifest.get("topic_policy") != TOPIC_POLICY:
+            raise ValueError("主题检索策略已改变，请保留原记录并新建研究")
+        if not store.cancelled():
+            check_recovery_limits(request, settings)
         settings.check_mode(request.mode)
         if request.mode == "live" and json.loads(
             store.get("model_identity") or "null"
@@ -626,27 +832,12 @@ def resume_run(
         if request.retrieval != "baseline" and not (corpus and corpus.is_paper):
             raise ValueError("检查点缺少原论文语料，无法核实检索配置，请新建研究")
         if corpus and corpus.is_paper:
-            previous = json.loads(store.get("retriever") or "null")
-            if previous is None and request.retrieval == "baseline":
-                previous = profile("baseline")  # pre-9.2 checkpoint
-            if previous != profile(request.retrieval):
-                raise ValueError("检索策略或向量模型版本已改变，请新建研究")
-            current = inference_fields(request.retrieval, frozen_graph=not corpus.pdf_index).get(
-                "inference"
-            )
-            saved_inference = store.get("inference")
-            if current is not None and saved_inference is None:
-                raise ValueError("旧检查点未记录本机推理配置，无法核实，请保留原记录并新建研究")
-            recorded_config = recorded_inference(
-                request.retrieval,
-                {"inference": json.loads(saved_inference)} if saved_inference is not None else {},
-            )
-            if recorded_config != current or (
-                manifest and recorded_inference(request.retrieval, manifest) != recorded_config
-            ):
-                raise ValueError("本机推理配置已改变，请恢复原配置或新建研究")
+            _check_retrieval(store, request, manifest, frozen_graph=not corpus.pdf_index)
             corpus = corpus.with_retrieval(
-                request.retrieval, settings.embedding_model_dir, settings.reranker_model_dir
+                request.retrieval,
+                settings.embedding_model_dir,
+                settings.reranker_model_dir,
+                study=bool(request.paper_study),
             )
         preferred = cast(PaperTool, json.loads(store.get("preferred_source") or '"search_arxiv"'))
         context: AbstractContextManager[httpx.Client | None]
@@ -665,7 +856,9 @@ def resume_run(
                 settings=settings,
                 client=transport,
                 preferred=preferred,
-                memory=None if request.library_ids else memory_for(settings),
+                memory=None
+                if request.library_ids or (request.topic_study and not request.remember)
+                else memory_for(settings),
                 redactor=redactor_for(settings),
                 resuming=True,
                 decision=decision,
@@ -680,6 +873,25 @@ def _unconfirmed_verify(store: RunStore) -> bool:
         if event["event_type"] == "semantic_review_unavailable":
             return bool(event["public_summary"] == "unknown_operation")
     return False
+
+
+def _row_context(
+    corpus: LocalCorpus, settings: Settings, trace: Trace, store: RunStore
+) -> RowContext:
+    def read(paper_id: str, version: str) -> bytes | None:
+        try:
+            return Library(settings.researchos_data_dir).pdf(paper_id, version)[1]
+        except (PaperMissing, ValueError, OSError, sqlite3.Error):
+            # Never use a replacement PDF to annotate a pinned excerpt.
+            return None
+
+    def check() -> None:
+        if store.cancelled():
+            raise ModelError("cancelled")
+        if monotonic() >= trace.deadline:
+            raise ModelError("time_budget")
+
+    return RowContext(corpus.documents, read, check=check)
 
 
 def drive(
@@ -743,10 +955,21 @@ def drive(
                 if request.paper_study
                 else None,
                 critic_output_tokens=2400
-                if request.paper_study and request.paper_study.adaptive_revision in (6, 7)
+                if request.paper_study and request.paper_study.adaptive_at_least(6)
                 else 1600,
             )
-            if request.library_ids:
+            if request.topic_study:
+                if corpus is not None:
+                    raise ValueError("主题研究不能使用冻结语料或本机全文")
+                tool_names = request.paper_sources or PAPER_TOOLS
+                selected = policy = TopicAdapter(
+                    chat,
+                    ledger.sources,
+                    tuple(json.loads(store.get("memory_hints") or "[]")),
+                    request,
+                    preferred,
+                )
+            elif request.library_ids:
                 if not corpus or not corpus.pdf_index:
                     raise ValueError("全文索引不可用，无法启动研究")
                 pdf_request = request
@@ -761,6 +984,8 @@ def drive(
                     corpus.pdf_index.titles,
                     has_tables=bool(corpus.pdf_tables),
                 )
+                if selected.procedure_focus and not selected.adaptive:
+                    selected.row_context = _row_context(corpus, settings, trace, store)
             else:
                 selected = LiveAdapter(
                     chat,
@@ -795,8 +1020,16 @@ def drive(
             else "online_papers"
         ),
     }
+    if request.topic_study:
+        meta["topic_policy"] = TOPIC_POLICY
     if request.paper_study:
         meta["library_count"] = len(request.library_ids or ())
+        if request.paper_study.procedure_focus:
+            if store.get("procedure_policy") is None:
+                store.put("procedure_policy", PROCEDURE_CONTEXT_POLICY)
+            meta["context_policy"] = PROCEDURE_CONTEXT_POLICY
+            if not request.paper_study.adaptive:
+                meta["condition_check"] = CONDITION_CHECK_POLICY
         if request.paper_study.adaptive:
             revision = request.paper_study.adaptive_revision or 1
             meta["study_policy"] = f"pdf-adaptive-v{revision}"
@@ -833,6 +1066,18 @@ def drive(
             workflow, saver, legacy_observe=store.get("worker_graph_version") is None
         )
         previous = graph.get_state(config, subgraphs=True) if resuming else None
+        if previous and previous.created_at:
+            prior = previous.values.get("request")
+            if (
+                request.paper_study
+                and request.paper_study.procedure_focus
+                and (not isinstance(prior, Request) or prior.paper_study != request.paper_study)
+            ):
+                raise ValueError("原文选段设置与图检查点不一致，无法恢复")
+            if (request.topic_study or (isinstance(prior, Request) and prior.topic_study)) and (
+                prior != request
+            ):
+                raise ValueError("主题研究的请求与图检查点不一致，无法恢复")
         if study_revision and (continuation := store.get("study_continuation_plan")) != "null":
             if continuation is None or previous is None:
                 raise ValueError("继续研究的原运行检查点缺失")
@@ -1094,10 +1339,12 @@ def publication_metadata(
                 if meta.get("study_policy") == "pdf-adaptive-v4"
                 else CONTEXT_POLICY
             }
-            if comparison
+            if comparison and "context_policy" not in meta
             else {}
         ),
-        "prompt_version": meta["study_policy"]
+        "prompt_version": meta["topic_policy"]
+        if "topic_policy" in meta and chat
+        else meta["study_policy"]
         if "study_policy" in meta and chat
         else COMPARISON_PROMPT_VERSION
         if comparison

@@ -3,17 +3,30 @@ from collections.abc import Callable
 from copy import copy
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Literal, Self, TypedDict, Unpack
 
 from pydantic import Field, TypeAdapter, model_validator
 
 from researchos.contracts import Contract, LibraryID, Retriever, SearchArgs, SerializedURL
 
 if TYPE_CHECKING:
+    from researchos.tools.embedding import Encoder
     from researchos.tools.hybrid import HybridIndex
+    from researchos.tools.reranker import Reranker
 
 TOKEN = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]*|[\u3400-\u9fff]+")
 PAPER_LIMIT = 5
+
+
+class StudyTargets(TypedDict, total=False):
+    """PDF coverage flags shared by BM25 and the neural retrieval modes."""
+
+    native_targets: bool
+    balanced_targets: bool
+    explicit_targets: bool
+    combined_targets: bool
+    scoped_targets: bool
+    mechanism_targets: bool
 
 
 class PDFPage(Contract):
@@ -159,6 +172,18 @@ def default_corpus() -> Path:
     return package.parents[1] / "fixtures" / "synthetic" / "corpus.json"
 
 
+def retrieval_models(
+    mode: Retriever, model_dir: Path | None, reranker_dir: Path | None
+) -> tuple["Encoder | None", "Reranker | None"]:
+    """Check pinned local weights before a run can send a request. No downloads."""
+    from researchos.tools.embedding import local_encoder
+    from researchos.tools.reranker import local_reranker
+
+    encoder = local_encoder(model_dir) if mode in ("embedding", "rrf", "rerank") else None
+    ranker = local_reranker(reranker_dir) if mode == "rerank" else None
+    return encoder, ranker
+
+
 class LocalCorpus:
     def __init__(
         self, documents: list[Fixture], *, check: Callable[[], None] | None = None
@@ -207,12 +232,15 @@ class LocalCorpus:
         return cls(TypeAdapter(list[Fixture]).validate_json(path.read_bytes()))
 
     def with_retrieval(
-        self, mode: Retriever, model_dir: Path | None = None, reranker_dir: Path | None = None
+        self,
+        mode: Retriever,
+        model_dir: Path | None = None,
+        reranker_dir: Path | None = None,
+        *,
+        study: bool = False,
     ) -> Self:
         """Each run owns its vectors, while the immutable source index can be shared."""
-        from researchos.tools.embedding import local_encoder
         from researchos.tools.hybrid import HybridIndex
-        from researchos.tools.reranker import local_reranker
 
         if mode == "baseline" and self.index is None:
             return self
@@ -221,9 +249,10 @@ class LocalCorpus:
         result = copy(self)
         result.index = None
         if mode != "baseline" and not (mode == "bm25" and self.pdf_index):
-            encoder = local_encoder(model_dir) if mode in ("embedding", "rrf", "rerank") else None
-            ranker = local_reranker(reranker_dir) if mode == "rerank" else None
-            result.index = HybridIndex(self.documents, self.pdf_index, mode, encoder, ranker)
+            encoder, ranker = retrieval_models(mode, model_dir, reranker_dir)
+            result.index = HybridIndex(
+                self.documents, self.pdf_index, mode, encoder, ranker, study=study
+            )
         return result
 
     def search(self, query: SearchArgs) -> tuple[Hit, ...]:
@@ -256,15 +285,45 @@ class LocalCorpus:
         return tuple(self._passage_candidates(query)[: min(query.limit, PAPER_LIMIT)])
 
     def search_ranked(
-        self, query: SearchArgs, *, check: Callable[[], None] | None = None
+        self,
+        query: SearchArgs,
+        *,
+        check: Callable[[], None] | None = None,
+        paper_ids: tuple[str, ...] | None = None,
+        study_goal: str = "",
+        focus_goal: str = "",
+        procedure_goal: str = "",
+        **targets: Unpack[StudyTargets],
     ) -> RankedSearch:
         """Retrieve once, retaining only opaque IDs for candidates outside the return limit."""
         from researchos.evidence.ledger import passage_evidence_id
 
         if self.index:
-            return self.index.search(query, check)
+            return self.index.search(
+                query,
+                check,
+                paper_ids=paper_ids,
+                study_goal=study_goal,
+                focus_goal=focus_goal,
+                procedure_goal=procedure_goal,
+                **targets,
+            )
+        if paper_ids is not None and (
+            not self.pdf_index
+            or not paper_ids
+            or not set(paper_ids) <= self.pdf_index.versions.keys()
+        ):
+            raise ValueError("检索范围包含未选中的论文")
         if self.pdf_index:
-            return self.pdf_index.search_ranked(query, check=check)
+            return self.pdf_index.search_ranked(
+                query,
+                check=check,
+                paper_ids=paper_ids,
+                study_goal=study_goal,
+                focus_goal=focus_goal,
+                procedure_goal=procedure_goal,
+                **targets,
+            )
         if not self.is_paper:
             raise ValueError("候选诊断仅支持论文语料")
         candidates = self._passage_candidates(query)

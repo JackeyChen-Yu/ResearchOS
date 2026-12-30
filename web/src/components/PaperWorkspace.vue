@@ -4,11 +4,15 @@ import { ArrowLeft, BookOpen, Download, ExternalLink, FileDown, Paperclip, Trash
 import { api, ApiError, connectionLoaded, pdfHeaders, revisionHeaders, uploadPdf, type LibraryPaper } from '../api'
 import { changes, paperFields as fields, paperLabels, reconcile, validateDraft, type Field } from '../paperEdits'
 import { safeSourceUrl } from '../display'
+import { displayTitle, labeledTitle } from '../libraryIdentity'
 import { forgetExplanations, hasExplanation } from '../pdfExplanation'
 import PdfStructure from './PdfStructure.vue'
 
 const PdfReader = defineAsyncComponent(() => import('./PdfReader.vue'))
-const props = defineProps<{ paper: LibraryPaper; statuses: Record<LibraryPaper['status'], string> }>()
+const props = defineProps<{
+  paper: LibraryPaper; statuses: Record<LibraryPaper['status'], string>; targetError?: string
+  fileLabel?: string; reused?: boolean
+}>()
 const reading = defineModel<boolean>('reading', { required: true })
 const emit = defineEmits<{ update: [paper: LibraryPaper]; removed: [id: string] }>()
 // The parent keys this workspace by paper ID. Progress writes never replace the editor draft.
@@ -20,19 +24,29 @@ const removeFile = ref(false)
 const busy = ref<'download' | 'upload' | 'save' | 'remove' | null>(null)
 const error = ref('')
 const message = ref('')
+const titleInput = ref<HTMLInputElement>()
+const saveError = ref<HTMLElement>()
 const notes = ref<HTMLTextAreaElement>()
 const openReader = ref<HTMLButtonElement>()
 const backToList = ref<HTMLButtonElement>()
 const requestedPage = ref<number>()
 
+function focusReader() {
+  const button = openReader.value
+  if (!button || !button.isConnected) return
+  button.focus({ preventScroll: true })
+  button.scrollIntoView({ block: 'nearest' })
+}
+
 async function setReading(value: boolean, event: MouseEvent) {
   requestedPage.value = undefined
   reading.value = value
-  if (event.detail !== 0) return
-  // Both keyboard-activated controls are replaced when switching views.
+  const narrow = window.matchMedia('(max-width: 900px)').matches
+  if (event.detail !== 0 && !narrow) return
   await nextTick()
-  const target = value ? backToList.value : openReader.value
-  target?.focus()
+  if (!value) return focusReader()
+  backToList.value?.focus()
+  if (narrow) backToList.value?.scrollIntoView({ block: 'start' })
 }
 
 async function openPage(page: number) {
@@ -132,6 +146,15 @@ function resolve(field: Field, useSaved: boolean) {
     fileChanged.value = false
   }
 }
+// The user may have clicked a navigation control far above the editor.
+// Wait for the alert (and any disabled fieldset) to update before focusing.
+async function blockedSave(): Promise<false> {
+  await nextTick()
+  const target = !draft.title.trim() && !missing.value ? titleInput.value : saveError.value
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: 'center' })
+  return false
+}
 async function savePending(): Promise<boolean> {
   if (busy.value) return false
   if (conflicts.value.length) {
@@ -142,9 +165,9 @@ async function savePending(): Promise<boolean> {
     await pageWrites
     return !dirty.value
   }
-  if (missing.value) return false
-  error.value = validateDraft(draft)
-  if (error.value) return false
+  if (missing.value) return blockedSave()
+  error.value = draft.title.trim() ? validateDraft(draft) : '请填写论文标题，修改仍保留在这里。'
+  if (error.value) return blockedSave()
   busy.value = 'save'
   message.value = ''
   try {
@@ -168,7 +191,7 @@ async function savePending(): Promise<boolean> {
     }
   } catch (reason) { showError(reason) }
   finally { busy.value = null }
-  return false
+  return blockedSave()
 }
 function recoveryText() {
   if (!dirty.value && !conflicts.value.length) return []
@@ -179,7 +202,7 @@ function recoveryText() {
     text: key === 'status' ? props.statuses[draft.status] : draft[key],
   }))
 }
-defineExpose({ savePending, recoveryText, editing: computed(() => dirty.value || !!busy.value || !!conflicts.value.length) })
+defineExpose({ savePending, recoveryText, focusReader, editing: computed(() => dirty.value || !!busy.value || !!conflicts.value.length) })
 
 async function obtain(file?: File) {
   if (busy.value || conflicts.value.length || missing.value || (!file && !connectionLoaded.value)) return
@@ -196,6 +219,8 @@ async function obtain(file?: File) {
     emit('update', updated)
     pendingPage.value = undefined
     message.value = 'PDF 已保存到本机'
+    await nextTick()
+    if (document.activeElement === document.body) focusReader()
   } catch (reason) {
     showError(reason)
   } finally { busy.value = null }
@@ -247,7 +272,8 @@ async function remove() {
     <div v-if="reading && paper.has_pdf" class="reader-pane">
       <div class="reader-header">
         <button ref="backToList" class="button compact secondary" @click="setReading(false, $event)"><ArrowLeft :size="15" />返回列表</button>
-        <strong>{{ paper.title }}</strong>
+        <strong>{{ displayTitle(paper.title) }}</strong>
+        <span v-if="fileLabel" class="muted">{{ fileLabel }}</span>
       </div>
       <PdfReader :key="paper.pdf_sha256 ?? paper.id" :paper-id="paper.id" :library-digest="paper.pdf_sha256"
         :initial-page="requestedPage ?? resumePage" :paper-title="paper.title" :inert="!!busy"
@@ -258,12 +284,13 @@ async function remove() {
         <div class="identity">
           <div class="tag-row">
             <span class="tag">{{ statuses[paper.status] }}</span>
+            <span v-if="fileLabel" class="muted">{{ fileLabel }}</span>
             <span v-if="paper.published_at" class="muted">{{ paper.published_at.slice(0, 10) }}</span>
             <a v-if="source" class="text-button" :href="source" target="_blank" rel="noopener noreferrer">
               论文主页 <ExternalLink :size="13" />
             </a>
           </div>
-          <h2>{{ paper.title }}</h2>
+          <h2>{{ displayTitle(paper.title) }}</h2>
           <details v-if="paper.authors && paper.authors.length > 6">
             <summary>{{ paper.authors.slice(0, 3).join('、') }} 等 {{ paper.authors.length }} 位作者</summary>
             <p>{{ paper.authors.join('、') }}</p>
@@ -276,12 +303,14 @@ async function remove() {
             <p>{{ paper.abstract }}</p>
           </details>
         </div>
-        <div v-if="paper.has_pdf" class="files">
+        <p v-if="targetError" class="notice" role="alert">{{ targetError }}请先核对未保存的修改。</p>
+        <div v-else-if="paper.has_pdf" class="files">
           <div class="control-actions">
             <button ref="openReader" class="button compact primary" @click="setReading(true, $event)"><BookOpen :size="15" />阅读 PDF</button>
             <a class="button compact secondary" :href="`${path}/pdf?download=true` + (paper.pdf_sha256 ? '&sha256=' + paper.pdf_sha256 : '')"><FileDown :size="15" />导出 PDF</a>
             <button class="text-button cancel" :disabled="!!busy" @click="askToRemove(true)">移除 PDF</button>
           </div>
+          <span v-if="reused" class="muted" role="status">已打开库中相同的 PDF，未重复导入。</span>
           <span class="muted">本地 PDF · {{ (paper.pdf_bytes / 1048576).toFixed(2) }} MiB · 第 {{ resumePage }} 页<template v-if="pendingPage"> · 正在保存进度…</template></span>
           <PdfStructure v-if="paper.pdf_sha256" :key="paper.pdf_sha256" :path="path" :digest="paper.pdf_sha256" @open-page="openPage" />
         </div>
@@ -301,7 +330,7 @@ async function remove() {
       </template>
       <form @submit.prevent="savePending" @input="message = ''">
         <h2 v-if="reading">精读笔记</h2>
-        <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
+        <p v-if="error" id="paper-edit-error" ref="saveError" class="notice danger" role="alert" tabindex="-1">{{ error }}</p>
         <section v-if="conflicts.length" ref="conflictPanel" class="conflict" role="region"
           tabindex="-1" aria-label="核对修改">
           <h2>核对修改</h2>
@@ -319,7 +348,9 @@ async function remove() {
           </div>
         </section>
         <fieldset :disabled="!!busy">
-          <label>论文标题<input v-model="draft.title" required maxlength="500"></label>
+          <label>论文标题<input ref="titleInput" v-model="draft.title" required maxlength="500"
+            :aria-invalid="error && !draft.title.trim() ? true : undefined"
+            :aria-describedby="error && !draft.title.trim() ? 'paper-edit-error' : undefined"></label>
           <details v-if="!reading" class="byline">
             <summary>{{ draft.authors ? '编辑作者' : '添加作者' }}</summary>
             <label>作者（每行一位）<textarea v-model="draft.authors" rows="3"></textarea></label>
@@ -355,7 +386,7 @@ async function remove() {
     </div>
     <dialog ref="confirmation" class="confirm-dialog" aria-labelledby="remove-heading" @cancel="busy && $event.preventDefault()">
       <h2 id="remove-heading">{{ removeFile ? '移除 PDF？' : '删除这篇论文？' }}</h2>
-      <p class="delete-question">{{ paper.title }}</p>
+      <p class="delete-question">{{ labeledTitle(paper.title, fileLabel) }}</p>
       <p v-if="removeFile">移除论文库中的 PDF 副本，保留论文信息、标签和笔记。</p>
       <p v-else>将永久删除论文库中的记录、PDF 副本和全部笔记。研究报告和原始文件会保留。</p>
       <p v-if="hasExplanation(paper.id)" class="notice">本窗口中这篇论文的解读记录也会清除。已经发出的请求仍可能计费。</p>
@@ -374,6 +405,7 @@ async function remove() {
 .reader-pane { min-width: 0; }
 .reader-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .reader-header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.reader-header .muted { flex-shrink: 0; max-width: 40%; overflow-wrap: anywhere; }
 .editor, form, fieldset, label, .identity, .files { display: grid; gap: 12px; min-width: 0; }
 .conflict, .difference { display: grid; min-width: 0; gap: 8px; }
 .conflict { padding: 12px; background: var(--tint); border-radius: 12px; font-size: 13px; }
@@ -394,7 +426,17 @@ input, select, textarea { min-width: 0; width: 100%; font-weight: 400; }
 input, select { min-height: 38px; padding: 7px 9px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); }
 .reading .editor { padding: 14px; }
 .reading textarea { max-height: 55dvh; }
+@media (max-width: 900px) {
+  .files .button.primary { scroll-margin-block: 16px min(14dvh, 102px); }
+  .reader-header button { scroll-margin-top: 12px; }
+}
 @media (max-width: 1080px) {
   .reading { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .files > .control-actions, .reader-header { gap: 8px; }
+  .files > .control-actions .button, .reader-header .button { padding-inline: 7px; min-height: 44px; }
+  .files > .control-actions .cancel { margin-left: auto; min-height: 44px; padding-inline: 3px; }
+  .identity .tag, .identity .muted { font-size: 12px; }
 }
 </style>

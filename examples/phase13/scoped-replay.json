@@ -1,0 +1,182 @@
+[
+  {
+    "scope": "post_hoc_preselection_only",
+    "excludes": [
+      "actual_model_input",
+      "answer_quality"
+    ],
+    "case": "contrast",
+    "case_sha256": "a1c22405a62c7eee1ae65501f8ef3f40cb04019b7b74cf2deec3b4e86f927467",
+    "report_sha256": "43bc7cae2c5d60939c9937b9b3d48e6538ce835fb5cfb4a16face034ab8f70ea",
+    "audit_sha256": "368b9a2b5306ebf5d65c61047f05226828ca4b2d3847542a053a300938ad9ac8",
+    "inputs_sha256": "24ecda9fe2f2693b60abf39b9cd6a8651dc8423217939adae71535ce329802b1",
+    "targets_sha256": "6a9635d774979b32e04d83bb8fbc70d88b0757cf28147dc3c2f0e129e24c577f",
+    "recorded_queries": 5,
+    "target_count": 10,
+    "targets": [
+      "simclr_positive",
+      "simclr_negatives",
+      "simclr_column",
+      "simclr_result",
+      "simclr_training",
+      "moco_queue",
+      "moco_keys",
+      "moco_training",
+      "moco_result_text",
+      "moco_result_table"
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "cumulative_queries": 4,
+        "limit": 9,
+        "passages": 9,
+        "v15": {
+          "count": 5,
+          "targets": [
+            "simclr_negatives",
+            "simclr_column",
+            "simclr_result",
+            "moco_keys",
+            "moco_training"
+          ],
+          "moco_result_either": false
+        },
+        "v16": {
+          "count": 8,
+          "targets": [
+            "simclr_positive",
+            "simclr_negatives",
+            "simclr_column",
+            "simclr_result",
+            "simclr_training",
+            "moco_queue",
+            "moco_training",
+            "moco_result_table"
+          ],
+          "moco_result_either": true
+        }
+      },
+      {
+        "round": 2,
+        "cumulative_queries": 5,
+        "limit": 9,
+        "passages": 9,
+        "v15": {
+          "count": 5,
+          "targets": [
+            "simclr_negatives",
+            "simclr_column",
+            "simclr_result",
+            "moco_keys",
+            "moco_training"
+          ],
+          "moco_result_either": false
+        },
+        "v16": {
+          "count": 8,
+          "targets": [
+            "simclr_positive",
+            "simclr_negatives",
+            "simclr_column",
+            "simclr_result",
+            "simclr_training",
+            "moco_queue",
+            "moco_training",
+            "moco_result_table"
+          ],
+          "moco_result_either": true
+        }
+      }
+    ]
+  },
+  {
+    "scope": "post_hoc_preselection_only",
+    "excludes": [
+      "actual_model_input",
+      "answer_quality"
+    ],
+    "case": "summary",
+    "case_sha256": "450e0f94479d654cfaa6c46fdfd8aa3f0893bcc573d01560e8a95e4f43aec0b2",
+    "report_sha256": "8dbf56bc1a2072afc1409368c8a453e66ef56cd740d69df5d1f9903334b187d5",
+    "audit_sha256": "17c103ae9f4d33ad565ffedab691734dfe3f767cf48d21f14bc05a54fd2a774c",
+    "inputs_sha256": "9375f9657bff02e0ec5569dd70b59874af5eef0b12a1103f2000c9963a050f79",
+    "targets_sha256": "4bb03797fd5d1b6233302236f6de4553d435509e35eb28e6ba348016ee397174",
+    "recorded_queries": 5,
+    "target_count": 8,
+    "targets": [
+      "method_a",
+      "method_b",
+      "header_a",
+      "row_a",
+      "caption_b",
+      "rows_b",
+      "decoding_a",
+      "decoding_b"
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "cumulative_queries": 4,
+        "limit": 10,
+        "passages": 10,
+        "v15": {
+          "count": 7,
+          "targets": [
+            "method_a",
+            "method_b",
+            "header_a",
+            "row_a",
+            "caption_b",
+            "rows_b",
+            "decoding_a"
+          ]
+        },
+        "v16": {
+          "count": 8,
+          "targets": [
+            "method_a",
+            "method_b",
+            "header_a",
+            "row_a",
+            "caption_b",
+            "rows_b",
+            "decoding_a",
+            "decoding_b"
+          ]
+        }
+      },
+      {
+        "round": 2,
+        "cumulative_queries": 5,
+        "limit": 10,
+        "passages": 10,
+        "v15": {
+          "count": 7,
+          "targets": [
+            "method_a",
+            "method_b",
+            "header_a",
+            "row_a",
+            "caption_b",
+            "rows_b",
+            "decoding_b"
+          ]
+        },
+        "v16": {
+          "count": 8,
+          "targets": [
+            "method_a",
+            "method_b",
+            "header_a",
+            "row_a",
+            "caption_b",
+            "rows_b",
+            "decoding_a",
+            "decoding_b"
+          ]
+        }
+      }
+    ]
+  }
+]

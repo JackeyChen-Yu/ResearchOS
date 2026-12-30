@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
-import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, Minus, NotebookPen, Plus, Search, X } from 'lucide-vue-next'
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Maximize2, Minimize2, Minus, NotebookPen, Plus, Search, X } from 'lucide-vue-next'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url'
 import { usePdfExplanation } from '../pdfExplanation'
 import { connectionLoaded } from '../api'
 import { editingElsewhere, isFindKey, pageNumber, usableKey } from '../findKeys'
 import { anchoredTop } from '../pdfPosition'
-import { passage, plainPageText, searchKey } from '../pdfText'
+import { countPageMatches, passage, searchKey } from '../pdfText'
+import { lookupRuns } from '../formulaMetadata'
 import PdfPage from './PdfPage.vue'
 
 const props = defineProps<{
@@ -33,8 +34,10 @@ const defaultRatio = ref(612 / 792)
 const sizes = reactive(new Map<number, number>())
 const visible = reactive(new Set<number>())
 const nearby = new Set<number>()
-const texts = reactive(new Map<number, string>())
-const text = computed(() => texts.get(page.value) ?? '')
+const texts = reactive(new Map<number, { original: string; folded: number }>())
+const text = computed(() => texts.get(page.value)?.original ?? '')
+const folded = computed(() => texts.get(page.value)?.folded ?? 0)
+const rawDialog = ref<HTMLDialogElement>()
 const rendering = computed(() => !error.value && !texts.has(page.value))
 const selection = shallowRef<{ text: string; page: number } | null>(null)
 const blockedSelection = ref(false)
@@ -310,7 +313,13 @@ const pageBox = ref<HTMLInputElement>()
 const requestedPage = ref('')
 const invalidPage = ref(false)
 const keyword = ref('')
-const matches = ref<number[]>([])
+type MatchPage = { page: number; before: number; count: number }
+const matches = ref<MatchPage[]>([])
+const current = ref<(MatchPage & { local: number })>()
+const hitCount = computed(() => {
+  const last = matches.value.at(-1)
+  return last ? last.before + last.count : 0
+})
 const scanned = ref(0)
 const skipped = ref(0)
 const activeKey = ref('')
@@ -318,8 +327,9 @@ let searchId = 0
 let targetMatch: number | undefined
 
 function scrollMatch() {
-  if (!stage.value || !targetMatch) return
-  const first = sheet(targetMatch)?.querySelector('.match')
+  if (closed || !stage.value || !targetMatch || current.value?.page !== targetMatch ||
+      tool.value !== 'find' || dialog.value?.open || targetMatch !== page.value) return
+  const first = sheet(targetMatch)?.querySelector('.current-match')
   if (!first) return
   const rect = first.getBoundingClientRect()
   const area = stage.value.getBoundingClientRect()
@@ -339,25 +349,51 @@ function revealCitation() {
   // Respect scrolling while the page was rendering. Only move within the target page.
   const initial = Math.min(target.offsetTop, panel.scrollHeight - panel.clientHeight)
   if (Math.abs(panel.scrollTop - initial) > 2) return
-  const top = line.getBoundingClientRect().top - panel.getBoundingClientRect().top
+  const rect = line.getBoundingClientRect()
+  const area = panel.getBoundingClientRect()
+  const top = rect.top - area.top
+  if (rect.left < area.left || rect.right > area.right) panel.scrollLeft += rect.left - area.left - 24
   if (top > panel.clientHeight * 0.75) {
     jump(panel, props.initialPage, Math.min(panel.scrollTop + top - panel.clientHeight / 3,
       target.offsetTop + target.offsetHeight - panel.clientHeight / 2 - 1))
   }
 }
 
-function pageReady(number: number, content: string, marked: boolean) {
-  texts.set(number, content)
+async function returnToCitation() {
+  capture()
+  if (selection.value || blockedSelection.value || !props.expectedDigest || !total.value) return
+  tool.value = undefined
+  resetSearch()
+  await nextTick()
+  if (closed || !stage.value) return
+  const target = props.initialPage
+  // A distant sheet may have been virtualized. In that case pageReady will
+  // recheck uniqueness and reveal the line only if the user hasn't moved.
+  if (!texts.has(target)) located.value = undefined
+  stage.value.scrollLeft = 0
+  scrollToPage(target)
+  stage.value.focus({ preventScroll: true })
+  await nextTick()
+  revealCitation()
+}
+
+function pageReady(number: number, content: string, marked: boolean, hidden: number) {
+  texts.set(number, { original: content, folded: hidden })
   if (props.expectedDigest && props.citation && number === props.initialPage) {
     const first = located.value === undefined
     located.value = marked
     if (first && marked) void nextTick(revealCitation)
   }
+  // A virtualized sheet or a new zoom level may have rebuilt the entire text
+  // layer. Keep the exact occurrence in view unless the reader moved away.
+  if (current.value?.page === number && page.value === number &&
+      stage.value && atJump(stage.value) && !selection.value) targetMatch = number
   if (number === targetMatch) scrollMatch()
 }
 function resetSearch() {
   searchId++
   matches.value = []
+  current.value = undefined
   scanned.value = skipped.value = 0
   targetMatch = undefined
   activeKey.value = ''
@@ -394,7 +430,7 @@ function goToPage() {
 }
 function readerKeys(event: KeyboardEvent) {
   const root = reader.value
-  if (!root || !total.value || !usableKey(event) || root.closest('[inert]')) return
+  if (!root || !total.value || !usableKey(event) || root.closest('[inert]') || rawDialog.value?.open) return
   const modal = root.closest('dialog')
   const target = event.target instanceof Node ? event.target : null
   // A report preview may itself be above a citation drawer. Only its own
@@ -415,15 +451,24 @@ function findEnter(event: KeyboardEvent) {
   if (event.shiftKey && matches.value.length) nextMatch(-1)
   else void find()
 }
-function nextMatch(direction: number) {
-  const hits = matches.value
-  const target = direction > 0
-    ? hits.find(n => n > page.value) ?? hits[0]
-    : [...hits].reverse().find(n => n < page.value) ?? hits[hits.length - 1]
-  if (!target) return
-  targetMatch = target
-  if (target !== page.value) scrollToPage(target)
+function showMatch(hit: MatchPage, local: number) {
+  current.value = { ...hit, local }
+  targetMatch = hit.page
+  if (hit.page !== page.value) scrollToPage(hit.page)
   void nextTick(scrollMatch)
+}
+function nextMatch(direction: 1 | -1, byPage = false) {
+  const hits = matches.value
+  if (!hits.length) return
+  const here = current.value
+  if (!byPage && here?.page === page.value) {
+    const local = here.local + direction
+    if (local >= 0 && local < here.count) return showMatch(here, local)
+  }
+  const target = direction > 0
+    ? hits.find(hit => hit.page > page.value) ?? hits[0]
+    : [...hits].reverse().find(hit => hit.page < page.value) ?? hits[hits.length - 1]
+  showMatch(target, direction > 0 || byPage ? 0 : target.count - 1)
 }
 async function find() {
   const document = pdf.value
@@ -438,11 +483,13 @@ async function find() {
     try {
       const source = await document.getPage(number)
       if (id !== searchId) return
-      const contents = plainPageText(await source.getTextContent())
+      const contents = await source.getTextContent()
       if (id !== searchId) return
-      if (searchKey(contents).includes(key)) {
-        matches.value.push(number)
-        if (matches.value.length === 1 && !dialog.value?.open) nextMatch(1)
+      const count = countPageMatches(lookupRuns(contents).runs, key)
+      if (count) {
+        const hit = { page: number, before: hitCount.value, count }
+        matches.value.push(hit)
+        if (matches.value.length === 1 && !dialog.value?.open && !rawDialog.value?.open) showMatch(hit, 0)
       }
     } catch {
       if (id !== searchId) return
@@ -452,6 +499,12 @@ async function find() {
   }
 }
 
+function showOriginal() {
+  capture()
+  if (folded.value && !selection.value && !blockedSelection.value && window.getSelection()?.isCollapsed !== false) {
+    rawDialog.value?.showModal()
+  }
+}
 const dialog = ref<HTMLDialogElement>()
 const fragment = ref('')
 const fragmentPage = ref(1)
@@ -562,17 +615,22 @@ onBeforeUnmount(() => {
         @input="resetSearch" @keydown.enter="findEnter">
       <button class="text-button" :disabled="!keyword.trim()">查找</button>
       <div class="tools">
-        <button type="button" class="icon-button" aria-label="上一个匹配页" title="上一个匹配页（⇧Enter）"
+        <button type="button" class="icon-button" aria-label="上一处匹配" title="上一处匹配（⇧Enter）"
           :disabled="!matches.length" @click="nextMatch(-1)"><ChevronLeft /></button>
-        <button type="button" class="icon-button" aria-label="下一个匹配页" title="下一个匹配页（Enter）"
+        <button type="button" class="icon-button" aria-label="下一处匹配" title="下一处匹配（Enter）"
           :disabled="!matches.length" @click="nextMatch(1)"><ChevronRight /></button>
+        <button type="button" class="icon-button" aria-label="上一个匹配页" title="上一个匹配页"
+          :disabled="!matches.length" @click="nextMatch(-1, true)"><ChevronsLeft /></button>
+        <button type="button" class="icon-button" aria-label="下一个匹配页" title="下一个匹配页"
+          :disabled="!matches.length" @click="nextMatch(1, true)"><ChevronsRight /></button>
         <button type="button" class="icon-button" aria-label="关闭搜索" title="关闭搜索（Esc）" @click="closeTool()"><X /></button>
       </div>
       <p v-if="scanned" class="muted" role="status" :aria-live="scanned === total ? 'polite' : 'off'">
-        {{ matches.length ? matches.length + ' 页匹配' : scanned === total ? '无匹配页' : '查找中…' }}
+        <span v-if="hitCount" class="hit-count">{{ current ? current.before + current.local + 1 : '–' }} / {{ hitCount }} 处 · {{ matches.length }} 页匹配</span>
+        <span v-else>{{ scanned === total ? '无匹配页' : '查找中…' }}</span>
         <span v-if="scanned < total"> · 已查 {{ scanned }} / {{ total }} 页</span>
         <span v-if="skipped"> · {{ skipped }} 页读取失败</span>
-        <span v-if="matches.length > 1"> · Enter 下一匹配页 · ⇧Enter 上一匹配页</span>
+        <span v-if="hitCount > 1"> · Enter 下一处 · ⇧Enter 上一处</span>
       </p>
     </form>
     <div v-if="!expectedDigest" class="extract">
@@ -593,6 +651,22 @@ onBeforeUnmount(() => {
       <span v-if="located">蓝色标出第 {{ initialPage }} 页引文所在行，可能包含相邻文字。</span>
       <span v-else-if="located === false">第 {{ initialPage }} 页未能唯一定位完整引文，请展开原文片段核对。</span>
       <span v-else>正在定位第 {{ initialPage }} 页引文…</span>
+      <button v-if="expectedDigest && total" class="text-button" type="button"
+        :disabled="!!selection || blockedSelection" @mousedown.prevent @click="returnToCitation">
+        {{ selection || blockedSelection ? '取消选区后返回' : located ? '回到引文' : '回到原页' }}
+      </button>
+    </div>
+    <div v-if="folded" class="extract muted">
+      <span>查找时跳过本页 {{ folded }} 段 LaTeXiT 公式编码。</span>
+      <button type="button" class="text-button" aria-haspopup="dialog" :disabled="!!selection || blockedSelection"
+        :title="selection || blockedSelection ? '请先取消文字选择' : undefined"
+        @mousedown.prevent @click="showOriginal">查看原始文本</button>
+      <dialog ref="rawDialog" class="explain" aria-label="PDF 原始文本" @click.self="rawDialog?.close()">
+        <h2>第 {{ page }} 页原始文本</h2>
+        <p class="muted">包含嵌入的公式编码。公式与排版请核对原页。整页摘录和解读保留这些编码。</p>
+        <pre tabindex="0">{{ text }}</pre>
+        <button class="button secondary compact" type="button" autofocus @click="rawDialog?.close()">关闭原始文本</button>
+      </dialog>
     </div>
     <div ref="stage" class="stage" tabindex="0" aria-label="连续阅读 PDF" :aria-busy="rendering"
       @scroll.passive="followScroll" @pointerdown="selection = null">
@@ -605,6 +679,7 @@ onBeforeUnmount(() => {
           <PdfPage v-if="visible.has(number) && pdf" :engine="engine" :pdf="pdf" :number="number"
             :citation="expectedDigest && number === initialPage ? citation : undefined"
             :width="width" :render-width="renderWidth" :keyword="activeKey" :selected="selection?.page === number"
+            :occurrence="current?.page === number ? current.local : undefined"
             @size="setSize" @ready="pageReady" />
         </div>
       </div>
@@ -668,6 +743,8 @@ onBeforeUnmount(() => {
 .find input { background: var(--field); color: var(--text); height: 30px; min-height: 30px; border: 1px solid var(--edge); border-radius: 7px; padding: 0 8px; }
 .find input { min-width: 100px; flex: 1; font-size: 13px; }
 .find p { width: 100%; }
+.find .tools { margin-left: auto; }
+.hit-count { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
 .extract .tools { gap: 16px; }
 .extract :deep(svg) { width: 15px; height: 15px; }
 .stage { position: relative; overflow: auto; height: clamp(315px, 65dvh, 1000px); background: var(--sidebar); scrollbar-gutter: stable; }
@@ -678,6 +755,7 @@ onBeforeUnmount(() => {
 .explain::backdrop { background: #10182880; }
 .explain[open], .explain form { display: grid; gap: 14px; font-size: 14px; }
 .explain textarea { min-height: 85px; }
+.explain pre { max-height: 48dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); border-radius: 8px; padding: 10px; margin: 0; }
 .explain summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .explain details p, .answer { white-space: pre-wrap; }
 .explain details p { max-height: 24dvh; overflow: auto; margin-top: 8px; padding: 10px; background: var(--field); border-radius: 8px; }

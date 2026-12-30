@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { api } from '../api'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { api, ApiError } from '../api'
+import { usableKey } from '../findKeys'
 
 interface TableSummary {
   index: number
@@ -40,6 +41,38 @@ const pending = ref<'read' | 'parse' | 'table'>()
 const error = ref('')
 const query = ref('')
 const selected = ref<{ item: TableSummary } & TableDetail>()
+const field = ref<HTMLInputElement>()
+const summary = ref<HTMLElement>()
+const matchedQuery = ref<string>()
+const current = computed(() => matchedQuery.value === query.value.trim())
+const retry = ref<TableSummary | 'read'>()
+let activeRead: AbortController | undefined
+
+// Only GETs are interruptible. Local parsing can still finish after navigation.
+function cancelRead() {
+  activeRead?.abort()
+  activeRead = undefined
+  if (pending.value !== 'parse') pending.value = undefined
+}
+function stop(event?: KeyboardEvent) {
+  if (!activeRead || (event && !usableKey(event))) return
+  event?.preventDefault()
+  cancelRead()
+  const target = field.value ?? summary.value
+  target?.focus()
+}
+function invalidate() {
+  cancelRead()
+  selected.value = undefined
+  retry.value = undefined
+  error.value = ''
+}
+function changeQuery() {
+  invalidate()
+  matchedQuery.value = undefined
+}
+watch(query, changeQuery, { flush: 'sync' })
+onBeforeUnmount(cancelRead)
 
 const displayRows = computed(() => {
   const data = selected.value?.data
@@ -68,50 +101,57 @@ const displayRows = computed(() => {
   return rows
 })
 
-async function load(action: 'read' | 'parse') {
+async function load(action: 'read' | 'parse' | TableSummary) {
   if (pending.value) return
-  pending.value = action
-  error.value = ''
-  selected.value = undefined
-  const search = encodeURIComponent(query.value.trim())
+  if (typeof action === 'object' && !current.value) return
+  invalidate()
+  pending.value = typeof action === 'object' ? 'table' : action
+  const search = action === 'parse' ? '' : query.value.trim()
+  const controller = action === 'parse' ? undefined : new AbortController()
+  activeRead = controller
+  const options = { signal: controller?.signal, cache: 'no-store' } as const
   try {
-    status.value = action === 'parse'
-      ? await api<Status>(`${base}?${version}`, { method: 'POST' })
-      : await api<Status>(`${base}?${version}&query=${search}`)
+    if (typeof action === 'object') {
+      const detail = await api<TableDetail>(`${base}/table/${action.index}?${version}`, options)
+      if (!controller?.signal.aborted) selected.value = { item: action, ...detail }
+    } else {
+      matchedQuery.value = undefined
+      const result = action === 'parse'
+        ? await api<Status>(`${base}?${version}`, { method: 'POST' })
+        : await api<Status>(`${base}?${version}&query=${encodeURIComponent(search)}`, options)
+      if (controller?.signal.aborted) return
+      status.value = result
+      matchedQuery.value = search
+    }
   } catch (reason) {
-    error.value = (reason as Error).message
+    if (controller?.signal.aborted) return
+    if (reason instanceof ApiError && [404, 409].includes(reason.status)) status.value = undefined
+    error.value = reason instanceof ApiError ? reason.message : '暂时无法连接本机服务。'
+    if (action !== 'parse') retry.value = status.value ? action : 'read'
   } finally {
-    pending.value = undefined
+    if (!controller?.signal.aborted) {
+      activeRead = undefined
+      pending.value = undefined
+    }
   }
 }
 
 function toggle(event: Event) {
-  if ((event.currentTarget as HTMLDetailsElement).open && !status.value) void load('read')
-}
-
-async function readTable(item: TableSummary) {
-  if (pending.value) return
-  pending.value = 'table'
-  error.value = ''
-  selected.value = undefined
-  try {
-    const detail = await api<TableDetail>(`${base}/table/${item.index}?${version}`)
-    selected.value = { item, ...detail }
-  } catch (reason) {
-    error.value = (reason as Error).message
-  } finally {
-    pending.value = undefined
-  }
+  if (!(event.currentTarget as HTMLDetailsElement).open) cancelRead()
+  else if (!status.value) void load('read')
 }
 </script>
 
 <template>
-  <details class="pdf-structure" @toggle="toggle">
-    <summary>结构化解析</summary>
+  <details class="pdf-structure" @toggle="toggle" @keydown.esc="stop">
+    <summary ref="summary">结构化解析</summary>
     <div class="structure-content">
-      <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
+      <p v-if="error" class="notice danger" role="alert">{{ error }}
+        <button v-if="retry" type="button" class="text-button" @click="load(retry)">重试</button>
+      </p>
       <p v-if="pending" class="muted" role="status">
         {{ pending === 'parse' ? '正在本机读取文字、版面和表格…' : '正在读取结构化结果…' }}
+        <button v-if="pending !== 'parse'" type="button" class="text-button" aria-keyshortcuts="Escape" @click="stop()">取消读取</button>
       </p>
       <template v-if="status?.result">
         <div class="control-actions">
@@ -124,13 +164,15 @@ async function readTable(item: TableSummary) {
         </p>
         <template v-if="status.result.table_count">
           <form class="structure-search" @submit.prevent="load('read')">
-            <input v-model="query" aria-label="查找表格内容" placeholder="输入表题、指标或数值" maxlength="100">
+            <input ref="field" v-model="query" type="search" aria-label="查找表格内容" @compositionstart="changeQuery"
+              placeholder="输入表题、指标或数值" maxlength="100">
             <button class="button compact secondary" :disabled="!!pending">查找表格</button>
           </form>
-          <p v-if="!status.result.tables.length" class="muted" role="status">没有匹配的表格。</p>
-          <ul v-else class="structure-tables" aria-label="解析出的表格">
+          <p v-if="!current && !pending && !error" class="muted" role="status">按回车键查找，留空可查看全部表格。</p>
+          <p v-else-if="current && !status.result.tables.length" class="muted" role="status">没有匹配的表格。</p>
+          <ul v-else-if="current" class="structure-tables" aria-label="解析出的表格">
             <li v-for="item in status.result.tables" :key="item.index">
-              <button class="text-button table-title" :disabled="!!pending" @click="readTable(item)">
+              <button class="text-button table-title" :disabled="!!pending" @click="load(item)">
                 {{ item.caption || `表格 ${item.index}` }}
               </button>
               <button v-for="page in item.pages" :key="page" class="button compact secondary"
@@ -169,6 +211,7 @@ async function readTable(item: TableSummary) {
         <button class="button compact secondary parse-button" :disabled="!!pending" @click="load('parse')">在本机解析</button>
       </template>
       <p v-else-if="status" class="muted">本机尚未配置 Docling 和模型权重。</p>
+      <button v-else-if="!pending && !error" type="button" class="text-button" @click="load('read')">读取结构化结果</button>
     </div>
   </details>
 </template>

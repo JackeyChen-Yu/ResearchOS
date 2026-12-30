@@ -14,20 +14,28 @@ from researchos.contracts import (
     Claim,
     Event,
     Evidence,
+    Gap,
     Plan,
     Report,
     ReportDraft,
     Request,
     Review,
     SearchArgs,
+    SearchIntent,
     Section,
     StopReason,
     StudyAction,
     Task,
     TaskResult,
 )
-from researchos.evidence.ledger import Ledger
+from researchos.evidence.display_labels import display_title, duplicated_titles
+from researchos.evidence.ledger import Ledger, canonical_url
+from researchos.evidence.numeric_consistency import numeric_conflicts
+from researchos.evidence.paired_metrics import swapped_claims
+from researchos.evidence.percent_claims import percent_gaps
 from researchos.evidence.report import (
+    TABLE_NOTE,
+    append_limitation,
     cited_claims_digest,
     claims,
     comparison_table,
@@ -35,8 +43,11 @@ from researchos.evidence.report import (
     invalid_claims,
     references,
 )
+from researchos.evidence.study_provenance import attribution_gaps
 from researchos.graph.researcher import Job, Outcome, PaperPolicy, Researcher
+from researchos.graph.study_evidence import excerpt_gaps, reviewed_priority
 from researchos.providers.chat import ModelError, operation_scope
+from researchos.providers.claim_revision import revision_for
 from researchos.providers.library import LibraryAdapter
 from researchos.providers.offline import ResearchAdapter
 from researchos.providers.papers import (
@@ -46,16 +57,29 @@ from researchos.providers.papers import (
     StudySemanticReview,
 )
 from researchos.providers.strategies import fixed_query
+from researchos.providers.study_repair import novel_additions
+from researchos.providers.topic import TopicAdapter
 from researchos.retrieval import DraftStep, search_steps
 from researchos.storage import Trace
 from researchos.tools.hybrid import query_signature
 from researchos.tools.local import LocalCorpus
+from researchos.tools.method_context import method_context
 from researchos.tools.papers import PaperTools
 from researchos.tools.pdf_index import (
+    focus_context_priorities,
     pdf_context_limit,
+    retain_split_tables,
     select_pdf_evidence,
     study_context_priorities,
+    window_context_limit,
 )
+from researchos.tools.procedure import (
+    METHOD_HITS,
+    METHOD_MIN_CONTEXT,
+    STANDARD_HITS,
+    study_query_limit,
+)
+from researchos.tools.result_rows import named_result
 
 
 def merge_outcomes(left: dict[str, Outcome], right: dict[str, Outcome]) -> dict[str, Outcome]:
@@ -72,6 +96,7 @@ class State(TypedDict, total=False):
     evidence_ids: tuple[str, ...]
     queries: tuple[SearchArgs, ...]
     reviews: tuple[Review, ...]
+    topic_supplement_failure: str
     shared_review: Review
     shared_review_error: StopReason | None
     jobs: tuple[Job, ...]
@@ -92,6 +117,70 @@ class State(TypedDict, total=False):
     prior_verified: ReportDraft
     study_unresolved: tuple[str, ...]
     prior_study_unresolved: tuple[str, ...]
+    correction_failed: bool
+
+
+def resolve_supplement_query(
+    request: Request, gap: Gap, action: StudyAction | None = None
+) -> tuple[SearchArgs, tuple[str, ...] | None]:
+    """Resolve the exact approved depth and PDF scope before deduplication."""
+    scope = action.library_ids if action and action.kind == "search" else None
+    query = gap.suggested_query
+    study = request.paper_study
+    if (
+        scope is None
+        and request.library_ids
+        and study
+        and not study.adaptive
+        and (
+            query.limit >= METHOD_HITS
+            or (query.limit == STANDARD_HITS and named_result(gap.description, query.terms))
+        )
+        and study_query_limit(
+            gap.description,
+            query.terms,
+            enabled=study.procedure_focus,
+            context=study.max_context_tokens,
+        )
+        == METHOD_HITS
+    ):
+        scope = request.library_ids
+        query = query.model_copy(update={"limit": min(METHOD_HITS, query.limit)})
+    return query, scope
+
+
+def _can_expand_query(
+    state: State, gap: Gap, action: StudyAction | None, planned: Task | None = None
+) -> bool:
+    """A full standard result can justify one explicit, deeper method search."""
+    if action is not None:
+        return False
+    request = state["request"]
+    query, scope = resolve_supplement_query(request, gap, action)
+    if not scope or query.limit != METHOD_HITS:
+        return False
+    if planned and (
+        planned.query != query
+        or planned.library_ids != scope
+        or planned.objective != gap.description
+    ):
+        return False
+    signature = query_signature(request, query)
+    if any(
+        q.limit != STANDARD_HITS and query_signature(request, q) == signature
+        for q in state.get("queries", ())
+    ):
+        return False
+    return any(
+        task.query.limit == STANDARD_HITS
+        and (task.library_ids or request.library_ids) == scope
+        and query_signature(request, task.query) == signature
+        and (result := state["results"].get(task.id)) is not None
+        and result.status == "completed"
+        and len(result.evidence_ids) == STANDARD_HITS
+        for plan in state["plans"]
+        for task in plan.tasks
+    )
 
 
 def repair_study_coverage(state: State) -> bool:
@@ -99,7 +188,7 @@ def repair_study_coverage(state: State) -> bool:
     reviews = state.get("reviews", ())
     return bool(
         study
-        and study.adaptive_revision in (5, 6, 7)
+        and study.adaptive_at_least(5)
         and state.get("study_unresolved")
         and state.get("stop_reason") == "evidence_sufficient"
         and reviews
@@ -159,7 +248,16 @@ class Workflow:
             corpus=corpus,
             tools=paper_tools,
             policy=paper_policy,
-            study_evidence_targets=bool(study and study.adaptive_revision == 7),
+            study_evidence_targets=bool(study and study.adaptive_at_least(7)),
+            native_targets=bool(study and study.adaptive_at_least(8)),
+            balanced_targets=bool(study and study.adaptive_at_least(9)),
+            explicit_targets=bool(study and study.adaptive_at_least(12)),
+            combined_targets=bool(study and study.adaptive_at_least(13)),
+            scoped_targets=bool(study and study.adaptive_at_least(16)),
+            mechanism_targets=bool(study and study.adaptive_at_least(17)),
+            evidence_focus=bool(study and study.evidence_focus),
+            procedure_focus=bool(study and study.procedure_focus),
+            procedure_context_tokens=study.max_context_tokens if study else None,
         )
         self.live_adapter = adapter if isinstance(adapter, LiveAdapter) else None
 
@@ -182,7 +280,8 @@ class Workflow:
         if not state["request"].library_ids:
             return entries
         # More recent gap searches break ties, without comparing raw BM25 scores across tasks.
-        limit = limit or pdf_context_limit(len(state["request"].library_ids))
+        paper_count = len(state["request"].library_ids)
+        explicit_limit = limit is not None
         tasks = [
             (task, result)
             for plan in reversed(state["plans"])
@@ -190,20 +289,57 @@ class Workflow:
             if (result := state["results"].get(task.id))
         ]
         study = state["request"].paper_study
-        adaptive = bool(study and study.adaptive_revision in (4, 5, 6, 7))
+        adaptive = bool(study and study.adaptive_at_least(4))
         preferred = (
             study_context_priorities(
                 entries,
                 tasks,
                 structured_only=not adaptive,
-                prefer_requirements=bool(study and study.adaptive_revision == 7),
+                prefer_requirements=bool(study and study.adaptive_at_least(7)),
+                native_targets=bool(study and study.adaptive_at_least(8)),
+                balanced_targets=bool(study and study.adaptive_at_least(9)),
+                explicit_targets=bool(study and study.adaptive_at_least(12)),
+                combined_targets=bool(study and study.adaptive_at_least(13)),
+                scoped_targets=bool(study and study.adaptive_at_least(16)),
+                mechanism_targets=bool(study and study.adaptive_at_least(17)),
             )
             if adaptive or any(item.locator.table_index is not None for item in entries)
             else ()
         )
-        return select_pdf_evidence(
-            entries, [result for _, result in tasks], limit, preferred=preferred
-        )
+        results = [result for _, result in tasks]
+        if study and study.adaptive_at_least(14) and study.max_context_tokens is not None:
+            preferred, capacity = retain_split_tables(
+                state["request"].question, entries, results, preferred, paper_count
+            )
+            if limit is None:
+                limit = capacity
+        if limit is None:
+            limit = (
+                window_context_limit(paper_count, entries, preferred)
+                if study and study.adaptive_at_least(12) and study.max_context_tokens is not None
+                else pdf_context_limit(paper_count)
+            )
+        if study and study.evidence_focus:
+            latest = (
+                {task.id for task in state["plans"][-1].tasks} if len(state["plans"]) > 1 else set()
+            )
+            preferred = focus_context_priorities(entries, tasks, latest, preferred)
+        if (
+            study
+            and study.procedure_focus
+            and not explicit_limit
+            and (study.max_context_tokens or 0) >= METHOD_MIN_CONTEXT
+        ):
+            preferred, limit = method_context(
+                entries,
+                tasks,
+                preferred,
+                limit,
+                paper_count=paper_count,
+                plans=state["plans"],
+                reviews=state.get("reviews", ()),
+            )
+        return select_pdf_evidence(entries, results, limit, preferred=preferred)
 
     def study_progress(self, state: State) -> list[dict[str, object]]:
         assert isinstance(self.adapter, LibraryAdapter)
@@ -285,7 +421,9 @@ class Workflow:
             occupied = state["results"]
             while task_id in occupied:
                 task_id += "-next"
-            action = state.get("study_action")
+            query, scope = resolve_supplement_query(
+                state["request"], gap, state.get("study_action")
+            )
             task = Task(
                 id=task_id,
                 objective=gap.description,
@@ -293,8 +431,11 @@ class Workflow:
                 allowed_tools=(state["request"].paper_sources or PAPER_TOOLS)
                 if state["request"].mode != "offline" and not state["request"].library_ids
                 else ("search_local",),
-                query=gap.suggested_query,
-                library_ids=action.library_ids if action and action.kind == "search" else None,
+                query=query,
+                search_intent=cast(SearchIntent, gap.evidence_type)
+                if state["request"].topic_study
+                else None,
+                library_ids=scope,
             )
             plan = Plan(version=len(plans) + 1, tasks=(task,), gap_id=gap.gap_id)
         self.trace.emit(
@@ -331,12 +472,15 @@ class Workflow:
             for task in plan.tasks
             if task.library_ids and task.id in results and results[task.id].status != "skipped"
         }
-        current = state["plans"][-1].tasks
+        plan = state["plans"][-1]
+        current = plan.tasks
+        reviews = state.get("reviews", ())
+        gap = reviews[-1].gap if plan.gap_id is not None and reviews else None
         pending = {task.id: task for task in current if task.id not in results}
         jobs: list[Job] = []
         remaining = max(0, request.max_tools - self.tool_count(state))
         model_slots = len(current)
-        if self.live_adapter and self.worker.policy:
+        if self.live_adapter and self.worker.policy and not request.topic_study:
             chat = self.live_adapter.chat
             model_slots = max(0, chat.remaining_calls() - chat.reserve_for_later("researcher"))
             # Reserve one search + re-review for an actionable gap. Apply the
@@ -383,7 +527,13 @@ class Workflow:
                 if task.library_ids
                 else query_signature(request, task.query) in seen_queries
             ):
-                reason = "equivalent_query"
+                if not (
+                    gap
+                    and gap.gap_id == plan.gap_id
+                    and len(current) == 1
+                    and _can_expand_query(state, gap, state.get("study_action"), task)
+                ):
+                    reason = "equivalent_query"
             if reason:
                 results[task.id] = TaskResult(task_id=task.id, status="skipped", reason=reason)
                 self.trace.emit("scheduler", "task_skipped", reason, task_id=task.id)
@@ -409,6 +559,14 @@ class Workflow:
             )
         if jobs:
             if self.worker.corpus is None:
+                if request.topic_study and self.live_adapter:
+                    # Protect unstarted intents under serial execution and one
+                    # follow-up if the critic and final report still fit.
+                    reserve = int(
+                        len(state["plans"]) < request.max_rounds
+                        and self.live_adapter.chat.remaining_calls() >= 4
+                    )
+                    remaining = max(len(jobs), remaining - len(pending) - reserve)
                 # Give each ready worker a first attempt before dividing any retry capacity.
                 share, extra = divmod(remaining, len(jobs))
                 jobs = [
@@ -437,9 +595,13 @@ class Workflow:
                 else self.ledger.register(task_id, hit.document)
                 for hit in outcome.hits
             ]
+            sources = []
             for paper in outcome.papers:
                 if (key := self.ledger.register_paper(task_id, paper)) is not None:
                     ids.append(key)
+                if state["request"].topic_study:
+                    alias = "url:" + canonical_url(str(paper.canonical_url))
+                    sources.append(self.ledger.aliases[alias])
             evidence_ids.update(ids)
             status: Literal["completed", "empty", "failed", "skipped"]
             if outcome.error == "blocked_by_unconfirmed":
@@ -453,6 +615,7 @@ class Workflow:
                 status=status,
                 reason=outcome.error,
                 evidence_ids=tuple(dict.fromkeys(ids)),
+                source_ids=tuple(dict.fromkeys(sources)),
                 relevance_ranks=tuple(
                     h.relevance_rank for h in outcome.hits if h.relevance_rank is not None
                 ),
@@ -464,6 +627,7 @@ class Workflow:
                 task_id=task_id,
                 details={
                     "evidence_ids": ids,
+                    **({"source_ids": results[task_id].source_ids} if sources else {}),
                     "error_code": outcome.error,
                     "source_count": len(set(self.ledger.work_by_source.values())),
                 },
@@ -526,10 +690,105 @@ class Workflow:
             return "critic_unconfirmed"
         return None
 
+    def topic_stop_without_evidence(self, state: State) -> StopReason | None:
+        """Without abstracts, review only if a lead and a funded follow-up remain."""
+        request = state["request"]
+        plans = state["plans"]
+        latest = [state["results"][task.id] for task in plans[-1].tasks]
+        if self.cancelled() or any(item.reason == "cancelled" for item in latest):
+            return "cancelled"
+        if self.time_left(state) <= 0 or any(item.reason == "time_budget" for item in latest):
+            return "time_budget"
+        if not self.ledger.leads() or all(row.status in ("failed", "skipped") for row in latest):
+            return "insufficient_evidence"
+        if self.tool_count(state) >= request.max_tools:
+            return "tool_budget"
+        if len(plans) >= request.max_rounds:
+            return "round_limit"
+        # Keep the next review, writing and verification available. A journaled
+        # review can already have spent its slot before a checkpoint interruption.
+        if self.live_adapter and self.live_adapter.chat.remaining_calls() < 4:
+            if not (
+                self.trace.store
+                and self.trace.store.model_attempts(f"critic:{len(plans)}", "critic")
+            ):
+                return "model_budget"
+        return None
+
+    def topic_failed_supplement(self, state: State, evidence: tuple[Evidence, ...]) -> State | None:
+        """A failed search cannot close the gap or change the previous assessment."""
+        plans = state["plans"]
+        reviews = state.get("reviews", ())
+        last = plans[-1]
+        if not reviews or len(reviews) != len(plans) - 1 or not last.gap_id:
+            return None
+        prior = reviews[-1]
+        assessed = set(prior.support_ids + prior.counter_ids)
+        if (
+            not prior.gap
+            or prior.gap.gap_id != last.gap_id
+            or not prior.summary
+            or prior.verdict == "supported"
+            or prior.stop_recommendation
+            or not assessed
+            or not assessed <= {item.evidence_id for item in evidence}
+        ):
+            return None
+        latest = [state["results"][task.id] for task in last.tasks]
+        if any(row.status != "failed" or row.evidence_ids or row.source_ids for row in latest):
+            return None
+        # If an interrupted step already has a journaled model response, replay it.
+        if self.trace.store and self.trace.store.model_attempts(f"critic:{len(plans)}", "critic"):
+            return None
+        errors = sorted({row.reason or "unknown_error" for row in latest})
+        request = state["request"]
+        stop: StopReason = "no_new_strategy"
+        if self.cancelled() or "cancelled" in errors:
+            stop = "cancelled"
+        elif self.time_left(state) <= 0 or "time_budget" in errors:
+            stop = "time_budget"
+        elif self.tool_count(state) >= request.max_tools or "tool_budget" in errors:
+            stop = "tool_budget"
+        elif len(plans) >= request.max_rounds:
+            stop = "round_limit"
+        message = (
+            f"No new abstracts were available after the follow-up search ({', '.join(errors)}). "
+            "The previously identified evidence gap remains open."
+            if request.report_language == "en"
+            else f"补检未取得新增摘要。{self.topic_errors(errors)}。上一轮的证据缺口仍未解决。"
+        )
+        self.trace.emit(
+            "critic",
+            "route_selected",
+            "补检未取得新增摘要，沿用上轮审查，保留证据缺口",
+            details={
+                "stop_reason": stop,
+                "review_skipped": True,
+                "reused_review_round": len(reviews),
+                "gap_id": last.gap_id,
+                "error_codes": errors,
+            },
+            once=f"topic-failed-supplement:{len(plans)}",
+        )
+        return {"stop_reason": stop, "topic_supplement_failure": message}
+
     def critic(self, state: State) -> State:
         evidence = self.evidence(state)
         request = state["request"]
         review_error = self.unconfirmed_stage(state)
+        if request.topic_study and evidence and not review_error:
+            if reused := self.topic_failed_supplement(state, evidence):
+                return reused
+        if request.topic_study and not evidence and not review_error:
+            if reason := self.topic_stop_without_evidence(state):
+                self.trace.emit(
+                    "critic",
+                    "route_selected",
+                    reason,
+                    details={"review_skipped": True, "source_count": len(self.ledger.leads())},
+                    once=f"empty-topic:{len(state['plans'])}",
+                )
+                return {"stop_reason": reason, "reviews": state.get("reviews", ())}
         adaptive = isinstance(self.adapter, LibraryAdapter) and self.adapter.adaptive
         adaptive_v2 = isinstance(self.adapter, LibraryAdapter) and self.adapter.adaptive_v2
         action: StudyAction | None = None
@@ -591,9 +850,12 @@ class Workflow:
                             tuple(item.evidence_id for item in evidence),
                             self.study_progress(state),
                             goals=self.study_goals(state)
-                            if request.paper_study
-                            and request.paper_study.adaptive_revision in (6, 7)
+                            if request.paper_study and request.paper_study.adaptive_at_least(6)
                             else None,
+                        )
+                    elif isinstance(self.adapter, TopicAdapter):
+                        review = self.adapter.review_topic(
+                            evidence, state["plans"], state["results"], self.tool_count(state)
                         )
                     else:
                         review = self.adapter.review(request.question, evidence)
@@ -703,15 +965,16 @@ class Workflow:
                 if action and action.library_ids
                 else query_signature(request, review.gap.suggested_query)
                 in {query_signature(request, query) for query in state.get("queries", ())}
+                and not _can_expand_query(state, review.gap, action)
             )
         ):
             stop = "no_new_strategy"
         elif len(state["plans"]) >= request.max_rounds:
             stop = "round_limit"
         elif self.live_adapter and self.live_adapter.chat.remaining_calls() < (
-            3 if request.library_ids else 4
+            3 if request.library_ids or request.topic_study else 4
         ):
-            # Never start a new plan without selection, review, writing and verification.
+            # PDF and topic actions already contain the exact query, no model selection needed.
             stop = "model_budget"
         else:
             stop = None
@@ -918,6 +1181,47 @@ class Workflow:
             ),
         }
 
+    @staticmethod
+    def topic_errors(errors: list[str]) -> str:
+        explanations = {
+            "timeout": "检索超时",
+            "http_429": "来源限流",
+            "unknown_operation": "检索请求结果未确认",
+            "connection_error": "连接失败",
+            "provider_disabled": "来源已停用",
+        }
+        return "、".join(f"{explanations.get(code, '检索异常')}（{code}）" for code in errors)
+
+    def topic_limitation(self, state: State) -> State:
+        # Keep tool failures distinct from confirmed empty searches. These are
+        # execution facts only, so no model output or semantic review is recorded.
+        results = state["results"].values()
+        leads = len(self.ledger.leads())
+        if leads:
+            message = f"仅取得 {leads} 条论文题录，没有可引用的摘要。"
+        elif any(row.status == "empty" for row in results):
+            message = "成功返回的检索结果中没有符合条件的论文。"
+        else:
+            message = "论文检索未成功，未取得可引用的摘要。"
+        errors = sorted({row.reason for row in results if row.status == "failed" and row.reason})
+        if errors:
+            message += self.topic_errors(errors) + "。"
+        message += "未调用模型写作或核验，无法据此得出研究结论。"
+        self.trace.emit(
+            "writer",
+            "report_drafted",
+            "没有可引用的摘要，仅整理本地检索记录",
+            details={"model_skipped": True, "error_codes": errors, "source_count": leads},
+            once="topic-limitation",
+        )
+        return {
+            "draft": ReportDraft(
+                limitations=(Claim(claim_id="topic-retrieval", kind="limitation", text=message),)
+            ),
+            "writer_input": (),
+            "repairs": 0,
+        }
+
     def writer(self, state: State) -> State:
         feedback = tuple(
             f"{claim_id}: {error}" for claim_id, error in state.get("invalid", {}).items()
@@ -926,9 +1230,17 @@ class Workflow:
             feedback += (issue,)
         writer_error = None
         evidence = self.evidence(state)
+        if state["request"].topic_study and not evidence:
+            return self.topic_limitation(state)
         review = state["reviews"][-1]
+        if note := state.get("topic_supplement_failure"):
+            # Preserve reviews.jsonl as the actual model record. Only the
+            # writer's context carries the subsequent tool outcome.
+            review = review.model_copy(
+                update={"stop_recommendation": True, "summary": f"{note}\n{review.summary}"}
+            )
         study = state["request"].paper_study
-        if study and study.adaptive_revision in (4, 5, 6, 7) and review.counter_ids:
+        if study and study.adaptive_at_least(4) and review.counter_ids:
             evidence = self.ledger.independent(
                 tuple(
                     dict.fromkeys(
@@ -960,17 +1272,41 @@ class Workflow:
                     )
         repairing = bool(feedback) or repair_study_coverage(state)
         repairs = state.get("repairs", 0) + repairing
+        correcting = False
         prior = (
             state.get("prior_verified")
-            if repairing and study and study.adaptive_revision in (5, 6, 7)
+            if repairing and study and study.adaptive_at_least(5)
             else None
         )
         try:
             with operation_scope(f"writer:{len(state['plans'])}:{repairs}"):
                 question = state["request"].question
+                corrected = None
                 if (
+                    repairing
+                    and study
+                    and not study.adaptive
+                    and isinstance(self.adapter, LibraryAdapter)
+                    and state.get("semantic_reviews")
+                    and state.get("writer_input")
+                    and not state.get("comparison_issue")
+                    and not state.get("writer_error")
+                    and (
+                        revision := revision_for(
+                            state["draft"], state["invalid"], state["semantic_reviews"][-1]
+                        )
+                    )
+                ):
+                    previous = tuple(self.ledger.evidence[key] for key in state["writer_input"])
+                    correcting = True
+                    corrected = self.adapter.correct_claims(question, previous, revision)
+                    if corrected is None:
+                        correcting = False
+                if corrected is not None:
+                    draft = corrected
+                elif (
                     study
-                    and study.adaptive_revision in (6, 7)
+                    and study.adaptive_at_least(6)
                     and isinstance(self.adapter, LibraryAdapter)
                 ):
                     goals = self.study_goals(state)
@@ -993,15 +1329,37 @@ class Workflow:
                             )
                         )
                     )
-                    evidence = self.ledger.independent(
-                        tuple(
-                            dict.fromkeys(
-                                (
-                                    *priority,
-                                    *(item.evidence_id for item in evidence),
+                    if study.adaptive_at_least(15) and self.adapter.focused:
+                        returned = self.ledger.independent(state.get("evidence_ids", ()))
+                        if study.adaptive_at_least(16) and study.max_context_tokens is not None:
+                            # The critic may cite one half of a relation, e.g. the equation
+                            # but not its definition. Consider the scoped task shortlist
+                            # before generic support. Counterexamples still come first.
+                            scope = self.evidence(state, 5 * len(self.adapter.selected))
+                            priority = tuple(
+                                dict.fromkeys(
+                                    (
+                                        *review.counter_ids,
+                                        *(
+                                            action.evidence_ids
+                                            if action
+                                            and action.kind in ("inspect_page", "reselect")
+                                            else ()
+                                        ),
+                                        *(item.evidence_id for item in scope),
+                                        *priority,
+                                    )
                                 )
                             )
+                        priority = reviewed_priority(
+                            question,
+                            returned,
+                            priority,
+                            state["reviews"][:-1],
+                            shortlisted=evidence,
                         )
+                    evidence = self.ledger.independent(
+                        tuple(dict.fromkeys((*priority, *(item.evidence_id for item in evidence))))
                     )
                     if prior is not None:
                         draft = self.adapter.amend(
@@ -1012,6 +1370,18 @@ class Workflow:
                             {key: goal for key, goal in goals.items() if key in pending},
                             priority,
                         )
+                        if study.adaptive_at_least(16) and self.adapter.focused:
+                            proposed = len(draft.summary_claims)
+                            draft = novel_additions(prior, draft)
+                            removed = proposed - len(draft.summary_claims)
+                            if removed:
+                                self.trace.emit(
+                                    "writer",
+                                    "study_repeated_additions",
+                                    "补写中已核验的重复主张不再送审",
+                                    details={"removed": removed, "proposed": proposed},
+                                    once=f"repeat:{len(state['plans'])}:{repairs}",
+                                )
                     else:
                         draft = self.adapter.write(
                             question,
@@ -1055,6 +1425,10 @@ class Workflow:
                     ),
                 ),
             )
+        if correcting and writer_error:
+            # Keep only the verified part of the first draft. No second generation
+            # attempt is allowed if a patch was invalid or its outcome is unknown.
+            draft = state["draft"]
         description = {
             "offline": "离线规则生成结构化草稿",
             "papers": "整理已检索的论文材料",
@@ -1070,6 +1444,7 @@ class Workflow:
             "draft": draft,
             "repairs": repairs,
             "writer_error": writer_error,
+            "correction_failed": bool(correcting and writer_error),
             "writer_input": (
                 self.adapter.writer_ids
                 if isinstance(self.adapter, LibraryAdapter)
@@ -1079,7 +1454,14 @@ class Workflow:
             ),
         }
 
-    def comparison_gap(self, draft: ReportDraft, invalid: dict[str, str]) -> str | None:
+    def comparison_gap(
+        self,
+        draft: ReportDraft,
+        invalid: dict[str, str],
+        *,
+        check_dimensions: bool = True,
+        for_publication: bool = False,
+    ) -> str | None:
         corpus = self.worker.corpus
         if not corpus or not corpus.pdf_index or len(corpus.pdf_index.titles) < 2:
             return None
@@ -1108,25 +1490,27 @@ class Workflow:
                 and draft.assignments.get(claim.claim_id) not in DIMENSION_LABELS
             ):
                 unassigned.update(papers)
-        missing = [
-            f"《{title}》" for k, title in corpus.pdf_index.titles.items() if k not in covered
-        ]
+        # Use the same selection order and title normalization as the writer
+        # and the exported PDF columns. The title never determines ownership.
+        titles = corpus.pdf_index.titles
+        numbered = duplicated_titles(tuple(titles.values()))
+        labels = {
+            key: (f"论文 {i} · " if numbered else "") + f"《{display_title(title)}》"
+            for i, (key, title) in enumerate(titles.items(), 1)
+        }
+        missing = [label for key, label in labels.items() if key not in covered]
         if missing:
             return "以下论文缺少通过核验的引用，对比尚不完整：" + "、".join(missing)
         if not compared:
             return "缺少同时引用不同论文的对比结论。现有证据只能支持分别陈述。"
-        if unassigned:
-            names = "、".join(
-                f"《{title}》"
-                for key, title in corpus.pdf_index.titles.items()
-                if key in unassigned
-            )
+        if unassigned and check_dimensions:
+            names = "、".join(label for key, label in labels.items() if key in unassigned)
+            if for_publication:
+                return f"{names}有已核验事实未归入对比表，可在正文和对应引文中查看。"
             return f"{names}有已核验事实未归入对比表，请在 assignments 中逐条标注各事实的维度。"
-        if len(individual) < len(corpus.pdf_index.titles):
+        if len(individual) < len(titles):
             missing_names = "、".join(
-                f"《{title}》"
-                for key, title in corpus.pdf_index.titles.items()
-                if key not in individual
+                label for key, label in labels.items() if key not in individual
             )
             return f"{missing_names}缺少单篇证据支持的事实，无法仅凭跨篇推论或局限完成对比。"
         return None
@@ -1134,18 +1518,20 @@ class Workflow:
     def verify(self, state: State) -> State:
         draft = state["draft"]
         invalid = invalid_claims(draft, self.ledger)
+        if state.get("correction_failed"):
+            invalid.update(state["invalid"])
+        if state["request"].topic_study and not state.get("writer_input"):
+            return {"invalid": invalid, "can_repair": False}
         semantic = state.get("semantic_reviews", ())
         unverified: set[str] = set()
         unconfirmed = False
         budget_error = state.get("writer_error")
         contradicted: set[str] = set()
         study = state["request"].paper_study
-        goals = (
-            self.study_goals(state) if study and study.adaptive_revision in (3, 4, 5, 6, 7) else {}
-        )
+        goals = self.study_goals(state) if study and study.adaptive_at_least(3) else {}
         amended = (
             state.get("prior_verified")
-            if state["repairs"] and study and study.adaptive_revision in (6, 7)
+            if state["repairs"] and study and study.adaptive_at_least(6)
             else None
         )
         prior_claims: tuple[Claim, ...] = ()
@@ -1173,6 +1559,7 @@ class Workflow:
                 ):
                     invalid[claim.claim_id] = "补写必须是未登记的新事实或推论"
         result = SemanticReview(items=())
+        misattributed: dict[str, str] = {}
         if self.live_adapter is not None:
             presented = set(state["writer_input"]) if "writer_input" in state else None
             for claim in claims(draft):
@@ -1184,6 +1571,43 @@ class Workflow:
                     and not set(claim.evidence_ids) <= presented
                 ):
                     invalid[claim.claim_id] = "引用了未提供给本次写作的 PDF 片段"
+                if (
+                    study
+                    and study.adaptive_at_least(11)
+                    and len(state["request"].library_ids or ()) > 1
+                    and claim.claim_id not in invalid
+                    and claim.kind in ("fact", "inference")
+                ):
+                    owners = {
+                        self.ledger.sources[self.ledger.evidence[key].source_id].library_id
+                        for key in claim.evidence_ids
+                    }
+                    if claim.kind == "fact" and len(owners) != 1:
+                        invalid[claim.claim_id] = "单篇事实只能引用该篇论文原文"
+                    elif claim.kind == "inference" and owners != set(
+                        state["request"].library_ids or ()
+                    ):
+                        invalid[claim.claim_id] = "比较推论须同时引用全部所选论文"
+            if (
+                study
+                and study.adaptive_at_least(16)
+                and len(state["request"].library_ids or ()) > 1
+                and not state.get("writer_error")
+            ):
+                misattributed = attribution_gaps(
+                    (c for c in claims(draft) if c.claim_id not in invalid),
+                    self.ledger.evidence,
+                    self.ledger.sources,
+                )
+                if misattributed:
+                    invalid.update(misattributed)
+                    self.trace.emit(
+                        "verify",
+                        "study_attribution_gap",
+                        "比较中的一方数值只有另一篇论文的转述",
+                        details={"claim_ids": list(misattributed)},
+                        once=f"attribution:{len(state['plans'])}:{state['repairs']}",
+                    )
             truncated_agent = (
                 state.get("writer_error") == "incomplete_output"
                 and state["request"].strategy == "B1"
@@ -1236,7 +1660,15 @@ class Workflow:
                         if unconfirmed:
                             invalid[item.claim_id] = "主张核验请求的结果未确认"
                             continue
-                        verdict = verdicts.get(item.claim_id, "insufficient")
+                        if item.claim_id in result._not_sent:
+                            invalid[item.claim_id] = result._not_sent[item.claim_id]
+                            unverified.update(item.evidence_ids)
+                            continue
+                        if item.claim_id not in verdicts:
+                            invalid[item.claim_id] = "未获得该主张的核验结果"
+                            unverified.update(item.evidence_ids)
+                            continue
+                        verdict = verdicts[item.claim_id]
                         if verdict != "supported" or duplicated:
                             invalid[item.claim_id] = f"语义核验：{verdict}"
             if result.items:
@@ -1247,6 +1679,105 @@ class Workflow:
                     f"复核 {len(result.items)} 条主张",
                     details=result.model_dump(mode="json"),
                 )
+        check_study = bool(
+            study
+            and study.procedure_focus
+            and not study.adaptive
+            and result.items
+            and not (budget_error or unconfirmed)
+        )
+        if check_study:
+            mismatches = percent_gaps(c for c in claims(draft) if c.claim_id not in invalid)
+            if mismatches:
+                invalid.update(mismatches)
+                self.trace.emit(
+                    "verify",
+                    "study_percent_gap",
+                    "百分数或百分点算式前后不符",
+                    details={"claim_ids": list(mismatches)},
+                    once=f"percent-gap:{len(state['plans'])}:{state['repairs']}",
+                )
+        if check_study and self.live_adapter and self.live_adapter.row_context:
+            row_gaps = self.live_adapter.row_context.comparison_gaps(
+                (c for c in claims(draft) if c.claim_id not in invalid), self.ledger.evidence
+            )
+            if row_gaps:
+                invalid.update(row_gaps)
+                self.trace.emit(
+                    "verify",
+                    "study_row_condition_gap",
+                    "缩进行的数值对比缺少可核对的上级条件",
+                    details={"claim_ids": list(row_gaps)},
+                    once=f"row-gap:{len(state['plans'])}:{state['repairs']}",
+                )
+        # A semantic reviewer checks individual claims. Compare the supported rows
+        # against each other too, including prior text omitted from a narrow amendment.
+        conflicts: tuple[tuple[str, str], ...] = ()
+        swapped: dict[str, str] = {}
+        if study and study.adaptive_at_least(15) and not (budget_error or unconfirmed):
+            absent = excerpt_gaps(c for c in claims(draft) if c.claim_id not in invalid)
+            if absent:
+                invalid.update(absent)
+                self.trace.emit(
+                    "verify",
+                    "study_excerpt_gap",
+                    "选段缺失说明不能用作已回答的论文事实",
+                    details={"claim_ids": list(absent)},
+                    once=f"excerpt-gap:{len(state['plans'])}:{state['repairs']}",
+                )
+        if study and study.adaptive_at_least(10) and not (budget_error or unconfirmed):
+            swapped = swapped_claims(
+                (c for c in claims(draft) if c.claim_id not in invalid), self.ledger.evidence
+            )
+            invalid.update(swapped)
+        if study and study.adaptive_at_least(9) and not (budget_error or unconfirmed):
+            current = {c.claim_id for c in claims(draft) if c.claim_id not in invalid}
+            supported = ReportDraft(
+                summary_claims=(
+                    *prior_claims,
+                    *(c for c in claims(draft) if c.claim_id in current),
+                )
+            )
+            conflicts = numeric_conflicts(supported)
+            for pair in conflicts:
+                for key in pair:
+                    if key in current:
+                        invalid[key] = "同一证据的测试条件与成对指标互换，请核对列序后再写"
+        ordinary = bool(study and study.procedure_focus and not study.adaptive)
+        if ordinary and result._labels and not (budget_error or unconfirmed):
+            labels = {
+                c.claim_id: result._labels[c.claim_id]
+                for c in claims(draft)
+                if c.claim_id in result._labels
+                and c.claim_id not in invalid
+                and c.claim_id not in draft.assignments
+                and c.kind == "fact"
+                and len(
+                    {
+                        self.ledger.sources[self.ledger.evidence[k].source_id].library_id
+                        for k in c.evidence_ids
+                    }
+                )
+                == 1
+            }
+            if labels:
+                # Ignore stray keys such as a bare number instead of a claim ID.
+                # Never guess a partial ID or bind it to a different statement.
+                known = {c.claim_id for c in claims(draft)}
+                assigned = {k: v for k, v in draft.assignments.items() if k in known}
+                draft = ReportDraft.model_validate(
+                    {
+                        **draft.model_dump(exclude={"assignments"}),
+                        "assignments": {**assigned, **labels},
+                    }
+                )
+                self.trace.emit(
+                    "verify",
+                    "study_dimensions_added",
+                    f"为 {len(labels)} 条已核验的单篇事实补全对比维度",
+                    details={"count": len(labels)},
+                    once=f"dimensions:{len(state['plans'])}:{state['repairs']}",
+                )
         # A report-level requirement must never collide with a model-supplied claim ID.
         gap = (
             None
@@ -1254,6 +1785,12 @@ class Workflow:
             else self.comparison_gap(draft, invalid)
         )
         remaining = self.unresolved_goals(goals, draft, invalid, result, prior=prior_claims)
+        if (
+            (conflicts or swapped or misattributed)
+            and "question" in goals
+            and "question" not in remaining
+        ):
+            remaining = ("question", *remaining)
         combined = None
         accepted = False
         added_claims = 0
@@ -1301,6 +1838,10 @@ class Workflow:
             if not accepted:
                 remaining = tuple(goals)
         details: dict[str, object] = {"invalid": invalid}
+        if conflicts:
+            details["numeric_conflict_count"] = len(conflicts)
+        if swapped:
+            details["protocol_swap_count"] = len(swapped)
         if gap:
             details["comparison_issue"] = gap
         if state["request"].library_ids and (combined is not None or not state.get("writer_error")):
@@ -1325,6 +1866,17 @@ class Workflow:
                 for key in claim.evidence_ids
                 if key in cited
             }
+            # A cited span can support several claims. A skipped claim does not
+            # invalidate a separate, verified use of the same span.
+            if not budget_error:
+                retained_ids = {
+                    key
+                    for claim in claims(draft)
+                    if claim.claim_id not in invalid
+                    for key in claim.evidence_ids
+                }
+                rejected.difference_update(unverified & retained_ids)
+                unverified.difference_update(retained_ids)
             details["draft"] = DraftStep(
                 attempt=state["repairs"] + 1,
                 selected_ids=state["writer_input"],
@@ -1334,6 +1886,11 @@ class Workflow:
                 writer_error=state.get("writer_error"),
                 verify_error=None if state.get("writer_error") else budget_error,
             ).model_dump(mode="json")
+        # A continuation restarts the repair count but keeps the original
+        # event ledger. Preserve the first version's existing deduplication key.
+        check_key = f"checked:{state.get('repairs', 0)}"
+        if revision := state.get("study_revision"):
+            check_key = f"study:{revision}:{check_key}"
         self.trace.emit(
             "verify",
             "citations_checked",
@@ -1341,7 +1898,7 @@ class Workflow:
             if unconfirmed
             else f"发现 {len(invalid) + int(bool(gap))} 项引用或主张问题",
             details=details,
-            once=f"checked:{state['repairs']}" if "draft" in details else None,
+            once=check_key if "draft" in details else None,
         )
         can_repair = not self.live_adapter or self.live_adapter.chat.remaining_calls() >= 2
         result_state: State = {
@@ -1350,6 +1907,19 @@ class Workflow:
             "semantic_reviews": semantic,
             "can_repair": can_repair,
         }
+        labels_only = (
+            ordinary
+            and bool(gap)
+            and not invalid
+            and self.comparison_gap(draft, invalid, check_dimensions=False) is None
+        )
+        if ordinary:
+            result_state["draft"] = draft
+            if labels_only:
+                result_state["can_repair"] = False
+                self.trace.emit(
+                    "verify", "study_dimensions_missing", "保留已核验正文，未归类的事实不放入对比表"
+                )
         if goals or amended is not None:
             result_state["study_unresolved"] = remaining
             if not state["repairs"]:
@@ -1368,6 +1938,46 @@ class Workflow:
                 },
                 once=f"study-amendment:{len(state['plans'])}",
             )
+        elif ordinary and isinstance(self.adapter, LibraryAdapter):
+            if not state["repairs"] and not (unconfirmed or budget_error) and result.items:
+                result_state["prior_verified"] = discard_invalid(draft, invalid)
+            elif (
+                state["repairs"]
+                and budget_error
+                and not unconfirmed
+                and not contradicted
+                and (verified := state.get("prior_verified"))
+                and any(c.evidence_ids for c in claims(verified))
+            ):
+                # Only a confirmed failure of the repair can reach this fallback.
+                # Keep the original receipt and never turn raw excerpts into citations.
+                restored = append_limitation(
+                    verified,
+                    "study-repair-unavailable",
+                    "修订未完成，本报告仅保留上一次已核验的内容。",
+                )
+                result_state.update(
+                    {
+                        "draft": restored,
+                        "invalid": {},
+                        "writer_error": None,
+                        "comparison_issue": self.comparison_gap(restored, {}),
+                        "can_repair": False,
+                    }
+                )
+                if state["stop_reason"] == "evidence_sufficient":
+                    result_state["stop_reason"] = "writer_failed"
+                self.trace.emit(
+                    "verify",
+                    "study_revision_rejected",
+                    "修订未完成，保留已核验主张",
+                    details={
+                        "disputed_claims": 0,
+                        "restored_claims_sha256": cited_claims_digest(restored),
+                        "error_code": budget_error,
+                    },
+                    once=f"study-restored:{state.get('study_revision', 0)}:{len(state['plans'])}",
+                )
         elif isinstance(self.adapter, LibraryAdapter) and self.adapter.adaptive:
             if not state["repairs"] and not unconfirmed and not state.get("writer_error"):
                 result_state["prior_verified"] = discard_invalid(draft, invalid)
@@ -1407,17 +2017,10 @@ class Workflow:
                         },
                     )
                     if study and study.adaptive_revision == 5 and budget_error == "context_budget":
-                        restored = restored.model_copy(
-                            update={
-                                "limitations": (
-                                    *restored.limitations,
-                                    Claim(
-                                        claim_id="study-repair-context-budget",
-                                        kind="limitation",
-                                        text="修订的输入预算不足，报告沿用上一版已核验的主张。",
-                                    ),
-                                )
-                            }
+                        restored = append_limitation(
+                            restored,
+                            "study-repair-context-budget",
+                            "修订的输入预算不足，报告沿用上一版已核验的主张。",
                         )
                         result_state["writer_error"] = None
                         if state["stop_reason"] == "evidence_sufficient":
@@ -1439,6 +2042,7 @@ class Workflow:
                             "lost_claims": len(earlier - retained),
                             "invalid_claims": len(invalid),
                             "disputed_claims": len(earlier & disputed),
+                            "restored_claims_sha256": cited_claims_digest(restored),
                             **(
                                 {"regressed_goals": len(revised_open - original_open)}
                                 if coverage_regression
@@ -1463,7 +2067,7 @@ class Workflow:
         elif budget_error in ("token_budget", "model_budget", "time_budget", "cancelled"):
             result_state["stop_reason"] = cast(StopReason, budget_error)
             result_state["can_repair"] = False
-        elif (invalid or gap) and not state["repairs"] and not can_repair:
+        elif (invalid or gap) and not state["repairs"] and not can_repair and not labels_only:
             self.trace.emit(
                 "verify", "repair_skipped", "剩余模型额度不足以重写并核验，保留已核验内容"
             )
@@ -1534,35 +2138,18 @@ class Workflow:
         if unconfirmed:
             preserved = state.get("prior_verified") if state.get("repairs") else None
             draft = preserved or ReportDraft()
-            draft = draft.model_copy(
-                update={
-                    "limitations": (
-                        *draft.limitations,
-                        Claim(
-                            claim_id="verify-unconfirmed",
-                            kind="limitation",
-                            text="主张核验请求的结果未确认，未经核验的结论未发布。检索证据仍保存在本次运行中。",
-                        ),
-                    )
-                }
+            draft = append_limitation(
+                draft,
+                "verify-unconfirmed",
+                "主张核验请求的结果未确认，未经核验的结论未发布。检索证据仍保存在本次运行中。",
             )
         elif invalid:
             draft = discard_invalid(draft, invalid)
         if (action := state.get("study_action")) and action.kind == "inspect_page":
             page_ids = tuple(key for key in action.evidence_ids if key in self.ledger.evidence)
             if page_ids:
-                draft = draft.model_copy(
-                    update={
-                        "limitations": (
-                            *draft.limitations,
-                            Claim(
-                                claim_id="study-table-check",
-                                kind="limitation",
-                                text="原文抽取不足以可靠对应表头、单位或行列。请打开引文所指原页核对。",
-                                evidence_ids=page_ids,
-                            ),
-                        )
-                    }
+                draft = append_limitation(
+                    draft, "study-table-check", TABLE_NOTE, evidence_ids=page_ids
                 )
         if state.get("writer_error") and stop == "evidence_sufficient":
             stop = "writer_failed"
@@ -1572,14 +2159,7 @@ class Workflow:
             summary = "当前报告的已核验主张尚未覆盖原问题的全部条件。"
             if missing:
                 summary += " 待补齐：" + "；".join(missing)
-            draft = draft.model_copy(
-                update={
-                    "limitations": (
-                        *draft.limitations,
-                        Claim(claim_id="study-unresolved-goals", kind="limitation", text=summary),
-                    )
-                }
-            )
+            draft = append_limitation(draft, "study-unresolved-goals", summary)
             if stop == "evidence_sufficient":
                 stop = "unresolved_requirements"
         library = self.worker.corpus.pdf_index if self.worker.corpus else None
@@ -1588,15 +2168,8 @@ class Workflow:
             and not unconfirmed
             and stop not in UNCONFIRMED_BEFORE_WRITING
         )
-        if comparison_ready and (gap := self.comparison_gap(draft, {})):
-            draft = draft.model_copy(
-                update={
-                    "limitations": (
-                        *draft.limitations,
-                        Claim(claim_id="pdf-comparison-gap", kind="limitation", text=gap),
-                    )
-                }
-            )
+        if comparison_ready and (gap := self.comparison_gap(draft, {}, for_publication=True)):
+            draft = append_limitation(draft, "pdf-comparison-gap", gap)
             if stop == "evidence_sufficient":
                 stop = "incomplete_comparison"
         status: Literal["completed", "partial", "insufficient_evidence"] = "partial"
@@ -1610,6 +2183,17 @@ class Workflow:
         title = {"offline": "离线研究报告", "papers": "论文材料清单", "live": "研究报告"}[
             state["request"].mode
         ]
+        if state["request"].topic_study:
+            title = "主题研究报告"
+            note = state.get("topic_supplement_failure")
+            if note and not any(row.text == note for row in draft.limitations):
+                # Record the execution outcome even if the writer omitted it.
+                used = {item.claim_id for item in claims(draft)}
+                key = "topic-supplement"
+                while key in used:
+                    key += "-next"
+                limitation = Claim(claim_id=key, kind="limitation", text=note)
+                draft = draft.model_copy(update={"limitations": (*draft.limitations, limitation)})
         if library:
             title = "跨论文对比报告" if len(library.titles) > 1 else "论文全文研究报告"
         refs = references(draft, self.ledger)

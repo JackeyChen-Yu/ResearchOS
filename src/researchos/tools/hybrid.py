@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from threading import Lock
 from time import perf_counter
-from typing import Literal
+from typing import Literal, Unpack
 
 from researchos.contracts import Request, Retriever, SearchArgs
 from researchos.evidence.ledger import passage_evidence_id
@@ -21,8 +21,17 @@ from researchos.tools.local import (
     RankedSearch,
     Ranking,
     RerankStep,
+    StudyTargets,
 )
-from researchos.tools.pdf_index import Passage, PDFIndex, cover_papers, query_terms
+from researchos.tools.pdf_index import (
+    Passage,
+    PDFIndex,
+    cover_papers,
+    cover_study_requirements,
+    focus_definition,
+    focus_procedures,
+    query_terms,
+)
 from researchos.tools.ranking import BM25, rrf
 from researchos.tools.reranker import MODEL_ID as RERANK_ID
 from researchos.tools.reranker import Reranker, pair_scores
@@ -100,9 +109,12 @@ class HybridIndex:
         mode: Literal["bm25", "embedding", "rrf", "rerank"],
         encoder: Encoder | None,
         ranker: Reranker | None = None,
+        *,
+        study: bool = False,
     ):
         self.mode = mode
         self.pdf = pdf
+        self.study = study
         self.encoder = encoder
         self.ranker = ranker
         if mode == "rerank" and (ranker is None or encoder is None):
@@ -142,27 +154,49 @@ class HybridIndex:
         query = self.encoder.encode([text], query=True)
         if check:
             check()
-        if len(query) != 1 or any(len(row) != len(query[0]) for row in matrix):
+        # Empty slots belong to papers that have not been requested yet.
+        if len(query) != 1 or any(row and len(row) != len(query[0]) for row in matrix):
             raise EmbeddingError("查询与段落向量维度不一致")
         return unit(query[0])
 
+    def _batches(self, texts: dict[int, str], *, scoped: bool) -> Iterator[list[int]]:
+        # Quantized inference may depend on batch neighbours. Paper A must
+        # see the same batch in A, A+B, and an A+B search resumed from disk.
+        # Preserve historical full-corpus batches for non-study searches.
+        groups: dict[str, list[int]] = {}
+        for i in texts:
+            pdf = self.rows[i].doc.pdf
+            key = pdf.paper_id if pdf and (self.study or scoped) else ""
+            groups.setdefault(key, []).append(i)
+        for order in groups.values():
+            order.sort(key=lambda i: len(texts[i]))
+            for offset in range(0, len(order), embedding.BATCH):
+                yield order[offset : offset + embedding.BATCH]
+
     def _dense(
-        self, text: str, allowed: set[int] | None, check: Callable[[], None] | None
+        self,
+        text: str,
+        allowed: set[int] | None,
+        check: Callable[[], None] | None,
+        scope: set[int] | None = None,
     ) -> tuple[dict[int, float], int]:
         assert self.encoder is not None
         built = 0
         q = None
         with self.vectors.acquire(check):
-            matrix = self.vectors.rows
-            if matrix is None:
-                texts = [self._text(p) for p in self.rows]
-                # Length buckets avoid wasting padding. Publish only a complete index.
-                order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
-                vectors: list[tuple[float, ...]] = [()] * len(texts)
-                for offset in range(0, len(order), embedding.BATCH):
+            matrix = self.vectors.rows or ((),) * len(self.rows)
+            # Never encode another paper for a scoped task. A broader query
+            # fills only the remaining slots. Publish each extension atomically.
+            texts = {
+                i: self._text(p)
+                for i, p in enumerate(self.rows)
+                if not matrix[i] and (scope is None or i in scope)
+            }
+            if texts:
+                vectors = list(matrix)
+                for batch in self._batches(texts, scoped=scope is not None):
                     if check:
                         check()
-                    batch = order[offset : offset + embedding.BATCH]
                     rows = self.encoder.encode([texts[i] for i in batch], query=False)
                     if len(rows) != len(batch):
                         raise EmbeddingError("段落向量数量错误")
@@ -213,7 +247,26 @@ class HybridIndex:
             duration_ms=round((perf_counter() - start) * 1000, 3),
         )
 
-    def search(self, query: SearchArgs, check: Callable[[], None] | None = None) -> RankedSearch:
+    def search(
+        self,
+        query: SearchArgs,
+        check: Callable[[], None] | None = None,
+        *,
+        paper_ids: tuple[str, ...] | None = None,
+        study_goal: str = "",
+        focus_goal: str = "",
+        procedure_goal: str = "",
+        **targets: Unpack[StudyTargets],
+    ) -> RankedSearch:
+        scope = None
+        if paper_ids is not None:
+            if not self.pdf or not paper_ids or not set(paper_ids) <= self.pdf.versions.keys():
+                raise ValueError("检索范围包含未选中的论文")
+            scope = {
+                i
+                for i, row in enumerate(self.rows)
+                if row.doc.pdf and row.doc.pdf.paper_id in paper_ids
+            }
         words, dense_text = query_inputs(query, pdf=self.pdf is not None)
         limit = query.limit if self.pdf else min(query.limit, PAPER_LIMIT)
         strict = query.match == "all"
@@ -224,13 +277,22 @@ class HybridIndex:
             sparse, matched = self.sparse.search_with_matches(
                 words, require_all=strict, check=check if self.pdf else None
             )
+            if scope is not None:
+                sparse = {i: value for i, value in sparse.items() if i in scope}
+                matched = {i: value for i, value in matched.items() if i in scope}
         bm = self._channel(sparse) if self.mode != "embedding" else ()
         dense: dict[int, float] = {}
         built = queries = 0
-        if self.encoder and self.rows and words and (not strict or sparse):
+        if (
+            self.encoder
+            and self.rows
+            and words
+            and (not strict or sparse)
+            and (scope is None or scope)
+        ):
             # All frozen strategies see exactly the same 12 unique tokens.
             # For PDF questions keep the natural sentence instead of joining CJK bigrams.
-            dense, built = self._dense(dense_text, set(sparse) if strict else None, check)
+            dense, built = self._dense(dense_text, set(sparse) if strict else scope, check, scope)
             queries = 1
         vectors = self._channel(dense)
         if self.mode in ("rrf", "rerank"):
@@ -251,6 +313,12 @@ class HybridIndex:
             if len(self.pdf.versions) > 1:
                 ranks = {idx: pos for pos, idx in enumerate(order, 1)}
             order = cover_papers(order, self.rows, matched=matched)
+            if study_goal:
+                order = cover_study_requirements(order, self.rows, matched, study_goal, **targets)
+            if focus_goal:
+                order = focus_definition(order, self.rows, focus_goal, limit)
+            if procedure_goal and paper_ids:
+                order = focus_procedures(order, self.rows, procedure_goal, query)
         ids = tuple(self.ids[i] for i in order)
         hits = tuple(
             Hit(

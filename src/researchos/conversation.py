@@ -8,6 +8,7 @@ from typing import Annotated, TypedDict
 from pydantic import Field
 
 from researchos.contracts import Contract, Report
+from researchos.evidence.display_labels import PDFLabels
 from researchos.tools.local import TOKEN
 
 CONTEXT_BYTES = 30 * 1024
@@ -234,10 +235,13 @@ def build_context(
     # Account for the second round of escaping when JSON is embedded in message content.
     available -= _size(history)
     reserve = available // 3
+    labels = PDFLabels(report, clip=160)
     for ref in ranked[:12]:
+        source = ref.source
+        title = labels.title(source.title, source.library_id, source.content_hash)
         item = _Excerpt(
             number=ref.number,
-            title=_clip(ref.source.title, 160)
+            title=_clip(title, 160)
             + (f" · PDF 第 {ref.evidence.locator.page} 页" if ref.evidence.locator.page else ""),
             scope=ref.evidence.scope,
             excerpt=_excerpt(ref.evidence.exact_span, query or prior),

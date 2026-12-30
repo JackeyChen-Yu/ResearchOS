@@ -10,6 +10,7 @@ from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import Field, StrictBool, StrictInt, ValidationError, model_validator
 
 from researchos.api.preferences import ConnectionRevision, Preferences
+from researchos.api.views import checked_materials, report_actions_allowed
 from researchos.config import ConfigError, Settings
 from researchos.contracts import Contract, Report
 from researchos.conversation import FollowupReceipt, Turn, build_context, offline_reply
@@ -122,7 +123,12 @@ def conversation_routes(lookup: Callable[[str], Path], preferences: Preferences)
                 if isinstance(data, FollowUp):
                     if receipt and any(saved.receipt == receipt for saved in turns):
                         raise HTTPException(409, "该追问已保存，请重新读取对话")
-                    report = Report.model_validate_json((directory / "report.json").read_bytes())
+                    try:
+                        report, ledger = checked_materials(directory)
+                    except (OSError, ValueError, LookupError, TypeError, RecursionError):
+                        raise HTTPException(409, "缺少可核对的原始报告或引文，不能追问") from None
+                    if not report_actions_allowed(directory, report, ledger):
+                        raise HTTPException(409, "无法核对原始研究身份与账本，这份报告仅供阅读")
                     settings = preferences.settings(
                         revision=connection_revision if report.mode != "offline" else None
                     )

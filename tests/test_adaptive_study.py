@@ -7,7 +7,9 @@ import pytest
 from test_pdf_research import pdf
 from test_phase2_live import output, settings
 
+from researchos.api.views import checked_materials, citation_export
 from researchos.contracts import PaperStudy, Request
+from researchos.evidence.report import cited_claims_digest
 from researchos.persistence.library import Library, LibraryPaper
 from researchos.providers.library import LibraryAdapter
 from researchos.service import execute, resume_run
@@ -142,6 +144,46 @@ def supported(body):
             {"goal_id": key, "status": "covered", "claim_ids": claim_ids} for key in goals
         ]
     return result
+
+
+@pytest.mark.parametrize("revision", [8, 9])
+def test_protocol_swap_only_affects_opt_in_revision_even_if_judge_accepts_both(tmp_path, revision):
+    from test_numeric_consistency import SWAP, TABLE
+
+    config, original = setup(tmp_path, model_calls=4)
+    study = original.paper_study.model_copy(update={"adaptive_revision": revision})
+    request = original.model_copy(update={"paper_study": study})
+    roles = []
+
+    def respond(http):
+        role, body = read_request(http)
+        roles.append(role)
+        if role == "planner":
+            return output({"queries": [query(["feedback", "TPUv3"])]})
+        if role == "critic":
+            return output(
+                review(body, {"kind": "write", "reason": "Fixture."}, verdict="supported")
+            )
+        if role == "writer":
+            result = fixed_draft(body)
+            for key, text in (("row", TABLE), ("swapped", SWAP)):
+                result["summary_claims"].append(
+                    result["summary_claims"][0] | {"claim_id": key, "text": text}
+                )
+                result["assignments"][key] = "result"
+            return output(result)
+        return output(supported(body))
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        run = execute(request, tmp_path / "runs", settings=config, client=client)
+    assert roles == ["planner", "critic", "writer", "verify"]
+    events = [json.loads(row) for row in (run.directory / "events.jsonl").read_bytes().splitlines()]
+    checked = next(e["details"] for e in events if e["event_type"] == "citations_checked")
+    assert checked.get("numeric_conflict_count", 0) == int(revision == 9)
+    assert run.report and run.report.status == ("partial" if revision == 9 else "completed")
+    if revision == 9:
+        assert set(checked["invalid"]) == {"row", "swapped"}
+        assert not {c.claim_id for c in run.report.iter_claims()} & {"row", "swapped"}
 
 
 def test_final_coverage_reports_partial_despite_early_supported_verdict(tmp_path):
@@ -358,9 +400,11 @@ def test_table_page_safely_binds_unresolved_limit_to_an_original(tmp_path):
     )
     assert reference.evidence.locator.page == 2 and reference.source.title == "Beta"
     assert len(item.evidence_ids) == 1
+    assert checked_materials(run.directory)[0] == run.report
 
 
-def test_repair_dropping_a_verified_fact_rolls_back_without_extra_requests(tmp_path):
+@pytest.mark.parametrize("disputed", [False, True])
+def test_repair_dropping_a_verified_fact_rolls_back_without_extra_requests(tmp_path, disputed):
     config, request = setup(tmp_path, model_calls=6)
     calls = []
 
@@ -379,19 +423,39 @@ def test_repair_dropping_a_verified_fact_rolls_back_without_extra_requests(tmp_p
             )
         if role == "writer":
             draft = fixed_draft(body, incomplete=calls.count("writer") == 1)
-            if calls.count("writer") == 2:
+            if calls.count("writer") == 2 and not disputed:
                 draft["summary_claims"] = [
                     c for c in draft["summary_claims"] if c["claim_id"] != "alpha"
                 ]
                 del draft["assignments"]["alpha"]
             return output(draft)
-        return output(supported(body))
+        result = supported(body)
+        if disputed and calls.count("verify") == 2:
+            item = next(row for row in result["items"] if row["claim_id"] == "alpha")
+            item["verdict"] = "contradicted"
+        return output(result)
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         run = execute(request, tmp_path / "runs", settings=config, client=client)
     assert calls == ["planner", "critic", "writer", "verify", "writer", "verify"]
-    assert {c.claim_id for c in run.report.summary_claims} == {"alpha", "beta"}
-    assert "study_revision_rejected" in (run.directory / "events.jsonl").read_text()
+    expected = {"beta"} if disputed else {"alpha", "beta"}
+    assert {c.claim_id for c in run.report.summary_claims} == expected
+    assert checked_materials(run.directory)[0] == run.report
+    log = run.directory / "events.jsonl"
+    events = [json.loads(row) for row in log.read_bytes().splitlines()]
+    receipt = next(e for e in events if e["event_type"] == "study_revision_rejected")
+    assert receipt["details"]["restored_claims_sha256"] == cited_claims_digest(run.report)
+    # Legacy exports only retained the original and rejected draft digests.
+    (run.directory / "run.sqlite3").unlink()
+    del receipt["details"]["restored_claims_sha256"]
+    log.write_text("".join(json.dumps(e) + "\n" for e in events), "utf8")
+    if disputed:
+        _, checked, allowed = citation_export(run.directory, "json", attachment=False)
+        assert not checked and not allowed
+        with pytest.raises(ValueError, match="仅供阅读"):
+            checked_materials(run.directory)
+    else:
+        assert checked_materials(run.directory)[0] == run.report
 
 
 @pytest.mark.parametrize("outcome", ["repaired", "regressed", "legacy", "context"])
@@ -469,6 +533,7 @@ def test_verified_goal_gap_can_trigger_one_revision(tmp_path, monkeypatch, outco
         expected.add("alpha-budget")
     assert {claim.claim_id for claim in run.report.summary_claims} == expected
     assert run.report.status == ("completed" if outcome == "repaired" else "partial")
+    assert checked_materials(run.directory)[0] == run.report
     events = (run.directory / "events.jsonl").read_text()
     assert ("study_revision_rejected" in events) == (outcome in ("regressed", "context"))
     assert all(item.claim_id != "citation-degradation" for item in run.report.limitations)
@@ -572,11 +637,14 @@ def test_reselection_uses_an_already_returned_passage_with_same_four_call_budget
 
 
 @pytest.mark.parametrize("mode", ["accepted", "prior-only", "duplicate-id", "missing-tag"])
-def test_adaptive_v6_verifies_only_additions_and_requires_new_evidence_for_coverage(tmp_path, mode):
+@pytest.mark.parametrize("revision", [None, 8, 9], ids=["default-adaptive", "explicit-v8", "v9"])
+def test_adaptive_verifies_only_additions_and_requires_new_evidence_for_coverage(
+    tmp_path, mode, revision
+):
     config, request = setup(tmp_path, model_calls=6)
     request = request.model_copy(
         update={
-            "paper_study": request.paper_study.model_copy(update={"adaptive_revision": None}),
+            "paper_study": request.paper_study.model_copy(update={"adaptive_revision": revision}),
         }
     )
     roles = []
@@ -585,6 +653,18 @@ def test_adaptive_v6_verifies_only_additions_and_requires_new_evidence_for_cover
     def respond(http):
         role, body = read_request(http)
         roles.append(role)
+        if role in {"critic", "writer"}:
+            # A follow-up may receive only one paper. Keep the original indices.
+            numbered = revision in (8, 9) or (role == "writer" and roles.count("writer") == 1)
+            assert body["evidence"]
+            for row in body["evidence"]:
+                if numbered:
+                    assert row["paper_index"] == {"Alpha": 1, "Beta": 2}[row["title"]]
+                else:
+                    assert "paper_index" not in row
+            instruction = json.loads(http.content)["messages"][0]["content"]
+            assert ("必须明示转述" in instruction) == (revision in (8, 9))
+            assert ("明确绑定模型" in instruction) == (revision == 9)
         if role == "planner":
             return output({"queries": [query(["feedback", "TPUv3"])]})
         if role == "critic":
@@ -647,6 +727,8 @@ def test_adaptive_v6_verifies_only_additions_and_requires_new_evidence_for_cover
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         run = execute(request, tmp_path / "runs", settings=config, client=client)
     assert run.report
+    manifest = json.loads((run.directory / "manifest.json").read_bytes())
+    assert manifest["study_policy"] == f"pdf-adaptive-v{revision or 7}"
     assert roles == ["planner", "critic", "writer", "verify", "writer"] + (
         [] if mode == "duplicate-id" else ["verify"]
     )

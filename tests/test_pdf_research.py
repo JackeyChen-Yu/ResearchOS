@@ -77,6 +77,7 @@ def test_page_slots_mixed_tokens_and_overlapping_windows():
     [
         (PDF, "解析"),
         (pdf("", ""), "OCR"),
+        (pdf("......", "------"), "OCR"),
         (pdf("Encrypted", password="abc"), "加密"),
     ],
 )
@@ -91,6 +92,36 @@ def test_invalid_pdf_cannot_start_research(tmp_path, data, error):
             json={"library_ids": ids, "question": "find", "mode": "live", "allow_external": True},
         )
         assert run.status_code == 422 and client.get("/api/runs").json() == []
+
+
+def test_count_indexed_pages_once_and_stop_before_billing_for_unusable_second_paper(tmp_path):
+    library = Library(tmp_path / "data")
+    readable = library.put_pdf(pdf("......", "feedback " * 280, "----"), title="Research")
+    scanned = library.put_pdf(pdf("...", "-------"), title="Scan")
+    index = library.corpus((readable.id,)).pdf_index
+    assert len(index.passages) >= 2
+    assert index.indexed_pages == {(readable.id, 2)} and index.searchable_pages == 1
+    with app_client(tmp_path) as client:
+        search = client.post(
+            ROOT + "/search", json={"paper_ids": [readable.id], "query": "feedback"}
+        )
+        assert search.status_code == 200
+        assert search.json()["pages"] == 1 and search.json()["total_pages"] == 3
+        both = [readable.id, scanned.id]
+        response = client.post(ROOT + "/search", json={"paper_ids": both, "query": "feedback"})
+        assert response.status_code == 422 and "第 2 篇" in response.json()["detail"]
+        run = client.post(
+            "/api/runs",
+            json={
+                "library_ids": both,
+                "question": "review",
+                "mode": "live",
+                "allow_external": True,
+            },
+        )
+        assert run.status_code == 422 and "OCR" in run.json()["detail"]
+        assert client.get("/api/runs").json() == []
+        assert client.get(f"{ROOT}/{scanned.id}/pdf").status_code == 200
 
 
 def test_selection_filter_preview_and_pdf_version_cache(tmp_path, monkeypatch):
@@ -235,6 +266,12 @@ def model_contract(roles, *, supplement=False, one_sided=False, assign_facts=Fal
         role = system["content"].split("的 ")[1].split("。")[0]
         data = json.loads(user["content"])
         roles.append(role)
+
+        def paper_title(row):
+            if "title" in row:
+                return row["title"]
+            return data["papers"][str(row["paper_index"])]
+
         if role == "planner":
             return output({"queries": [{"objective": "find feedback", "terms": ["feedback"]}]})
         if role == "verify":
@@ -254,7 +291,7 @@ def model_contract(roles, *, supplement=False, one_sided=False, assign_facts=Fal
                 }
             )
         ids = [row["evidence_id"] for row in data["evidence"]]
-        assert all(row["page"] and row["title"] for row in data["evidence"])
+        assert all(row["page"] and paper_title(row) for row in data["evidence"])
         if role == "critic":
             if supplement and roles.count("critic") == 1:
                 return output(
@@ -287,7 +324,7 @@ def model_contract(roles, *, supplement=False, one_sided=False, assign_facts=Fal
                 {
                     "claim_id": f"f{i}",
                     "kind": "fact",
-                    "text": row["title"] + " feedback",
+                    "text": paper_title(row) + " feedback",
                     "evidence_ids": [row["evidence_id"]],
                 }
                 for i, row in enumerate(data["evidence"])

@@ -1,4 +1,5 @@
 import json
+from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
@@ -10,8 +11,10 @@ from test_phase2_live import output
 from researchos.api.app import create_app
 from researchos.api.views import run_header
 from researchos.config import Settings
-from researchos.persistence.run import exclusive_run
-from researchos.storage import write_json
+from researchos.contracts import Report, Request, Snapshot
+from researchos.evidence.ledger import Ledger
+from researchos.persistence.run import RunStore, exclusive_run
+from researchos.storage import write_json, write_jsonl
 
 pytestmark = pytest.mark.allow_hosts(["127.0.0.1"], allow_unix_socket=True)
 KEY = "private-test-credential"
@@ -22,6 +25,38 @@ def run(tmp_path, mode="offline"):
     directory = tmp_path / str(uuid4())
     directory.mkdir()
     write_json(directory / "report.json", {**json.loads(BASELINE.read_bytes()), "mode": mode})
+    # All fixture excerpts are complete source texts. Rebuild their original
+    # citation records so live follow-up tests exercise the verified route.
+    report = Report.model_validate_json((directory / "report.json").read_bytes())
+    ledger = Ledger()
+    for ref in report.references:
+        ev, src = ref.evidence, ref.source
+        ledger.sources[src.source_id] = src
+        ledger.evidence[ev.evidence_id] = ev
+        ledger.snapshots[ev.snapshot_id] = Snapshot(
+            snapshot_id=ev.snapshot_id,
+            source_id=ev.source_id,
+            text=ev.exact_span,
+            content_hash=src.content_hash,
+        )
+        assert ledger.verifies(ev.evidence_id)
+    for name in ("sources", "snapshots", "evidence"):
+        write_jsonl(directory / f"{name}.jsonl", getattr(ledger, name).values())
+    request = Request(question=report.question, mode=mode).model_dump(mode="json")
+    thread = str(uuid4())
+    write_json(directory / "request.json", request)
+    write_json(
+        directory / "manifest.json",
+        {
+            "run_id": directory.name,
+            "thread_id": thread,
+            "status": report.status,
+            "stop_reason": report.stop_reason,
+            "mode": mode,
+        },
+    )
+    with closing(RunStore(directory / "run.sqlite3")) as store:
+        store.put_many({"thread_id": thread, "request": request, "ledger": ledger.snapshot()})
     return directory, f"/api/runs/{directory.name}/conversation"
 
 
@@ -207,3 +242,52 @@ def test_model_failure_does_not_append_or_retry(tmp_path, monkeypatch, response)
         assert len(calls) == 1
         assert not (directory / "conversation.json").exists()
         assert client.get(path).json() == {"revision": "0", "turns": [], "pinned_turn": None}
+
+
+@pytest.mark.parametrize("mode", ["live", "papers"])
+def test_standalone_reports_can_be_read_but_never_sent(tmp_path, monkeypatch, mode):
+    directory = tmp_path / str(uuid4())
+    directory.mkdir()
+    document = json.loads(BASELINE.read_bytes()) | {"mode": mode}
+    write_json(directory / "report.json", document)
+    route = f"/api/runs/{directory.name}"
+    intercept(monkeypatch, lambda *_: pytest.fail("unverified material reached transport"))
+    with workbench(tmp_path) as client:
+        preview = client.get(route + "/report")
+        assert preview.status_code == 200 and preview.json()["title"] == document["title"]
+        assert preview.headers["x-researchos-citations"] == "unverified-standalone"
+        assert preview.headers["x-researchos-report-access"] == "read-only"
+        copy = client.get(route + "/report?format=json&download=true")
+        assert copy.content == (directory / "report.json").read_bytes()
+        failed = client.post(
+            route + "/conversation",
+            json={"revision": "0", "question": "Question", "allow_external": True},
+        )
+        assert failed.status_code == 409 and not (directory / "conversation.json").exists()
+
+
+def test_foreign_scope_and_corruption_block_followup_but_do_not_replace_history(
+    tmp_path, monkeypatch
+):
+    directory, route = run(tmp_path, "live")
+    intercept(monkeypatch, lambda *_: pytest.fail("foreign study reached transport"))
+    original = json.loads((directory / "request.json").read_bytes())
+    report = route.removesuffix("conversation") + "report"
+    with workbench(tmp_path) as client:
+        for edit in ({"user_id": "other"}, {"project_id": "other"}, {"question": "Changed"}):
+            write_json(directory / "request.json", original | edit)
+            assert client.get(report).headers["x-researchos-report-access"] == "read-only"
+            denied = client.post(
+                route, json={"revision": "0", "question": "Question", "allow_external": True}
+            )
+            assert denied.status_code == 409
+        write_json(directory / "request.json", original)
+        assert client.get(report).headers["x-researchos-report-access"] == "interactive"
+        (directory / "evidence.jsonl").write_bytes(b"bad archive")
+        assert (
+            client.post(
+                route, json={"revision": "0", "question": "Question", "allow_external": True}
+            ).status_code
+            == 409
+        )
+        assert not (directory / "conversation.json").exists()

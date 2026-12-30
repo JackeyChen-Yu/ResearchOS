@@ -1,0 +1,46 @@
+{
+  "code": "ec2132a8c4cca494e886e1878fa3e61da97723c8",
+  "base_zip_sha256": "387c484e9fbcdf3267c34cdca021d2b4c591ee1fabb58fa5c4a101e1c2bbcf03",
+  "papers": [
+    {
+      "id": "1910.13461v1",
+      "title": "BART: Denoising Sequence-to-Sequence Pre-training for Natural Language Generation, Translation, and Comprehension",
+      "sha256": "c884c393e817e408e581a3ac219263f54e086b0703e0b079e41c2f2e71f63195"
+    },
+    {
+      "id": "1912.08777v3",
+      "title": "PEGASUS: Pre-training with Extracted Gap-sentences for Abstractive Summarization",
+      "sha256": "6def8a879088190aa3d33ab54a9a3fd25acbedde4335781ad77d246d675d8b2b"
+    }
+  ],
+  "question": "做新闻摘要时，BART 大模型和 PEGASUS 的 Gap Sentences Generation（GSG）分别怎样破坏输入，解码器又要生成什么？请对照两篇论文自己的实验表，按 ROUGE-1、ROUGE-2、ROUGE-L 的顺序，列出 BART 与 PEGASUS LARGE（HugeNews）在 CNN/DailyMail 和 XSum 上的四组分数。BART 取表 3 的 BART 行，PEGASUS 取表 1 或表 2 的 LARGE（HugeNews）配置。再核对这两组实验在两个数据集上的生成束宽（beam size），判断能否把分数差距只归因于预训练目标。每项都请引用相应论文自己的方法、实验表或解码设置，区分原文结果和跨论文推论。",
+  "model": "deepseek-flash",
+  "temperature": 0,
+  "inputs": "pypdf-native-pages-bm25",
+  "context": 24000,
+  "order": [
+    "default",
+    "v11"
+  ],
+  "repeats": 1,
+  "limits": {
+    "max_model_calls": 8,
+    "max_tools": 8,
+    "max_rounds": 2,
+    "max_estimated_tokens": 100000,
+    "max_active_seconds": 120,
+    "max_concurrency": 3
+  },
+  "max_external_paper_calls": 0,
+  "judge_calls": 0,
+  "success": "报告完整、零接管、上限内完成，全部引用可定位，七项均正确且由各自论文直接支持。每项只计整项，转述不替代原文，按答题必需内容检查对应引文。单题单次不作显著性推断。",
+  "checks_not_for_agent": [
+    "BART 第 1 页摘要和引言（第 3 页图 2 下方及第 5 页第 5.1 节可补充）。打乱句序，连续文本片段各用一个掩码代替，解码器重建完整原文。三点均需直接证据。",
+    "PEGASUS 第 3 页第 3.1 节及该页左栏的方法对比。选取整句并在输入原位用掩码替代，将抽出的句子拼接成伪摘要，解码目标只含这些缺失句。无须解释句子打分算法。",
+    "BART 第 6 页表 3，BART 行的 CNN/DailyMail 三列依次为 44.16、21.28、40.90。须对应 ROUGE-1、ROUGE-2、ROUGE-L，不能只引用 PEGASUS 的对比表。",
+    "BART 第 6 页表 3，BART 行的 XSum 三列依次为 45.14、22.27、37.25。须按同一指标顺序直接引用 BART。",
+    "PEGASUS 第 7 页表 1 或表 2，LARGE（HugeNews）在 CNN/DailyMail 的三项为 44.17、21.47、41.11。须按同一指标顺序标明配置。",
+    "PEGASUS 第 7 页表 1 或表 2，LARGE（HugeNews）在 XSum 的三项为 47.21、24.56、39.25。须按同一指标顺序标明配置。",
+    "BART 第 6 页第 5.3 节给出生成束宽 5。PEGASUS 第 14 页附录表 C.1 中对应表 1 和表 2 的 LARGE 微调区，CNN/DailyMail（HugeNews）与 XSum（HugeNews）束宽均为 8。须同时有两篇原文依据，并说明解码条件也变化，跨论文分差不足以单独识别预训练目标的因果效应。"
+  ]
+}

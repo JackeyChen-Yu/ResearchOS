@@ -1,4 +1,4 @@
-import type { JobState, TraceEvent } from './api'
+import type { JobListItem, JobState, TraceEvent } from './api'
 
 const labels: Record<string, string> = {
   queued: '排队中', running: '研究中', completed: '已完成', partial: '部分完成',
@@ -49,12 +49,21 @@ export const eventLabels: Record<string, string> = {
   study_action_selected: '调整研究行动',
   study_revision_rejected: '保留已核验的上一版',
   study_coverage_checked: '核对研究问题覆盖',
+  study_percent_gap: '核对百分数与百分点差值',
+  study_row_condition_gap: '核对表格上级条件',
+  study_dimensions_added: '补齐对比项',
 }
 export const significant = new Set(Object.keys(eventLabels))
 export const label = (value: string): string => labels[value] ?? value
 export function modeLabel(mode: string): string {
   return ({ live: '模型研究', papers: '论文检索', offline: '本地记录' } as Record<string, string>)[mode] ?? mode
 }
+// A recoverable, failed or pending job can still have an older report. Keep
+// the action the user needs (resume, approve, stop or diagnose) in front.
+export function opensReport(run: Pick<JobListItem, 'status' | 'report_ready'>) {
+  return run.report_ready && ['completed', 'partial', 'insufficient_evidence'].includes(run.status)
+}
+
 export function isActive(status?: JobState): boolean {
   return status === 'queued' || status === 'running'
 }

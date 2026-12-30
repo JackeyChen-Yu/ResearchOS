@@ -1,0 +1,109 @@
+{
+  "scope": "post_hoc_selection_only",
+  "case_sha256": "7678022a3eb4682aa55e12507328ba42fdb8ece4eb7584f945f9859d2a993366",
+  "audit_sha256": "797309559fec544927c63fa16f86c61f9cdee9d6f3588da4a69ca27ce0c14389",
+  "recorded_queries": 5,
+  "round1_pool_limit": 10,
+  "targets": {
+    "method_a": [
+      0,
+      1,
+      286
+    ],
+    "method_b": [
+      1,
+      1,
+      145
+    ],
+    "header_a": [
+      0,
+      6,
+      0
+    ],
+    "row_a": [
+      0,
+      6,
+      781
+    ],
+    "caption_b": [
+      1,
+      7,
+      0
+    ],
+    "rows_b": [
+      1,
+      7,
+      731
+    ],
+    "decoding_a": [
+      0,
+      6,
+      2233
+    ],
+    "decoding_b": [
+      1,
+      14,
+      1546
+    ]
+  },
+  "stage_hits": {
+    "candidates": [
+      "method_a",
+      "method_b",
+      "header_a",
+      "row_a",
+      "caption_b",
+      "rows_b",
+      "decoding_a",
+      "decoding_b"
+    ],
+    "returned": [
+      "header_a",
+      "decoding_a",
+      "decoding_b"
+    ],
+    "critic": [
+      "header_a",
+      "decoding_a",
+      "decoding_b"
+    ],
+    "writer": [
+      "decoding_a",
+      "decoding_b"
+    ],
+    "cited": [
+      "decoding_a",
+      "decoding_b"
+    ],
+    "replay_returned": [
+      "method_a",
+      "method_b",
+      "header_a",
+      "row_a",
+      "caption_b",
+      "rows_b",
+      "decoding_a",
+      "decoding_b"
+    ],
+    "round1_top8": [
+      "method_a",
+      "method_b",
+      "header_a",
+      "row_a",
+      "caption_b",
+      "rows_b",
+      "decoding_a",
+      "decoding_b"
+    ],
+    "round1_pool": [
+      "method_a",
+      "method_b",
+      "header_a",
+      "row_a",
+      "caption_b",
+      "rows_b",
+      "decoding_a",
+      "decoding_b"
+    ]
+  }
+}

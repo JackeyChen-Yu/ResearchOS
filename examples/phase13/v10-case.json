@@ -1,0 +1,47 @@
+{
+  "code": "ec2132a8c4cca494e886e1878fa3e61da97723c8",
+  "base_zip_sha256": "233c79c4b0f2610294aa6b212e6da78532c56cdc85b1a34d454c1558272ef1ef",
+  "papers": [
+    {
+      "id": "1512.03385v1",
+      "title": "Deep Residual Learning for Image Recognition",
+      "sha256": "1e0651b6810ecba34a3dbc5b5b0209226f889004607c1f203540a48d64e5a93a"
+    },
+    {
+      "id": "1608.06993v5",
+      "title": "Densely Connected Convolutional Networks",
+      "sha256": "b55aa1adbdf07f731daa84b94d23103d1eb22d1821a556b80212debee69b096d"
+    }
+  ],
+  "question": "请对比 ResNet 与 DenseNet 如何让深层网络利用前面各层的信息。分别找出两篇论文在 ImageNet 分类训练中使用的 mini-batch 大小、初始学习率和降学习率的时机。按各自原文列出 ResNet-50 和 DenseNet-121 在 ImageNet 验证集 10-crop 测试的 top-1 与 top-5 错误率，再列出 DenseNet-121 的单裁剪错误率作对照。能否把两种网络在 10-crop 下的差距只归因于连接方式？请逐项引用各自的方法、训练设置和结果表，说明比较的局限。",
+  "model": "deepseek-flash",
+  "temperature": 0,
+  "inputs": "pypdf-native-pages-bm25",
+  "context": 24000,
+  "order": [
+    "v10"
+  ],
+  "repeats": 1,
+  "limits": {
+    "max_model_calls": 8,
+    "max_tools": 8,
+    "max_rounds": 2,
+    "max_estimated_tokens": 100000,
+    "max_active_seconds": 120,
+    "max_concurrency": 3
+  },
+  "max_external_paper_calls": 0,
+  "judge_calls": 0,
+  "success": "报告完整、零接管、上限内完成，全部引用可定位，七项均正确且由各自论文直接支持。每项只计整项，转述不替代原文，按答题必需内容检查对应引文。单题单次不作显著性推断。",
+  "checks_not_for_agent": [
+    "ResNet 第 3 页，输入经快捷连接与残差变换结果逐元素相加。",
+    "DenseNet 第 3 页，密集块内每一层接收之前各层特征图的拼接。",
+    "ResNet 第 4 页，ImageNet 的 mini-batch 256，学习率从 0.1 开始，误差进入平台时除以 10。",
+    "DenseNet 第 5 页，ImageNet 批大小 256，初始学习率 0.1，第 30 和第 60 个 epoch 各降低到十分之一。",
+    "ResNet 第 6 页表 3，ResNet-50 验证集 10-crop top-1 / top-5 错误率 22.85% / 6.71%，不能借用表 4 数值。",
+    "DenseNet 第 6 页表 3，DenseNet-121 验证集 10-crop top-1 / top-5 错误率 23.61% / 6.66%，单裁剪为 25.02% / 7.71%，须明确区分。",
+    "不能只归因于连接方式。必须指明有两篇原文支持的至少一个同时变化的条件（如模型深度或降学习率时机），区分跨篇推论与直接实验。"
+  ],
+  "purpose": "known-regression",
+  "parent_case_sha256": "131afffd18ad95049f4e5929e7a16ae8f8e4f1f633f8199c9a10e8a483718662"
+}

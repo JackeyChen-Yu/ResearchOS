@@ -1,6 +1,7 @@
 """A specified-paper run uses one ledger from metadata lookup to PDF citations."""
 
 import json
+import sqlite3
 from contextlib import closing
 
 import httpx
@@ -10,9 +11,11 @@ from test_pdf_research import model_contract, pdf
 from test_phase2_live import settings
 from test_phase5_api import wait_state
 
-from researchos.contracts import PaperStudy, Request
+from researchos.contracts import PaperStudy, Report, Request
+from researchos.evidence.report import cited_claims_digest
 from researchos.persistence.library import Library, LibraryPaper
 from researchos.persistence.run import RunStore
+from researchos.persistence.sqlite_paths import sqlite_path
 from researchos.service import execute, initialize_study, reserve_run_directory, resume_run
 
 pytestmark = pytest.mark.allow_hosts(["127.0.0.1"], allow_unix_socket=True)
@@ -51,9 +54,18 @@ def test_exact_arxiv_aliases_and_version_conflict():
         PaperStudy(identifiers=(ALPHA + "v1", ALPHA + "v2"))
 
 
-def test_api_reuses_one_pdf_and_downloads_only_the_missing_original(tmp_path, monkeypatch):
+@pytest.mark.parametrize("bookmark", [False, True])
+def test_api_reuses_one_pdf_and_downloads_only_the_missing_original(
+    tmp_path, monkeypatch, bookmark
+):
     library = Library(tmp_path / "data")
     alpha = add_alpha(library)
+    if bookmark:
+        library.add(
+            LibraryPaper(
+                title="Beta", arxiv_id=BETA + "v1", canonical_url=f"https://arxiv.org/abs/{BETA}v1"
+            )
+        )
     roles = []
     model = model_contract(roles, assign_facts=True)
     external = []
@@ -90,6 +102,9 @@ def test_api_reuses_one_pdf_and_downloads_only_the_missing_original(tmp_path, mo
         assert [p["status"] for p in report["study_papers"]] == ["local", "downloaded"]
         assert report["study_papers"][0]["library_id"] == alpha.id
         assert report["study_papers"][1]["version"] == "v2"
+        beta = library.get(report["study_papers"][1]["library_id"])
+        assert beta.arxiv_id == BETA + "v2"
+        assert beta.canonical_url == f"https://arxiv.org/abs/{BETA}v2"
         assert {row["evidence"]["locator"]["page"] for row in report["references"]} == {1, 2}
         for row in report["references"]:
             source = row["source"]
@@ -302,7 +317,8 @@ def test_continue_in_same_run_reads_only_new_paper_and_reuses_old_evidence(tmp_p
         identifier = response.json()["run_id"]
         path = "/api/runs/" + identifier
         wait_state(api, path, {"partial"})
-        before = api.get(path + "/report").json()
+        original = api.get(path + "/report")
+        before = original.json()
         assert before["references"][0]["source"]["library_id"] == alpha.id
         beta = library.add(LibraryPaper(title="Beta", arxiv_id=BETA + "v1"))
         beta = library.put_pdf(pdf("", "Beta feedback methods"), paper_id=beta.id)
@@ -318,7 +334,8 @@ def test_continue_in_same_run_reads_only_new_paper_and_reuses_old_evidence(tmp_p
         assert response.status_code == 202 and response.json()["run_id"] == identifier
         after = wait_state(api, path, {"completed", "failed"})
         assert after["status"] == "completed", after
-        report = api.get(path + "/report").json()
+        current = api.get(path + "/report")
+        report = current.json()
         previous = api.get(path + "/previous-study-report")
         assert previous.status_code == 200 and previous.json() == before
         assert report["question"] == before["question"]
@@ -333,6 +350,11 @@ def test_continue_in_same_run_reads_only_new_paper_and_reuses_old_evidence(tmp_p
         assert after["usage"]["model_calls"] == 7
         directory = tmp_path / "runs" / identifier
         with closing(RunStore(directory / "run.sqlite3")) as store:
+            recorded = [
+                event["details"]["cited_claims_sha256"]
+                for event in map(json.loads, store.events())
+                if event["event_type"] == "citations_checked"
+            ]
             latest = next(
                 event
                 for event in map(json.loads, reversed(store.events()))
@@ -340,6 +362,38 @@ def test_continue_in_same_run_reads_only_new_paper_and_reuses_old_evidence(tmp_p
             )
         assert len(latest["details"]["hits"]) == 1
         assert latest["details"]["hits"][0]["fixture_id"] == f"pdf-{beta.id}-2"
+        assert recorded == [cited_claims_digest(Report.model_validate(d)) for d in (before, report)]
+        coverage = path + "/evidence-coverage?report_sha256="
+        header = "x-researchos-report-digest"
+        assert api.get(coverage + original.headers[header]).status_code == 409
+        response = api.get(coverage + current.headers[header])
+        assert response.status_code == 200, response.text
+        assert {
+            paper["paper_id"]: [hit["rounds"] for hit in paper["hits"]]
+            for paper in response.json()["papers"]
+        } == {alpha.id: [[1]], beta.id: [[2]]}
+        # Older continuations could reuse the original verification event key.
+        # Keep the reduced audit trail readable, never authorize the new text with it.
+        log = directory / "events.jsonl"
+        events = [json.loads(row) for row in log.read_bytes().splitlines()]
+        last = next(e for e in reversed(events) if e["event_type"] == "citations_checked")
+        events.remove(last)
+        log.write_text("".join(json.dumps(e) + "\n" for e in events), "utf8")
+        with closing(sqlite3.connect(sqlite_path(directory / "run.sqlite3"))) as db, db:
+            db.execute("DELETE FROM events WHERE id=?", (last["event_id"],))
+        legacy = api.get(path + "/report")
+        assert legacy.json() == report
+        assert legacy.headers["x-researchos-report-access"] == "read-only"
+        assert legacy.headers["x-researchos-citations"] == "unverified-standalone"
+        assert header not in legacy.headers
+        assert api.get(coverage + current.headers[header]).status_code == 409
+        assert (
+            api.post(
+                path + "/conversation",
+                json={"revision": "0", "question": "What changed?", "allow_external": True},
+            ).status_code
+            == 409
+        )
     assert roles == ["planner", "critic", "writer", "verify", "critic", "writer", "verify"]
     assert external == [BETA + "v2"]
 

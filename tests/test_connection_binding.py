@@ -15,9 +15,10 @@ from researchos.api.jobs import Jobs
 from researchos.api.preferences import Connection, Preferences
 from researchos.config import Settings
 from researchos.contracts import ComparisonPaper, ComparisonTable, Report, Request
+from researchos.evidence.ledger import Ledger
 from researchos.persistence.library import Library, LibraryPaper
 from researchos.persistence.run import RunStore
-from researchos.storage import write_json
+from researchos.storage import write_json, write_jsonl
 
 pytestmark = pytest.mark.allow_hosts(["127.0.0.1"], allow_unix_socket=True)
 HEADER = "X-ResearchOS-Connection"
@@ -53,10 +54,39 @@ def archive(runs, papers):
     )
     for directory, status in ((parent, "partial"), (paused, "awaiting_approval")):
         directory.mkdir(parents=True)
+        thread = str(uuid4())
+        retriever = {"mode": request.retrieval}
         write_json(directory / "request.json", request.model_dump(mode="json"))
-        write_json(directory / "manifest.json", {"status": status})
+        write_json(
+            directory / "manifest.json",
+            {
+                "status": status,
+                "thread_id": thread,
+                "mode": request.mode,
+                "run_id": directory.name,
+                "tools": ["search_local"],
+                "retrieval": "library_pdf",
+                "retriever": retriever,
+                "strategy": request.strategy,
+                "stop_reason": report.stop_reason,
+                "pdf_index_sha256": "d" * 64,
+                "finished_at": "2025-01-01T00:00:00Z",
+            },
+        )
         with closing(RunStore(directory / "run.sqlite3")) as store:
-            store.put("pdf_versions", {p.id: p.pdf_sha256 for p in papers})
+            store.put_many(
+                {
+                    "thread_id": thread,
+                    "request": request.model_dump(mode="json"),
+                    "pdf_versions": {p.id: p.pdf_sha256 for p in papers},
+                    "pdf_titles": {p.id: p.title for p in papers},
+                    "retriever": retriever,
+                    "ledger": Ledger().snapshot(),
+                    "pdf_index_sha256": "d" * 64,
+                }
+            )
+    for name in ("sources", "snapshots", "evidence"):
+        write_jsonl(parent / f"{name}.jsonl", ())
     write_json(parent / "report.json", report.model_dump(mode="json"))
     return parent.name, paused.name
 
@@ -102,8 +132,12 @@ def desk(tmp_path, monkeypatch):
         kind = "supplement" if request.parent_run_id else "pdf" if request.library_ids else "start"
         stop(kind, settings.llm_model)
 
+    def resume(self, path, d, s, *, authorized_request):
+        assert authorized_request.mode == "live" and authorized_request.library_ids
+        stop("resume", s.llm_model)
+
     monkeypatch.setattr(Jobs, "start", start)
-    monkeypatch.setattr(Jobs, "resume", lambda self, path, d, s: stop("resume", s.llm_model))
+    monkeypatch.setattr(Jobs, "resume", resume)
     monkeypatch.setattr(
         library, "download_pdf", lambda client, **kw: stop("download", kw["openalex_key"])
     )
