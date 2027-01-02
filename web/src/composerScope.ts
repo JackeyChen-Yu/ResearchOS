@@ -29,8 +29,7 @@ export function useComposerScope(profile: Ref<ConnectionProfile | null>) {
     }
   }, { flush: 'sync' })
   const sources = computed(() => sourceScope(profile.value, scope.value, filter.value.order === 'citations'))
-  const sourceNames = computed(() => sources.value.map(id => id === 'search_arxiv' ? 'arXiv' : 'OpenAlex').join('、'))
-  const invalidScope = computed(() => !sources.value.length && (intent.value !== 'study' || scope.value !== 'enabled'))
+  const invalidScope = computed(() => intent.value !== 'study' && !sources.value.length)
   const conditions = computed(() => {
     if (intent.value === 'study') return {}
     const { from, until, years, order } = filter.value
@@ -47,5 +46,5 @@ export function useComposerScope(profile: Ref<ConnectionProfile | null>) {
     scope.value = 'enabled'
     for (const item of Object.values(filters)) Object.assign(item, blank())
   }
-  return { output, topicStudy, scope, filter, sources, sourceNames, invalidScope, conditions, resetFilters }
+  return { output, topicStudy, scope, filter, sources, invalidScope, conditions, resetFilters }
 }

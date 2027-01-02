@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, reactive, ref } from 'vue'
-import { ArrowLeft, BookOpen, Download, ExternalLink, FileDown, Paperclip, Trash2 } from 'lucide-vue-next'
+import { computed, defineAsyncComponent, nextTick, reactive, ref, watch } from 'vue'
+import { ArrowLeft, BookOpen, Download, ExternalLink, FileDown, FileText, MessagesSquare, NotebookPen, PanelRight, Paperclip, Trash2 } from 'lucide-vue-next'
 import { api, ApiError, connectionLoaded, pdfHeaders, revisionHeaders, uploadPdf, type LibraryPaper } from '../api'
 import { changes, paperFields as fields, paperLabels, reconcile, validateDraft, type Field } from '../paperEdits'
 import { safeSourceUrl } from '../display'
 import { displayTitle, labeledTitle } from '../libraryIdentity'
 import { forgetExplanations, hasExplanation } from '../pdfExplanation'
+import { forgetPaperChat, hasPaperChat } from '../paperChat'
+import PaperChat from './PaperChat.vue'
 import PdfStructure from './PdfStructure.vue'
 
 const PdfReader = defineAsyncComponent(() => import('./PdfReader.vue'))
@@ -14,7 +16,7 @@ const props = defineProps<{
   fileLabel?: string; reused?: boolean
 }>()
 const reading = defineModel<boolean>('reading', { required: true })
-const emit = defineEmits<{ update: [paper: LibraryPaper]; removed: [id: string] }>()
+const emit = defineEmits<{ update: [paper: LibraryPaper]; removed: [id: string]; settings: [] }>()
 // The parent keys this workspace by paper ID. Progress writes never replace the editor draft.
 const path = `/api/library/${props.paper.id}`
 const source = computed(() => safeSourceUrl(props.paper.canonical_url ?? ''))
@@ -30,6 +32,33 @@ const notes = ref<HTMLTextAreaElement>()
 const openReader = ref<HTMLButtonElement>()
 const backToList = ref<HTMLButtonElement>()
 const requestedPage = ref<number>()
+const reader = ref<InstanceType<typeof PdfReader>>()
+const expanded = ref(false)
+const sideHidden = ref(false)
+const hideSide = computed(() => reading.value && (expanded.value || sideHidden.value))
+function toggleSide() {
+  sideHidden.value = !hideSide.value
+  expanded.value = false
+}
+const panel = ref<'notes' | 'chat'>('notes')
+const side = ref<HTMLElement>()
+function showNotes() {
+  sideHidden.value = false
+  panel.value = 'notes'
+  expanded.value = false
+}
+function editNotes() {
+  showNotes()
+  void nextTick(() => notes.value?.focus())
+}
+function showPanel(name: 'chat' | 'notes') {
+  expanded.value = false
+  sideHidden.value = false
+  panel.value = name
+  void nextTick(() => side.value?.scrollIntoView({ block: 'nearest' }))
+}
+watch(reading, () => { expanded.value = sideHidden.value = false })
+watch(error, issue => { if (issue && reading.value) showNotes() })
 
 function focusReader() {
   const button = openReader.value
@@ -46,7 +75,7 @@ async function setReading(value: boolean, event: MouseEvent) {
   await nextTick()
   if (!value) return focusReader()
   backToList.value?.focus()
-  if (narrow) backToList.value?.scrollIntoView({ block: 'start' })
+  if (narrow) backToList.value?.parentElement?.scrollIntoView({ block: 'start' })
 }
 
 async function openPage(page: number) {
@@ -104,6 +133,7 @@ function savePage(page: number) {
   })
 }
 function appendNote(text: string): boolean {
+  showNotes()
   const value = [draft.notes.trimEnd(), text.trim()].filter(Boolean).join('\n\n')
   if (value.length > 20000) {
     error.value = '摘录后将超过 20000 字，未添加。请缩短笔记或选择更短的原文。'
@@ -136,7 +166,11 @@ async function reconcileCurrent() {
   Object.assign(draft, result.merged)
   emit('update', current)
   await nextTick()
-  if (conflicts.value.length) conflictPanel.value?.focus()
+  if (conflicts.value.length) {
+    showNotes()
+    await nextTick()
+    conflictPanel.value?.focus()
+  }
 }
 function resolve(field: Field, useSaved: boolean) {
   if (useSaved) Object.assign(draft, { [field]: fields(props.paper)[field] })
@@ -158,6 +192,8 @@ async function blockedSave(): Promise<false> {
 async function savePending(): Promise<boolean> {
   if (busy.value) return false
   if (conflicts.value.length) {
+    showNotes()
+    await nextTick()
     conflictPanel.value?.focus()
     return false
   }
@@ -253,6 +289,7 @@ async function remove() {
       emit('removed', props.paper.id)
     }
     forgetExplanations(props.paper.id)
+    forgetPaperChat(props.paper.id)
   } catch (reason) {
     if (reason instanceof ApiError && reason.status === 409) {
       try {
@@ -268,18 +305,34 @@ async function remove() {
 </script>
 
 <template>
-  <section class="workspace-paper" :class="{ reading }" aria-label="论文详情">
-    <div v-if="reading && paper.has_pdf" class="reader-pane">
+  <section class="workspace-paper" :class="{ reading, expanded: hideSide }" aria-label="论文详情">
+    <template v-if="reading && paper.has_pdf">
       <div class="reader-header">
-        <button ref="backToList" class="button compact secondary" @click="setReading(false, $event)"><ArrowLeft :size="15" />返回列表</button>
-        <strong>{{ displayTitle(paper.title) }}</strong>
+        <button ref="backToList" class="reader-back" @click="setReading(false, $event)"><ArrowLeft :size="16" />返回列表</button>
+        <div class="reader-title">
+          <FileText :size="15" /><strong :title="displayTitle(paper.title)">{{ displayTitle(paper.title) }}</strong>
+        </div>
         <span v-if="fileLabel" class="muted">{{ fileLabel }}</span>
+        <button class="icon-button panel-toggle" title="显示或隐藏侧栏" aria-label="阅读侧栏" :aria-expanded="!hideSide"
+          @click="toggleSide"><PanelRight :size="17" /></button>
+        <button class="icon-button mobile-chat" aria-label="打开论文对话" @click="showPanel('chat')"><MessagesSquare :size="18" /></button>
       </div>
-      <PdfReader :key="paper.pdf_sha256 ?? paper.id" :paper-id="paper.id" :library-digest="paper.pdf_sha256"
-        :initial-page="requestedPage ?? resumePage" :paper-title="paper.title" :inert="!!busy"
-        :append-note="appendNote" @page="savePage" @edit-notes="notes?.focus()" />
-    </div>
-    <div class="card editor">
+      <div class="reader-pane">
+        <PdfReader ref="reader" v-model:expanded="expanded" :key="paper.pdf_sha256 ?? paper.id" :paper-id="paper.id" :library-digest="paper.pdf_sha256"
+          :initial-page="requestedPage ?? resumePage" :paper-title="paper.title" :inert="!!busy"
+          :append-note="appendNote" @page="savePage" @edit-notes="editNotes" />
+      </div>
+    </template>
+    <div ref="side" v-show="!hideSide" class="card editor">
+      <template v-if="reading">
+        <div class="side-tabs" role="group" aria-label="阅读工具">
+          <button :aria-pressed="panel === 'notes'" @click="showPanel('notes')"><NotebookPen :size="16" />笔记</button>
+          <button :aria-pressed="panel === 'chat'" @click="showPanel('chat')"><MessagesSquare :size="16" />对话</button>
+        </div>
+        <PaperChat v-if="panel === 'chat' && paper.pdf_sha256" :key="paper.pdf_sha256"
+          :paper-id="paper.id" :digest="paper.pdf_sha256" :paper-title="paper.title" :append-note="appendNote"
+          @jump="reader?.goTo($event)" @settings="emit('settings')" />
+      </template>
       <template v-if="!reading">
         <div class="identity">
           <div class="tag-row">
@@ -325,11 +378,11 @@ async function remove() {
             </button>
             <input ref="picker" aria-label="关联 PDF" type="file" accept="application/pdf,.pdf" hidden @change="attach">
           </div>
-          <p class="muted">联网下载会向论文服务发送标识以获取开放全文。也可关联本地 PDF，最大 40 MiB。</p>
+          <p class="muted"><template v-if="paper.arxiv_id || paper.doi || source">联网下载会发送论文标识。</template>本机 PDF 最大 40 MiB。</p>
         </div>
       </template>
-      <form @submit.prevent="savePending" @input="message = ''">
-        <h2 v-if="reading">精读笔记</h2>
+      <form v-show="!reading || panel === 'notes'" @submit.prevent="savePending" @input="message = ''">
+        <h2 v-if="reading">阅读笔记</h2>
         <p v-if="error" id="paper-edit-error" ref="saveError" class="notice danger" role="alert" tabindex="-1">{{ error }}</p>
         <section v-if="conflicts.length" ref="conflictPanel" class="conflict" role="region"
           tabindex="-1" aria-label="核对修改">
@@ -348,13 +401,6 @@ async function remove() {
           </div>
         </section>
         <fieldset :disabled="!!busy">
-          <label>论文标题<input ref="titleInput" v-model="draft.title" required maxlength="500"
-            :aria-invalid="error && !draft.title.trim() ? true : undefined"
-            :aria-describedby="error && !draft.title.trim() ? 'paper-edit-error' : undefined"></label>
-          <details v-if="!reading" class="byline">
-            <summary>{{ draft.authors ? '编辑作者' : '添加作者' }}</summary>
-            <label>作者（每行一位）<textarea v-model="draft.authors" rows="3"></textarea></label>
-          </details>
           <div class="metadata">
             <label>阅读状态
               <select v-model="draft.status" aria-label="阅读状态">
@@ -363,16 +409,25 @@ async function remove() {
             </label>
             <label>标签<input v-model="draft.tags" placeholder="用逗号分隔"></label>
           </div>
-          <label>阅读笔记
-            <textarea ref="notes" v-model="draft.notes" :rows="reading ? 10 : 5" maxlength="20000"
-              placeholder="记录研究问题、关键证据与疑问…"></textarea>
+          <label class="notes"><span v-if="!reading">阅读笔记</span>
+            <textarea ref="notes" aria-label="阅读笔记" v-model="draft.notes" :rows="reading ? 10 : 5" maxlength="20000"
+              placeholder="添加笔记…"></textarea>
           </label>
+          <div class="paper-info">
+            <label>论文标题<input ref="titleInput" v-model="draft.title" required maxlength="500"
+              :aria-invalid="error && !draft.title.trim() ? true : undefined"
+              :aria-describedby="error && !draft.title.trim() ? 'paper-edit-error' : undefined"></label>
+            <details v-if="!reading" class="byline">
+              <summary>{{ draft.authors ? '编辑作者' : '添加作者' }}</summary>
+              <label>作者（每行一位）<textarea v-model="draft.authors" rows="3"></textarea></label>
+            </details>
+          </div>
         </fieldset>
         <div class="controls-head">
           <span class="muted" role="status">
             <template v-if="busy === 'download'">正在下载开放全文…</template>
             <template v-else-if="busy">正在保存…</template>
-            <template v-else>{{ message || (dirty ? '切换论文时自动保存' : `${draft.notes.length} / 20000`) }}</template>
+            <template v-else>{{ message || (dirty ? '切换论文时自动保存' : '') }}</template>
           </span>
           <div class="control-actions">
             <button v-if="dirty" type="button" class="text-button" :disabled="!!busy" @click="reset">撤销修改</button>
@@ -390,6 +445,7 @@ async function remove() {
       <p v-if="removeFile">移除论文库中的 PDF 副本，保留论文信息、标签和笔记。</p>
       <p v-else>将永久删除论文库中的记录、PDF 副本和全部笔记。研究报告和原始文件会保留。</p>
       <p v-if="hasExplanation(paper.id)" class="notice">本窗口中这篇论文的解读记录也会清除。已经发出的请求仍可能计费。</p>
+      <p v-if="hasPaperChat(paper.id)" class="notice">本窗口的论文对话也会清除。</p>
       <div class="control-actions">
         <button class="button secondary" autofocus :disabled="!!busy" @click="confirmation?.close()">取消</button>
         <button class="button danger" :disabled="!!busy" @click="remove">{{ removeFile ? '确认移除' : '确认删除' }}</button>
@@ -400,12 +456,23 @@ async function remove() {
 
 <style scoped>
 .workspace-paper { display: grid; min-width: 0; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
-.reading { grid-template-columns: minmax(0, 1fr) 300px; }
-.reading:has(.pdf-reader.expanded) { grid-template-columns: minmax(0, 1fr); }
-.reader-pane { min-width: 0; }
-.reader-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.reader-header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.reader-header .muted { flex-shrink: 0; max-width: 40%; overflow-wrap: anywhere; }
+.reading { height: 100dvh; grid-template-columns: minmax(0, 1fr) clamp(310px, 26vw, 388px); grid-template-rows: 42px minmax(0, 1fr); gap: 0; align-items: stretch; }
+.reading.expanded { grid-template-columns: minmax(0, 1fr); }
+.reader-pane { min-width: 0; min-height: 0; }
+.reader-header { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--field); border-bottom: 1px solid var(--edge); }
+.reader-back, .reader-title, .side-tabs button { display: flex; align-items: center; gap: 7px; background: none; border: 0; font-size: 13px; }
+.reader-back { flex: none; height: 34px; padding: 0 8px; border-radius: 6px; }
+.reader-back:hover { background: var(--tint); }
+.reader-title { background: var(--surface); align-self: end; min-width: 0; height: 36px; border: 1px solid var(--edge); border-bottom-color: var(--surface); border-radius: 7px 7px 0 0; padding: 0 15px; margin-bottom: -1px; max-width: 65%; }
+.reader-title svg { flex: none; color: var(--accent); }
+.reader-header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.reader-header .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel-toggle, .mobile-chat { margin-left: auto; }
+.mobile-chat { display: none; }
+.side-tabs { display: flex; flex: none; height: 46px; border-bottom: 1px solid var(--line); }
+.side-tabs button { justify-content: center; flex: 1; color: var(--muted); font-weight: 550; border-bottom: 2px solid transparent; }
+.side-tabs button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+.side-tabs button:hover { background: var(--field); }
 .editor, form, fieldset, label, .identity, .files { display: grid; gap: 12px; min-width: 0; }
 .conflict, .difference { display: grid; min-width: 0; gap: 8px; }
 .conflict { padding: 12px; background: var(--tint); border-radius: 12px; font-size: 13px; }
@@ -414,7 +481,13 @@ async function remove() {
 .difference p { margin: 0; padding: 8px; background: var(--surface); max-height: 12em; overflow: auto; white-space: pre-wrap; border-radius: 7px; }
 .editor { padding: clamp(14px, 2vw, 22px); overflow-wrap: anywhere; gap: 16px; }
 .identity, label, .files { gap: 7px; }
-.identity h2 { line-height: 1.55; }
+.identity h2 { line-height: 1.5; font-size: 20px; }
+.identity .tag { background: var(--tint); color: var(--accent); font-weight: 600; }
+.identity a, .files .cancel { margin-left: auto; }
+.paper-info { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.editor > .cancel { justify-self: start; }
+.editor textarea { background: var(--surface); }
+.editor .files .muted { line-height: 1.6; }
 details { font-size: 13px; }
 summary { cursor: pointer; font-weight: 600; }
 details p { margin-top: 8px; white-space: pre-wrap; }
@@ -424,14 +497,22 @@ details p { margin-top: 8px; white-space: pre-wrap; }
 .metadata { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 10px; }
 input, select, textarea { min-width: 0; width: 100%; font-weight: 400; }
 input, select { min-height: 38px; padding: 7px 9px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); }
-.reading .editor { padding: 14px; }
-.reading textarea { max-height: 55dvh; }
+.reading .editor { display: flex; flex-direction: column; padding: 0; min-height: 0; gap: 0; border: 0; border-left: 1px solid var(--edge); border-radius: 0; box-shadow: none; }
+.reading .editor > form { padding: 16px; display: flex; flex-direction: column; overflow-y: auto; flex: 1; }
+.reading h2 { font-size: 15px; }
+.reading fieldset { display: flex; flex-direction: column; flex: 1; }
+.reading .notes { flex: 1; order: -1; }
+.reading .notes textarea { min-height: 190px; max-height: none; resize: none; line-height: 1.8; }
+.reading .paper-info { border: 0; padding-top: 0; }
 @media (max-width: 900px) {
   .files .button.primary { scroll-margin-block: 16px min(14dvh, 102px); }
-  .reader-header button { scroll-margin-top: 12px; }
-}
-@media (max-width: 1080px) {
-  .reading { grid-template-columns: minmax(0, 1fr); }
+  .reading { grid-template-columns: minmax(0, 1fr); height: auto; grid-template-rows: 44px max(350px, calc(85dvh - 44px)) auto; }
+  .reading.expanded { grid-template-rows: 44px calc(100dvh - 44px); }
+  .reading .editor { border: none; min-height: 380px; height: 78dvh; }
+  .mobile-chat { display: grid; }
+  .panel-toggle { display: none; }
+  .reader-header { gap: 4px; padding-inline: 5px; }
+  .reader-title { padding-inline: 6px; }
 }
 @media (max-width: 480px) {
   .files > .control-actions, .reader-header { gap: 8px; }

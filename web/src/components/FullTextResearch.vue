@@ -221,7 +221,7 @@ async function start() {
       <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
       <div class="actions">
         <span v-if="model && limits.max_model_calls < 4" class="muted">全文研究至少需要 4 次模型请求额度，仍可在本机查找。</span>
-        <span v-else class="muted">全文研究最多 {{ limits.max_model_calls }} 次模型请求，可能产生费用。</span>
+        <span v-else class="muted">最多 {{ limits.max_model_calls }} 次模型请求，可能产生费用。</span>
         <button v-if="model" class="button primary" type="submit" :disabled="!canStart" aria-haspopup="dialog">
           {{ starting ? '正在准备全文…' : '开始研究' }}<ArrowRight :size="16" />
         </button>
@@ -263,7 +263,7 @@ async function start() {
         <input ref="lookup" v-model="keyword" type="search" aria-label="全文关键词" maxlength="500"
           aria-describedby="lookup-scope" @compositionstart="resetSearch"
           aria-keyshortcuts="Meta+f Control+f" title="本机全文查找（⌘F / Ctrl+F）"
-          :placeholder="retrieval ? '输入问题或关键词，例如如何利用反馈' : '输入原文关键词，例如 feedback'">
+          :placeholder="retrieval ? '输入问题或关键词' : '输入原文关键词'">
         <button class="button secondary" :disabled="!canLookup">
           <Search :size="15" />查找
         </button>
@@ -313,7 +313,7 @@ async function start() {
         </SearchComparison>
         <SearchResults v-else :inert="searching" :result="result" :papers="papers" :file-labels="fileLabels" @preview="preview = $event" />
       </template>
-      <p v-else-if="!lab" class="muted">用引号查找连续原文，例如 “coverage error”。单个论文标识、数值和大写缩写也会按原文查找。</p>
+      <p v-else-if="!lab" class="muted">用引号精确查找短语，如 “coverage error”。</p>
       <p v-else-if="mode === 'rerank'" class="muted">混合检索后，由本机 Cross-Encoder 对候选片段重新评分。查找无需联网。</p>
       <p v-else-if="retrieval" class="muted">查找时使用本机向量模型，无需联网。</p>
       <p v-else class="muted">关键词检索在本机运行，无需连接模型。</p>

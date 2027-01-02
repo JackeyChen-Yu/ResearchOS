@@ -33,6 +33,7 @@ async function setup(page: Page, empty = false) {
       arxiv_enabled: true, openalex_enabled: true, editable: true, revision: 'a'.repeat(32),
     } })
     const path = '/api/runs/' + run.run_id
+    if (pathname === '/api/library') return route.fulfill({ json: [] })
     if (pathname === '/api/runs') return route.fulfill({ json: [run] })
     if (pathname === path) return route.fulfill({ json: run })
     if (pathname === path + '/events') return route.fulfill({
@@ -94,7 +95,10 @@ test('an empty current report offers the previous citations directly without dow
   await page.getByRole('button', { name: '找回上次引用' }).click()
   await page.getByRole('checkbox', { name: '文献 2' }).check()
   await page.getByRole('button', { name: '确认并填入研究草稿' }).click()
-  await expect(page.getByLabel('指定论文', { exact: true })).toHaveValue('arxiv:2401.12342v2')
-  await expect(page.getByLabel('允许获取缺失的开放 PDF')).not.toBeChecked()
+  const picker = page.getByRole('dialog', { name: '从论文库选择' })
+  await expect(picker).toContainText('arxiv:2401.12342v2')
+  await expect(picker.getByRole('button', { name: '确认选择' })).toBeDisabled()
+  await picker.getByRole('button', { name: '取消选择' }).click()
+  await expect(page.getByRole('button', { name: '开始研究' })).toBeDisabled()
   expect(activity).toMatchObject({ reads: 2, suggestions: 0, writes: 0 })
 })

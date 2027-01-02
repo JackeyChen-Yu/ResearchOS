@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { BookOpen, X } from 'lucide-vue-next'
 import type { LibraryPaper } from '../api'
 import { discardExplanation, explanationList } from '../pdfExplanation'
+import { activeChats, discardChat, transcript } from '../paperChat'
 import { displayTitle } from '../libraryIdentity'
 
-defineProps<{ papers: LibraryPaper[] }>()
+const props = defineProps<{ papers: LibraryPaper[] }>()
+// Keep chats for vanished editions accessible here without attaching them to a new PDF.
+const records = computed(() => [
+  ...explanationList.value,
+  ...activeChats().filter(chat => !props.papers.some(p => p.id === chat.paper && p.pdf_sha256 === chat.digest))
+    .map(chat => ({
+      id: -chat.id, paperId: chat.paper, title: chat.title, digest: chat.digest,
+      state: chat.pending ? 'pending' : 'chat', page: null, text: transcript(chat),
+    })),
+])
 const emit = defineEmits<{ empty: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const closeButton = ref<HTMLButtonElement>()
@@ -33,9 +43,9 @@ function cancel() {
   void nextTick(() => trigger?.focus())
 }
 function discard(id: number) {
-  if (confirming.value !== id || !discardExplanation(id)) return
+  if (confirming.value !== id || !(id < 0 ? discardChat(-id) : discardExplanation(id))) return
   confirming.value = undefined
-  if (explanationList.value.length) closeButton.value?.focus()
+  if (records.value.length) closeButton.value?.focus()
   else {
     dialog.value?.close()
     reset()
@@ -45,9 +55,9 @@ function discard(id: number) {
 </script>
 
 <template>
-  <template v-if="explanationList.length">
+  <template v-if="records.length">
     <button class="text-button inbox" type="button" aria-haspopup="dialog" @click="open">
-      <BookOpen :size="15" />本窗口解读 · {{ explanationList.length }}
+      <BookOpen :size="15" />本窗口解读 · {{ records.length }}
     </button>
     <dialog v-if="opened" ref="dialog" class="confirm-dialog" aria-labelledby="explanations-heading"
       @cancel.prevent="cancel" @close="reset">
@@ -58,12 +68,12 @@ function discard(id: number) {
         </button>
       </div>
       <p class="muted">仅在当前窗口保留。请在退出前复制需要的内容，或回到原版 PDF 将回答加入笔记并保存。</p>
-      <section v-for="(item, index) in explanationList" :key="item.id">
-        <h3>{{ displayTitle(item.title || 'PDF 解读') }} · 第 {{ item.page }} 页</h3>
+      <section v-for="(item, index) in records" :key="item.id">
+        <h3>{{ displayTitle(item.title || 'PDF 解读') }} · {{ item.page ? '第 ' + item.page + ' 页' : '全文对话' }}</h3>
         <p v-if="!papers.some(p => p.id === item.paperId && p.pdf_sha256 === item.digest)" class="muted">
           当前列表未找到原版 PDF。页码和回答仅对应原版。
         </p>
-        <p role="status" class="muted">{{ item.state === 'pending' ? '正在解读，关闭列表不会取消请求。' :
+        <p v-if="item.state !== 'chat'" role="status" class="muted">{{ item.state === 'pending' ? '正在解读，关闭列表不会取消请求。' :
           item.state === 'done' ? '已收到回答' : item.state === 'uncertain' ? '结果未确认' : '请求未完成' }}</p>
         <textarea :aria-label="'解读记录 ' + (index + 1)" readonly :value="item.text"
           :rows="item.text.length > 150 ? 7 : 4" @focus="($event.target as HTMLTextAreaElement).select()"></textarea>

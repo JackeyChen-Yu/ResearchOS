@@ -238,7 +238,7 @@ async function prepare() {
         </ul>
         <p v-if="hasDraft" class="notice" role="status">新建研究中有未提交的草稿。请先处理原草稿，再填入选读论文。</p>
         <p v-else-if="issue" class="warning" role="status">{{ issue }}</p>
-        <p class="muted" id="reading-action">只将原问题和所选标识填入新草稿。不会下载 PDF 或发起研究，提交前请核对权限和新任务的预算。</p>
+        <p class="muted" id="reading-action">将原问题填入草稿，并在论文库中核对选读论文。不会下载 PDF 或发起研究。</p>
         <div class="actions">
           <span class="muted" role="status">已选 {{ chosen.length }} / 3 篇</span>
           <button type="button" class="button primary compact" :disabled="!ready" aria-describedby="reading-action" @click="prepare">

@@ -7,7 +7,7 @@ const topic = {
 }
 const paper = {
   id: 'b'.repeat(32), title: '标题草稿测试', authors: [], abstract: '', tags: [], notes: '原始笔记',
-  status: 'unread', has_pdf: false, page: 1, added_at: '2024-03-01', updated_at: '2024-03-01',
+  status: 'unread', has_pdf: true, pdf_sha256: 'a'.repeat(64), pdf_bytes: 70, page: 1, added_at: '2024-03-01', updated_at: '2024-03-01',
 }
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -28,6 +28,7 @@ async function setup(page: Page, maxModels = 8) {
     } })
     if (path === '/api/runs' && request.method() === 'POST') {
       expect(request.postDataJSON().paper_study).toBeUndefined()
+      expect(request.postDataJSON().library_ids).toBeUndefined()
       return route.fulfill({ status: 202, json: { run_id: topic.run_id } })
     }
     if (path === '/api/runs') return route.fulfill({ json: [topic] })
@@ -42,39 +43,27 @@ async function setup(page: Page, maxModels = 8) {
   return writes
 }
 
-test('a hidden paper draft stays discoverable, with one-visit PDF consent', async ({ page }) => {
+test('a library selection survives switching tabs and never leaks into an unrelated report', async ({ page }) => {
   const writes = await setup(page)
-  const ids = page.getByLabel('指定论文', { exact: true })
-  const consent = page.getByLabel('允许获取缺失的开放 PDF')
-  await button(page, '指定论文全文研究').click()
-  await ids.fill('2210.03629')
-  await consent.check()
-  await ids.fill('2210.03629v1')
-  await expect(consent).not.toBeChecked()
-  await consent.check()
+  const study = button(page, '指定论文全文研究')
+  await study.click()
+  await button(page, '从论文库选择').click()
+  await page.getByRole('checkbox', { name: paper.title }).check()
+  await button(page, '确认选择').click()
   await button(page, '设置').click()
   await button(page, '新建研究').click()
-  await expect(consent).not.toBeChecked()
-  await consent.check()
-  await button(page, '研究报告').click()
-  await expect(page.getByText(/1 个论文标识留在本窗口/)).toBeVisible()
-  await button(page, '查看标识').click()
-  await expect(ids).toBeFocused()
-  await expect(ids).toHaveValue('2210.03629v1')
-  await expect(consent).not.toBeChecked()
-  await consent.check()
+  await expect(button(page, '移除 ' + paper.title)).toBeVisible()
   await button(page, '研究报告').click()
   await page.getByLabel('研究问题').fill(topic.question)
   await button(page, '开始研究').click()
   await expect(button(page, '沿用条件新建')).toBeDisabled()
-  await expect(page.getByText(/请到「新建研究」查看或清除/)).toBeVisible()
+  await expect(page.getByText(/请到「新建研究」查看已选论文/)).toBeVisible()
   await button(page, '新建研究').click()
   await page.getByLabel('研究问题').fill('保留新问题')
-  await button(page, '清除标识').click()
+  await study.click()
+  await button(page, '移除 ' + paper.title).click()
   await expect(page.getByLabel('研究问题')).toHaveValue('保留新问题')
-  await button(page, '指定论文全文研究').click()
-  await expect(ids).toHaveValue('')
-  await expect(consent).not.toBeChecked()
+  await expect(button(page, '开始研究')).toBeDisabled()
   expect(writes).toEqual(['/api/runs'])
 })
 
@@ -141,4 +130,24 @@ test('leaving a narrow paper editor locates invalid titles and failed saves with
   await button(page, '新建研究').click()
   await expect(page.getByLabel('研究问题')).toBeVisible()
   expect(writes).toEqual(['/api/library/' + paper.id])
+})
+
+test('all three composer modes stay compact without changing advanced limits', async ({ page }) => {
+  const writes = await setup(page)
+  const question = page.getByLabel('研究问题', { exact: true })
+  await expect(button(page, '开始研究')).toBeDisabled()
+  await question.fill('论文中的实验如何设计？')
+  for (const mode of ['研究报告', '论文检索', '指定论文全文研究']) {
+    await button(page, mode).click()
+    await expect(page.locator('#composer-cost, #topic-scope')).toHaveCount(0)
+    await expect(page.locator('.composer')).not.toContainText(/可能产生费用|允许自动补检|Token 估算上限|接收问题|接收检索词|不下载 PDF/)
+    await expect(page.getByLabel('模型请求上限')).toHaveValue('8')
+  }
+  await expect(page.getByLabel('论文来源')).toHaveCount(0)
+  await expect(page.getByLabel('允许获取缺失的开放 PDF')).toHaveCount(0)
+  await button(page, 'fixture').click()
+  await expect(page.getByLabel('默认模型')).toHaveValue('fixture')
+  await button(page, '新建研究').click()
+  await expect(question).toHaveValue('论文中的实验如何设计？')
+  expect(writes).toEqual([])
 })

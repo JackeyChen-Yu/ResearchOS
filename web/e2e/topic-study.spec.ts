@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('open-topic reports explicitly opt in, show budgets and retain discovery paths', async ({ page }) => {
+test('open-topic reports explicitly opt in, use configured budgets and retain discovery paths', async ({ page }) => {
   const id = 'e9e19bf5-acbc-4c41-bc3b-5cf8c16bf456'
   const question = 'What are the limitations of long-term agent memory?'
   const submissions: Record<string, unknown>[] = []
@@ -47,13 +47,8 @@ test('open-topic reports explicitly opt in, show budgets and retain discovery pa
   await page.getByLabel('模型请求上限').fill('7')
   await page.getByLabel('补检前等待我的批准').check()
   await page.getByLabel('研究问题', { exact: true }).fill(question)
-  await expect(page.locator('#topic-scope')).toContainText('不下载 PDF')
-  await expect(page.locator('#topic-scope')).toContainText('arXiv、OpenAlex 可接收检索词')
   await page.getByLabel('论文排序').selectOption('citations')
-  await expect(page.locator('#topic-scope')).toContainText('按引用次数排序时仅查 OpenAlex')
-  await expect(page.locator('#topic-scope')).not.toContainText('arXiv')
-  await expect(page.locator('#topic-scope')).toContainText('最多检索 5 次，共 4 轮')
-  await expect(page.getByText('最多 7 次模型请求，可能产生费用。')).toBeVisible()
+  await expect(page.locator('#topic-scope, #composer-cost')).toHaveCount(0)
   await page.getByRole('button', { name: '开始研究' }).click()
   await expect(page.getByText('开放主题研究 · 索引与摘要 · OpenAlex · OpenAlex 引用次数排序')).toBeVisible()
   expect(submissions).toHaveLength(1)

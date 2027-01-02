@@ -46,7 +46,8 @@ it('never expands an explicitly or implicitly narrowed source set on a mode swit
   profile.value.openalex_enabled = false
   expect(invalidScope.value).toBe(true)
   output.value = 'study'
-  expect(invalidScope.value).toBe(true)
+  expect(invalidScope.value).toBe(false)
+  expect(conditions.value).toEqual({})
   scope.value = 'search_arxiv'
   output.value = 'report'
   topicStudy.value = true

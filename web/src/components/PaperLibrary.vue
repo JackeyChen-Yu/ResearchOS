@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { BookOpen, CheckCircle2, Circle, FileSearch, FileText, Library, Plus, RefreshCw, Search, Upload } from 'lucide-vue-next'
+import ResearchMark from './ResearchMark.vue'
+import { CheckCircle2, Circle, FileSearch, FileText, Library, Plus, RefreshCw, Search, Upload } from 'lucide-vue-next'
 import { api, post, uploadPdf, type Config, type LibraryPaper } from '../api'
 import PaperWorkspace from './PaperWorkspace.vue'
 import PdfExplanations from './PdfExplanations.vue'
@@ -52,6 +53,7 @@ const paper = computed(() => papers.value.find(item => item.id === current.value
 watch(() => paper.value?.pdf_sha256, value => {
   if (value !== reusedDigest.value) reusedDigest.value = ''
 })
+const empty = computed(() => !papers.value.length && !targetError.value && !researching.value && !drafts.state.fullText)
 const canExport = computed(() => !!papers.value.length && !adding.value && !loading.value &&
   !starting.value && !workspace.value?.editing)
 const tags = computed(() => [...new Set(papers.value.flatMap(item => item.tags))].sort())
@@ -257,23 +259,28 @@ function importFile() {
 </script>
 
 <template>
-  <section aria-label="本地论文库" class="library" :class="{ reading }">
+  <section aria-label="本地论文库" class="library" :class="{ reading, empty }">
     <aside v-if="!reading" class="card catalog" aria-label="论文列表">
       <div class="filters">
         <div class="controls-head">
-          <h2><Library :size="18" />全部论文</h2>
+          <h2 v-if="!empty"><Library :size="18" />全部论文</h2>
           <div class="tag-row">
-            <span class="muted">{{ matches.length }} / {{ papers.length }} 篇</span>
+            <span v-if="!empty" class="muted"><template v-if="matches.length !== papers.length">{{ matches.length }} / </template>{{ papers.length }} 篇</span>
             <button v-if="!researching || lookupOnly" class="icon-button" title="刷新论文库" aria-label="刷新论文库"
               :disabled="adding || loading" @click="load"><RefreshCw :size="15" /></button>
           </div>
         </div>
         <PdfExplanations :papers="papers" @empty="catalogSearch?.focus()" />
-        <div v-if="!researching" class="pair">
-          <button class="button compact" :class="papers.length ? 'primary' : 'secondary'" :disabled="loading || adding" @click="startAdding">
+        <div v-if="empty && !loading && !error" class="library-welcome">
+          <ResearchMark />
+          <h2>添加第一篇论文</h2>
+          <p class="muted">本机 PDF（最大 40 MiB）或论文标识</p>
+        </div>
+        <div v-if="!researching" class="pair add-actions">
+          <button class="button compact secondary" title="使用 arXiv ID、DOI 或 OpenAlex 编号" :disabled="loading || adding" @click="startAdding">
             <Plus :size="15" />添加论文
           </button>
-          <button ref="importAction" class="button compact" :class="papers.length ? 'secondary' : 'primary'"
+          <button ref="importAction" class="button compact primary"
             :disabled="loading || adding" @click="picker?.click()">
             <Upload :size="15" />导入 PDF
           </button>
@@ -292,9 +299,12 @@ function importFile() {
           选择 1–3 篇带 PDF 的论文 · 已选 {{ selected.length }} 篇
           <template v-if="hiddenSelection">（含筛选隐藏的 {{ hiddenSelection }} 篇）</template>
         </p>
-        <input ref="catalogSearch" v-model="query" type="search" aria-label="搜索论文" placeholder="标题、作者、标识、标签或笔记"
-          :aria-keyshortcuts="researching ? undefined : 'Meta+f Control+f'" :title="researching ? undefined : '搜索论文（⌘F / Ctrl+F）'">
-        <div class="pair">
+        <div class="catalog-search">
+          <Search :size="15" aria-hidden="true" />
+          <input ref="catalogSearch" v-model="query" type="search" aria-label="搜索论文" placeholder="搜索标题、作者、标签或笔记"
+            :aria-keyshortcuts="researching ? undefined : 'Meta+f Control+f'" :title="researching ? undefined : '搜索论文（⌘F / Ctrl+F）'">
+        </div>
+        <div v-if="!empty" class="pair">
           <select v-model="status" aria-label="按阅读状态筛选">
             <option value="">全部状态</option>
             <option v-for="(name, value) in statuses" :key="value" :value="value">{{ name }}</option>
@@ -346,14 +356,7 @@ function importFile() {
       @remove="choose" @settings="emit('settings')" @started="emit('started', $event)" />
     <PaperWorkspace v-else-if="paper" :key="paper.id + ':' + generation" ref="workspace" v-model:reading="reading" :inert="adding || loading"
       :target-error="targetError" :file-label="labels.get(paper.id)" :reused="!!reusedDigest && reusedDigest === paper.pdf_sha256"
-      :paper="paper" :statuses="statuses" @update="replace" @removed="remove" />
-    <div v-else-if="!targetError && !loading && !papers.length && !error" class="card empty-card">
-      <BookOpen :size="30" />
-      <h2>添加第一篇论文</h2>
-      <p>导入 PDF 后即可阅读、查找原文和记笔记，无需配置模型。</p>
-      <p>也可以从报告加入论文，或通过「添加论文」输入 arXiv ID、DOI。</p>
-      <p class="muted">论文和阅读笔记保存在本机。单个 PDF 最大 40 MiB。</p>
-    </div>
+      :paper="paper" :statuses="statuses" @settings="emit('settings')" @update="replace" @removed="remove" />
     <div v-if="targetError && !paper" class="card empty-card lost-target" role="alert">
       <FileSearch :size="28" />
       <h2>{{ targetError }}</h2>
@@ -380,9 +383,28 @@ function importFile() {
 </template>
 
 <style scoped>
-.library { display: grid; gap: 16px; align-items: start; grid-template-columns: clamp(260px, 30%, 340px) minmax(0, 1fr); }
+.library { display: grid; gap: 16px; align-items: start; grid-template-columns: clamp(274px, 32%, 360px) minmax(0, 1fr); }
 .library.reading { grid-template-columns: minmax(0, 1fr); }
 .catalog { overflow: hidden; }
+.library.empty { display: block; }
+.empty .catalog { max-width: 680px; margin: clamp(12px, 6vh, 64px) auto 0; }
+.empty .filters { grid-template-columns: minmax(0, 1fr) auto; padding: 18px 22px 36px; align-items: center; }
+.empty .filters > * { grid-column: 1 / -1; }
+.empty .filters .controls-head { grid-area: 1 / 2; }
+.empty .filters .catalog-search { grid-area: 1 / 1; }
+.empty .add-actions { width: min(100%, 280px); margin: 12px auto 0; }
+.empty .add-actions .button { min-height: 40px; }
+.empty .exports { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 24px; }
+.library-welcome { display: grid; justify-items: center; gap: 10px; text-align: center; margin-top: 26px; }
+.library-welcome h2 { font-size: 21px; }
+.library-welcome p { font-size: 13px; }
+.library-welcome svg { width: 138px; margin-bottom: 6px; }
+.filters h2 svg { color: var(--accent); }
+.catalog-search { position: relative; display: flex; align-items: center; }
+.catalog-search svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.catalog-search input[type=search] { padding-left: 31px; }
+.exports :deep(> .text-button) { font-weight: 500; color: var(--muted); }
+.exports :deep(> .text-button:hover:not(:disabled)) { color: var(--accent); }
 .lost-target { align-self: start; padding: 24px; }
 .lost-target h2 { line-height: 1.5; }
 .research + .lost-target { grid-column: 1 / -1; }
@@ -395,7 +417,7 @@ input:not([type=file]), select { width: 100%; min-width: 0; min-height: 36px; pa
 .exports { padding: 10px 16px; border-top: 1px solid var(--line); }
 .exports p { grid-column: 1 / -1; }
 .results { max-height: max(280px, calc(100dvh - 365px)); overflow-y: auto; border-top: 1px solid var(--line); }
-.result { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 7px; text-align: left; padding: 14px 16px; background: transparent; border: 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.result { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 7px; text-align: left; padding: 15px 16px; background: transparent; border: 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .result strong { line-height: 1.55; font-weight: 600; overflow-wrap: anywhere; }
 .result strong svg { vertical-align: -3px; margin-right: 4px; }
 .result .tag { overflow: hidden; }
@@ -411,7 +433,11 @@ label { display: grid; gap: 6px; margin-top: 16px; }
   .results { max-height: 28dvh; }
 }
 @media (max-width: 480px) {
-  .filters { padding: 10px 12px 12px; gap: 8px; }
+  .filters, .empty .filters { padding: 10px 12px 12px; gap: 8px; }
+  .empty .catalog { margin-top: 0; }
+  .empty .exports { gap: 8px 16px; }
+  .empty .add-actions .button { min-height: 44px; }
+  .library-welcome { margin-top: 12px; }
   .filters .button, .filters .icon-button { min-height: 44px; }
   .filters .icon-button { width: 44px; }
   .result { padding: 12px; }

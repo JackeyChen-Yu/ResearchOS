@@ -319,6 +319,7 @@ const outstanding = new Set<AbortController>()
 // A loaded legacy profile can have no revision. This differs from a workbench
 // which has not yet read its connection and must keep external actions disabled.
 const connection = shallowRef<ConnectionProfile>()
+export const readerConnection = computed(() => connection.value)
 export const connectionLoaded = computed(() => !!connection.value)
 export function bindConnection(value: ConnectionProfile) {
   if (typeof value?.has_key !== 'boolean' || typeof value.model !== 'string' ||

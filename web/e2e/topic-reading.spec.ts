@@ -36,6 +36,11 @@ async function workbench(page: Page) {
     provider: 'compatible', base_url: 'https://fixture.invalid', model: 'fixture', has_key: true,
     arxiv_enabled: true, openalex_enabled: true, editable: true, revision: 'a'.repeat(32),
   } }))
+  await page.route('**/api/library', route => route.fulfill({ json: [
+    { title: 'Alpha', arxiv_id: '2401.12345v1' }, { title: 'Beta', arxiv_id: '2402.54321v3' },
+    { title: 'Gamma', doi: '10.1000/gamma' }, { title: 'Other', arxiv_id: '2011.76543v1' },
+    { title: 'Wrong edition', arxiv_id: '2401.12345v2' },
+  ].map((p, i) => ({ ...p, id: String(i).repeat(32), pdf_sha256: String(i).repeat(64), has_pdf: true, tags: [] })) }))
   await page.route('**/api/runs?**', route => route.fulfill({ json: runs }))
   for (const run of runs) {
     const path = '**/api/runs/' + run.run_id
@@ -68,7 +73,6 @@ test('topic selection validates versions and only fills a draft with PDF permiss
   await page.setViewportSize({ width: 475, height: 930 })
   const { writes, reads } = await workbench(page)
   await page.getByText('指定论文全文研究', { exact: true }).click()
-  await page.getByLabel('允许获取缺失的开放 PDF').check()
   await report(page, 0)
   expect(reads).toHaveLength(0)
   await page.getByRole('button', { name: '查看选读建议' }).click()
@@ -93,8 +97,10 @@ test('topic selection validates versions and only fills a draft with PDF permiss
   await expect(section).toContainText('不会下载 PDF 或发起研究')
   await confirm.click()
   await expect(page.getByLabel('研究问题', { exact: true })).toHaveValue(runs[0].question)
-  await expect(page.getByLabel('指定论文', { exact: true })).toHaveValue('2401.12345v1\narxiv:2402.54321v3\ndoi:10.1000/gamma')
-  await expect(page.getByLabel('允许获取缺失的开放 PDF')).not.toBeChecked()
+  const picker = page.getByRole('dialog', { name: '从论文库选择' })
+  for (const name of ['Alpha', 'Beta', 'Gamma']) await expect(picker.getByRole('checkbox', { name })).toBeChecked()
+  await expect(picker.getByRole('checkbox', { name: 'Wrong edition' })).not.toBeChecked()
+  await picker.getByRole('button', { name: '确认选择' }).click()
   await expect(page.getByRole('button', { name: '开始研究' })).toBeEnabled()
   expect(reads).toEqual([runs[0].run_id])
   expect(writes).toEqual([])
@@ -104,7 +110,9 @@ test('unfinished composer contents survive and ordinary reports have no reading 
   const { reads, writes } = await workbench(page)
   await page.getByLabel('研究问题', { exact: true }).fill('Keep my draft')
   await page.getByText('指定论文全文研究', { exact: true }).click()
-  await page.getByLabel('指定论文', { exact: true }).fill('1234.56789v1')
+  await page.getByRole('button', { name: '从论文库选择' }).click()
+  await page.getByRole('checkbox', { name: 'Alpha' }).check()
+  await page.getByRole('button', { name: '确认选择' }).click()
   await report(page, 1)
   await page.getByRole('button', { name: '查看选读建议' }).click()
   await page.getByRole('checkbox', { name: 'Alpha' }).check()
@@ -114,7 +122,7 @@ test('unfinished composer contents survive and ordinary reports have no reading 
   await expect(page.getByRole('region', { name: '全文选读' })).toHaveCount(0)
   await page.getByRole('button', { name: '新建研究', exact: true }).click()
   await expect(page.getByLabel('研究问题', { exact: true })).toHaveValue('Keep my draft')
-  await expect(page.getByLabel('指定论文', { exact: true })).toHaveValue('1234.56789v1')
+  await expect(page.getByRole('button', { name: '移除 Alpha' })).toBeVisible()
   expect(reads).toEqual([runs[1].run_id])
   expect(writes).toEqual([])
 })
@@ -172,8 +180,10 @@ test('browse past the shortlist and select an uncited result without dropping an
   await expect(region.getByLabel('精读标识 · Alpha')).toHaveValue('2401.12345v1')
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await region.getByRole('button', { name: '确认并填入研究草稿' }).click()
-  await expect(page.getByLabel('指定论文', { exact: true })).toHaveValue('2401.12345v1\narxiv:2011.76543v1')
-  await expect(page.getByLabel('允许获取缺失的开放 PDF')).not.toBeChecked()
+  const picker = page.getByRole('dialog', { name: '从论文库选择' })
+  await expect(picker.getByRole('checkbox', { name: 'Alpha' })).toBeChecked()
+  await expect(picker.getByRole('checkbox', { name: 'Other' })).toBeChecked()
+  await picker.getByRole('button', { name: '确认选择' }).click()
   await expect(page.getByLabel('使用动态研究策略')).toHaveCount(0)
   expect(writes).toEqual([])
 })
@@ -205,7 +215,7 @@ test('unquoted evidence remains readable and a retry restores scope without send
   await expect(page.getByLabel('总轮次')).toHaveValue('2')
   await expect(page.getByLabel('模型请求上限')).toHaveValue('7')
   await expect(page.getByLabel('补检前等待我的批准')).toBeChecked()
-  await expect(page.locator('#topic-scope')).not.toContainText('OpenAlex')
+  await expect(page.locator('#topic-scope')).toHaveCount(0)
   await page.getByLabel('论文排序').selectOption('citations')
   await expect(page.getByRole('button', { name: '开始研究' })).toBeDisabled()
   await sources.selectOption('search_openalex')
@@ -218,6 +228,11 @@ test('unquoted evidence remains readable and a retry restores scope without send
 test('empty topic results explain what happened and never retry or fetch candidates automatically', async ({ page }) => {
   const { reads, writes } = await workbench(page)
   const history = runs.map(run => ({ ...run, status: 'insufficient_evidence', topic_study: true }))
+  await page.route('**/api/library', route => route.fulfill({ json: [
+    { title: 'Alpha', arxiv_id: '2401.12345v1' }, { title: 'Beta', arxiv_id: '2402.54321v3' },
+    { title: 'Gamma', doi: '10.1000/gamma' }, { title: 'Other', arxiv_id: '2011.76543v1' },
+    { title: 'Wrong edition', arxiv_id: '2401.12345v2' },
+  ].map((p, i) => ({ ...p, id: String(i).repeat(32), pdf_sha256: String(i).repeat(64), has_pdf: true, tags: [] })) }))
   await page.route('**/api/runs?**', route => route.fulfill({ json: history }))
   const notice = page.getByRole('region', { name: '主题检索结果' })
   const expected = ['论文检索未成功', '当前检索条件下没有命中论文', '只取得题录']

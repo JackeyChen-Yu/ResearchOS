@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
-import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Maximize2, Minimize2, Minus, NotebookPen, Plus, Search, X } from 'lucide-vue-next'
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Maximize2, Minimize2, Minus, NotebookPen, PanelLeft, Plus, Search, X } from 'lucide-vue-next'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url'
 import { usePdfExplanation } from '../pdfExplanation'
@@ -9,6 +9,7 @@ import { editingElsewhere, isFindKey, pageNumber, usableKey } from '../findKeys'
 import { anchoredTop } from '../pdfPosition'
 import { countPageMatches, passage, searchKey } from '../pdfText'
 import { lookupRuns } from '../formulaMetadata'
+import PdfNavigation from './PdfNavigation.vue'
 import PdfPage from './PdfPage.vue'
 
 const props = defineProps<{
@@ -27,7 +28,17 @@ const zoom = ref(100)
 const baseWidth = ref(1)
 const width = computed(() => baseWidth.value * zoom.value / 100)
 const renderWidth = ref(1)
-const expanded = ref(false)
+const expanded = defineModel<boolean>('expanded', { default: false })
+const navigation = ref(window.matchMedia('(min-width: 1024px)').matches)
+function goTo(number: number) {
+  if (!total.value || number < 1 || number > total.value || !Number.isInteger(number)) return
+  targetMatch = undefined
+  if (window.matchMedia('(max-width: 760px)').matches) navigation.value = false
+  scrollToPage(number)
+  stage.value?.focus({ preventScroll: true })
+  stage.value?.scrollIntoView({ block: 'nearest' })
+}
+defineExpose({ goTo })
 const error = ref('')
 const located = ref<boolean>()
 const defaultRatio = ref(612 / 792)
@@ -583,18 +594,28 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section ref="reader" class="pdf-reader card" :class="{ expanded }" aria-label="PDF 阅读器" data-testid="pdf-reader">
+  <section ref="reader" class="pdf-reader card" :class="{ expanded, standalone: !expectedDigest }" aria-label="PDF 阅读器" data-testid="pdf-reader">
     <div class="reader-tools">
-      <button ref="pageButton" class="fit page-number" type="button" :disabled="!total"
-        :aria-expanded="tool === 'jump'" :aria-label="'跳至指定页，当前第 ' + page + ' 页，共 ' + (total || '…') + ' 页'"
-        title="跳至指定页" @click="tool === 'jump' ? closeTool() : openTool('jump')">
-        <span aria-label="阅读页码" aria-live="polite" aria-atomic="true">第 {{ page }} / {{ total || '…' }} 页</span>
-        <ChevronDown :size="13" />
-      </button>
+      <div class="tools navigation-tools">
+        <button v-if="!expectedDigest && !expanded" class="icon-button" aria-label="页面导航" title="显示或隐藏页面导航"
+          :aria-pressed="navigation" @click="navigation = !navigation"><PanelLeft /></button>
+        <button ref="pageButton" class="fit page-number" type="button" :disabled="!total"
+          :aria-expanded="tool === 'jump'" :aria-label="'跳至指定页，当前第 ' + page + ' 页，共 ' + (total || '…') + ' 页'"
+          title="跳至指定页" @click="tool === 'jump' ? closeTool() : openTool('jump')">
+          <span aria-label="阅读页码" aria-live="polite" aria-atomic="true">第 {{ page }} / {{ total || '…' }} 页</span>
+          <ChevronDown :size="13" />
+        </button>
+      </div>
       <div class="tools">
         <button class="icon-button" aria-label="缩小" title="缩小" :disabled="zoom <= 50" @click="magnify(zoom - 25)"><Minus /></button>
         <button class="fit" aria-label="适合宽度" title="适合宽度" @click="magnify(100)">{{ zoom === 100 ? '适宽' : zoom + '%' }}</button>
         <button class="icon-button" aria-label="放大" title="放大" :disabled="zoom >= 300" @click="magnify(zoom + 25)"><Plus /></button>
+      </div>
+      <div v-if="!expectedDigest" class="extract">
+        <div class="tools">
+          <button class="text-button" :disabled="!excerpt" @mousedown.prevent @click="extract"><NotebookPen />摘录{{ scope }}</button>
+          <button class="text-button" :disabled="!attempt && (!excerpt || !libraryDigest || !connectionLoaded)" @mousedown.prevent @click="showExplain"><BookOpen />{{ explainLabel }}</button>
+        </div>
       </div>
       <div class="tools">
         <button ref="findButton" class="icon-button" aria-label="搜索全文" title="搜索全文（⌘F / Ctrl+F）"
@@ -633,18 +654,13 @@ onBeforeUnmount(() => {
         <span v-if="hitCount > 1"> · Enter 下一处 · ⇧Enter 上一处</span>
       </p>
     </form>
-    <div v-if="!expectedDigest" class="extract">
-      <div class="tools">
-        <button class="text-button" :disabled="!excerpt" @mousedown.prevent @click="extract"><NotebookPen />摘录{{ scope }}</button>
-        <button class="text-button" :disabled="!attempt && (!excerpt || !libraryDigest || !connectionLoaded)" @mousedown.prevent @click="showExplain"><BookOpen />{{ explainLabel }}</button>
-      </div>
+    <div v-if="!expectedDigest && (blockedSelection || rendering || selection || !text && !error)" class="extract">
       <template v-if="blockedSelection">
         <span class="muted" role="status">请在同一页内选择文字。跨页、越界或空白选区无法摘录或解读。</span>
         <button class="text-button" @click="clearSelection">清除选区</button>
       </template>
       <span v-else-if="rendering" class="muted" role="status">正在读取第 {{ page }} 页…</span>
       <span v-else-if="selection" class="muted">已选 {{ selection.text.length }} 字</span>
-      <span v-else-if="text" class="muted">拖选原文可摘录片段</span>
       <span v-else-if="!error" class="muted">本页无可提取文字</span>
     </div>
     <div v-else-if="citation && !error" class="extract muted" role="status">
@@ -668,19 +684,23 @@ onBeforeUnmount(() => {
         <button class="button secondary compact" type="button" autofocus @click="rawDialog?.close()">关闭原始文本</button>
       </dialog>
     </div>
-    <div ref="stage" class="stage" tabindex="0" aria-label="连续阅读 PDF" :aria-busy="rendering"
-      @scroll.passive="followScroll" @pointerdown="selection = null">
-      <div v-if="error" class="empty-state" role="alert">
-        <p>{{ error }}</p><button class="button secondary compact" @click="openPdf">重新加载</button>
-      </div>
-      <div v-else ref="stack" class="page-stack" :style="{ '--sheet-width': width + 'px' }">
-        <div v-for="number in total" :key="number" class="sheet" :data-page="number"
-          :style="{ aspectRatio: String(sizes.get(number) ?? defaultRatio) }">
-          <PdfPage v-if="visible.has(number) && pdf" :engine="engine" :pdf="pdf" :number="number"
-            :citation="expectedDigest && number === initialPage ? citation : undefined"
-            :width="width" :render-width="renderWidth" :keyword="activeKey" :selected="selection?.page === number"
-            :occurrence="current?.page === number ? current.local : undefined"
-            @size="setSize" @ready="pageReady" />
+    <div class="reader-body">
+      <PdfNavigation v-if="!expectedDigest && pdf && navigation && !expanded" :pdf="pdf" :page="page"
+        :ratio="defaultRatio" :annotation-mode="engine.AnnotationMode.DISABLE" @jump="goTo" />
+      <div ref="stage" class="stage" tabindex="0" aria-label="连续阅读 PDF" :aria-busy="rendering"
+        @scroll.passive="followScroll" @pointerdown="selection = null">
+        <div v-if="error" class="empty-state" role="alert">
+          <p>{{ error }}</p><button class="button secondary compact" @click="openPdf">重新加载</button>
+        </div>
+        <div v-else ref="stack" class="page-stack" :style="{ '--sheet-width': width + 'px' }">
+          <div v-for="number in total" :key="number" class="sheet" :data-page="number"
+            :style="{ aspectRatio: String(sizes.get(number) ?? defaultRatio) }">
+            <PdfPage v-if="visible.has(number) && pdf" :engine="engine" :pdf="pdf" :number="number"
+              :citation="expectedDigest && number === initialPage ? citation : undefined"
+              :width="width" :render-width="renderWidth" :keyword="activeKey" :selected="selection?.page === number"
+              :occurrence="current?.page === number ? current.local : undefined"
+              @size="setSize" @ready="pageReady" />
+          </div>
         </div>
       </div>
     </div>
@@ -747,7 +767,7 @@ onBeforeUnmount(() => {
 .hit-count { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
 .extract .tools { gap: 16px; }
 .extract :deep(svg) { width: 15px; height: 15px; }
-.stage { position: relative; overflow: auto; height: clamp(315px, 65dvh, 1000px); background: var(--sidebar); scrollbar-gutter: stable; }
+.stage { position: relative; overflow: auto; height: clamp(315px, 65dvh, 1000px); background: var(--paper-desk); scrollbar-gutter: stable; }
 .expanded .stage { height: 80dvh; }
 .page-stack { display: grid; justify-items: center; gap: 12px; width: max(100%, calc(var(--sheet-width) + 16px)); padding: 12px 8px; box-sizing: border-box; }
 .sheet { width: var(--sheet-width); position: relative; overflow: hidden; background: white; box-shadow: 0 2px 8px #0a173325; }
@@ -760,4 +780,23 @@ onBeforeUnmount(() => {
 .explain details p, .answer { white-space: pre-wrap; }
 .explain details p { max-height: 24dvh; overflow: auto; margin-top: 8px; padding: 10px; background: var(--field); border-radius: 8px; }
 .explain .button { justify-self: end; }
+.standalone { display: flex; flex-direction: column; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.standalone .reader-tools { flex: none; min-height: 46px; padding: 6px 10px; gap: 4px; }
+.reader-tools .extract { padding: 0; border: none; }
+.reader-tools .extract .tools { gap: 6px; }
+.reader-tools .text-button { padding: 6px 8px; border-radius: 5px; font-weight: 500; font-size: 13px; }
+.reader-tools .text-button:hover { text-decoration: none; background: var(--tint); }
+.standalone .reader-body { position: relative; display: flex; flex: 1; min-height: 0; }
+.standalone .stage { flex: 1; min-width: 0; height: 100%; overscroll-behavior: contain; }
+.standalone .stage:focus-visible { outline-offset: -2px; outline-width: 2px; }
+.standalone .fit { background: transparent; border-radius: 5px; }
+.standalone .page-number { margin-left: 5px; }
+.standalone > .extract { padding-block: 4px; }
+@media (max-width: 760px) {
+  .navigator { position: absolute; inset: 0 auto 0 0; z-index: 2; box-shadow: 5px 0 12px #15234814; width: 174px; }
+  .standalone .reader-tools { padding-inline: 5px; }
+  .reader-tools .extract { order: 1; width: 100%; justify-content: center; }
+  .standalone .icon-button { width: 30px; }
+  .standalone .fit { min-width: 36px; padding-inline: 3px; }
+}
 </style>

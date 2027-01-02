@@ -58,7 +58,7 @@ strong { color: var(--text); }
 .outcome { text-align: right; }
 .scale { background: var(--edge); display: flex; height: 6px; border-radius: 4px; overflow: hidden; margin-bottom: 5px; }
 i { background: var(--accent); }
-i + i { background: #15a18c; }
+i + i { background: #7eabfa; }
 @container (max-width: 330px) {
   li { grid-template-columns: 1fr auto; gap: 7px; }
   .role, .outcome { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -8,7 +8,7 @@ async function compose(page: Page, question: string) {
   } }))
   await page.goto('/')
   await page.getByLabel('研究问题').fill(question)
-  await expect(page.getByText('最多 24 次模型请求，可能产生费用。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '开始研究' })).toBeEnabled()
 }
 
 test('lost response survives refresh and opens the sole locally queued job with just a GET', async ({ page }) => {

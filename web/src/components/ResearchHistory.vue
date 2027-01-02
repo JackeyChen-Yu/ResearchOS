@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { FileText, Library, RefreshCw, Search, Trash2 } from 'lucide-vue-next'
+import { FileText, History, Library, RefreshCw, Search, Trash2 } from 'lucide-vue-next'
 import { api, type JobListItem, type JobState } from '../api'
 import { isActive, label, opensReport } from '../display'
 import { useDrafts } from '../drafts'
@@ -122,6 +122,7 @@ defineExpose({ reload: refresh, focusSearch })
       无法读取研究历史。<button class="text-button" @click="reload">重试</button>
     </p>
     <p v-else-if="!busy && !runs.length" class="empty-state">
+      <component :is="filtered ? Search : History" :size="26" aria-hidden="true" />
       {{ filtered ? '暂无匹配的研究记录。' : '还没有研究记录。' }}
     </p>
     <div v-for="(run, index) in runs" :key="run.run_id" class="history-row">
@@ -164,10 +165,19 @@ defineExpose({ reload: refresh, focusSearch })
 .history-search svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
 .history-search input { padding-left: 32px; min-width: 0; }
 select { background: var(--field); border: 1px solid var(--edge); border-radius: 7px; min-height: 38px; padding-inline: 8px; font-size: 13px; min-width: 0; }
-.history-item small { display: flex; gap: 0 10px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; line-height: 1.85; }
+.history-item > span:first-child { font-size: 14px; line-height: 1.5; }
+.history-item small { font-size: 12px; display: flex; gap: 0 10px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; line-height: 1.85; }
 .history-item small span:not(.tag) { font-size: inherit; font-weight: inherit; }
 .history-item svg { vertical-align: -2px; }
-.history-item b { color: var(--muted); }
+.history-item b { color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.history-item b::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.history-row:last-child { border: 0; }
+.empty-state { padding-block: 75px; }
+@media (min-width: 901px) {
+  .history-item { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 15px; }
+  .history-item small { grid-column: 1; }
+  .history-item .open-report { grid-column: 2; grid-row: 1 / 3; }
+}
 .history-item .completed { color: var(--success); }
 .history-item .incomplete, .history-item .awaiting_approval, .history-item .partial { color: var(--warning); }
 .history-item .failed { color: var(--danger); }

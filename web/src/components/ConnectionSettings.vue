@@ -118,9 +118,9 @@ function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
 <template>
   <form ref="form" class="settings-stack" :aria-busy="busy" @submit.prevent="save">
     <p v-if="profile.storage_error" class="notice danger" role="alert">{{ profile.storage_error }}</p>
-    <p v-if="!profile.editable" class="notice">浏览器工作台读取启动环境。请在 macOS 客户端保存连接。</p>
+    <p v-if="!profile.editable" class="notice">浏览器使用启动配置。请在 macOS 客户端修改连接。</p>
     <section v-if="profile.legacy_available" class="notice import-row">
-      <span>发现旧版配置，可以导入已填写的 API Key。</span>
+      <span>可从旧配置导入 API Key。</span>
       <button type="button" class="button secondary compact" :disabled="busy || changed" @click="importLegacy">导入旧配置</button>
     </section>
     <section class="card">
@@ -149,11 +149,12 @@ function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
         <p v-if="discardedKey" class="notice" role="status">服务商或 API 地址已变更，已清空未保存的模型密钥。请为当前地址重新填写。</p>
         <p v-if="profile.has_key && endpointChanged && !key.trim()" class="muted">保存时将移除旧地址的模型密钥。</p>
         <label v-if="profile.has_key && profile.editable && !endpointChanged" class="check-row"><input v-model="removeKey" :disabled="busy" type="checkbox">移除已保存的 API Key</label>
-        <div class="control-actions">
-          <button type="button" class="button secondary" :disabled="busy || changed || !profile.has_key" @click="check('models')">测试连接并读取模型</button>
-          <button type="button" class="button secondary" :disabled="busy || changed || !profile.has_key || !profile.model" @click="check('research')">验证模型输出</button>
+        <div class="control-actions checks">
+          <button type="button" class="button secondary compact" :disabled="busy || changed || !profile.has_key" @click="check('models')">测试连接并读取模型</button>
+          <button type="button" class="button secondary compact" :aria-describedby="profile.has_key && profile.model && !changed ? 'check-cost' : undefined" :disabled="busy || changed || !profile.has_key || !profile.model" @click="check('research')">验证模型输出</button>
+          <span v-if="profile.has_key && profile.model && !changed" class="muted" id="check-cost">验证输出会请求模型一次，可能计费。</span>
+          <span v-else-if="profile.editable && !profile.has_key" class="muted">保存密钥后可测试连接。</span>
         </div>
-        <p class="muted">验证模型输出会发送一次简短请求，供应商可能计费。</p>
         <p v-if="results.models" :class="results.models.failed ? 'notice danger' : 'connection-result'" :role="results.models.failed ? 'alert' : 'status'">{{ results.models.message }}<template v-if="!results.models.failed && models.length"> · {{ models.length }} 个模型</template></p>
         <p v-if="results.research" :class="results.research.failed ? 'notice danger' : 'connection-result'" :role="results.research.failed ? 'alert' : 'status'">{{ results.research.message }}</p>
       </div>
@@ -166,7 +167,10 @@ function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
           <button type="button" class="button secondary compact" :disabled="busy || !arxiv" @click="check('arxiv')">测试 arXiv</button>
         </div>
         <p v-if="results.arxiv" :class="results.arxiv.failed ? 'notice danger' : 'muted'" :role="results.arxiv.failed ? 'alert' : 'status'">{{ results.arxiv.message }}</p>
-        <label class="check-row"><input v-model="openalex" type="checkbox" :disabled="busy || !profile.editable">启用 OpenAlex</label>
+        <div class="import-row">
+          <label class="check-row"><input v-model="openalex" type="checkbox" :disabled="busy || !profile.editable">启用 OpenAlex</label>
+          <button type="button" class="button secondary compact" :disabled="!openalex || busy || changed" @click="check('openalex')">测试 OpenAlex</button>
+        </div>
         <p v-if="!arxiv && !openalex" class="notice">请至少启用一个资料来源。</p>
         <template v-if="openalex">
           <label class="settings-key">OpenAlex API Key
@@ -174,15 +178,28 @@ function check(kind: 'models' | 'research' | 'arxiv' | 'openalex') {
               :placeholder="profile.has_openalex_key ? '已配置' : '可选，使用 OpenAlex 单独的密钥'">
           </label>
           <label v-if="profile.has_openalex_key && profile.editable" class="check-row"><input v-model="removeOpenAlexKey" :disabled="busy" type="checkbox">移除已保存的 OpenAlex 密钥</label>
-          <button type="button" class="button secondary compact settings-test" :disabled="busy || changed" @click="check('openalex')">测试 OpenAlex</button>
           <p v-if="results.openalex" :class="results.openalex.failed ? 'notice danger' : 'muted'" :role="results.openalex.failed ? 'alert' : 'status'">{{ results.openalex.message }}</p>
         </template>
       </div>
     </section>
     <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
-    <div class="import-row">
-      <button v-if="profile.editable" class="button primary" type="submit" :disabled="busy || !changed || (!arxiv && !openalex)">保存设置</button>
+    <div class="control-actions save-settings">
       <p v-if="status" class="connection-result" role="status">{{ status }}</p>
+      <button v-if="profile.editable" class="button primary" type="submit" :disabled="busy || !changed || (!arxiv && !openalex)">保存设置</button>
     </div>
   </form>
 </template>
+
+<style scoped>
+.card-header { border: 0; padding-block: 17px 0; gap: 9px; }
+.card-icon { flex-basis: 32px; height: 32px; border-radius: 9px; }
+.form-content { padding-block: 15px 18px; gap: 12px; }
+.settings-fields input, select, .settings-key input, .check-row { font-weight: 400; }
+.checks { margin-top: 3px; }
+.save-settings { justify-content: flex-end; gap: 12px; }
+.save-settings button { padding-inline: 22px; }
+@media (max-width: 480px) {
+  .checks .button { flex: auto; padding-inline: 6px; font-size: 12px; }
+  .save-settings button { width: 100%; min-height: 44px; }
+}
+</style>

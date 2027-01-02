@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 
 from researchos.api.library_backup import backup_routes, download_backup
 from researchos.api.literal_search import literal_preview
+from researchos.api.pdf_chat import PaperQuestion, chat_reply
 from researchos.api.pdf_structure import structure_routes
 from researchos.api.preferences import ConnectionRevision, Preferences
 from researchos.api.search_ranks import explain_search
@@ -497,6 +498,30 @@ def library_routes(
                 openalex_key=key,
             )
         return store.put_pdf(content, paper_id=paper_id, revision=paper.revision)
+
+    @router.post("/{paper_id}/chat")
+    def chat(
+        paper_id: str,
+        data: PaperQuestion,
+        pdf_digest: FileDigest,
+        connection_revision: ConnectionRevision,
+    ) -> dict[str, object]:
+        if not data.allow_external or not pdf_digest or not connection_revision:
+            raise HTTPException(400, "请先确认模型连接和论文版本，再发送问题")
+        versions = {paper_id: pdf_digest}
+        key = (paper_id, pdf_digest, b"paper-chat")
+        with explain_lock:
+            if key in explaining:
+                raise HTTPException(429, "这篇论文已有回答正在生成")
+            explaining.add(key)
+        try:
+            corpus = selected_pdfs(store, (paper_id,), versions, preview=True)
+            store.pdf(paper_id, pdf_digest)
+            settings = preferences.settings(revision=connection_revision)
+            return chat_reply(data, corpus, settings)
+        finally:
+            with explain_lock:
+                explaining.remove(key)
 
     @router.post("/{paper_id}/explain")
     def explain(

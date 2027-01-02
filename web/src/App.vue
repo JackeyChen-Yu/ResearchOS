@@ -3,15 +3,19 @@ import { canReadCandidates, topicDraft } from './topicDraft'
 import { useComposerScope } from './composerScope'
 import { composerIssue } from './composerBudget'
 import type { LibraryTarget } from './localLookup'
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref } from 'vue'
 import { createDrafts, draftsKey } from './drafts'
 import { bindConnection, connectionLoaded, disconnectEngine } from './api'
 import { closeState, rememberRun, storedRun, type RecoveryText } from './desktopSession'
+import { chatRecovery, hasPaperChat } from './paperChat'
 import { explanationRecovery, hasExplanation } from './pdfExplanation'
 import RecoveryPage from './components/RecoveryPage.vue'
 import SubmissionNotice from './components/SubmissionNotice.vue'
 import { clearReceipt, needsReceipt, submissionLocked, submitRun } from './submission'
-import { ArrowRight, BookOpen, History, Library, Network, PanelLeft, Plus, Settings2 } from 'lucide-vue-next'
+import StudyPicker, { type StudyPaper } from './components/StudyPicker.vue'
+import { clientRetrieval } from './clientRetrieval'
+import ResearchMark from './components/ResearchMark.vue'
+import { ArrowRight, BookOpen, BookOpenCheck, ChevronDown, ChevronRight, Cpu, FileText, History, Library, PanelLeft, Plus, Search, Settings2, SlidersHorizontal } from 'lucide-vue-next'
 import { api, ApiError, post, type Config, type ConnectionProfile, type Decision, type JobListItem, type Run, type TraceEvent } from './api'
 import { isActive, mergeEvents } from './display'
 import { isFindKey } from './findKeys'
@@ -41,12 +45,12 @@ const initializing = ref(false)
 const config = ref<Config | null>(null)
 const showReport = ref(false)
 const question = ref('')
-const { output, topicStudy, scope, filter, sources, sourceNames, invalidScope, conditions, resetFilters } = useComposerScope(profile)
+const { output, topicStudy, scope, filter, invalidScope, conditions, resetFilters } = useComposerScope(profile)
 const advanced = ref<HTMLDetailsElement>()
-const studyInput = ref<HTMLTextAreaElement>()
-const studyIdentifiers = ref('')
-const studyPapers = computed(() => studyIdentifiers.value.split(/\r?\n/).map(id => id.trim()).filter(Boolean))
-const allowOpenPdf = ref(false)
+const picker = ref<InstanceType<typeof StudyPicker>>()
+const studyPapers = ref<StudyPaper[]>([])
+const suggestions = ref<string[]>([])
+const studyDraft = computed(() => [...studyPapers.value.map(p => p.name), ...suggestions.value].join('\n'))
 const language = ref<'zh' | 'en'>('zh')
 const maxTools = ref(12)
 const maxRounds = ref(4)
@@ -55,9 +59,6 @@ const needsApproval = ref(false)
 const busy = ref(false)
 const running = ref<Run | null>(null)
 const selected = ref('')
-// Retain text in this window. Download consent applies only to the current
-// papers, connection and uninterrupted visit to the study form.
-watch([output, view, selected, studyIdentifiers, profile, scope], () => { allowOpenPdf.value = false }, { flush: 'sync' })
 const formIssue = computed(() => composerIssue(config.value, {
   tools: maxTools.value, rounds: maxRounds.value, models: maxModels.value,
   from: filter.value.from,
@@ -84,15 +85,17 @@ const topicRun = computed(() => {
       run.mode !== 'live' || !['completed', 'partial', 'insufficient_evidence'].includes(run.status)) return null
   return run
 })
-const composerDraft = computed(() => !!(question.value.trim() || studyIdentifiers.value.trim() || filter.value.from || filter.value.until))
+const composerDraft = computed(() => !!(question.value.trim() || studyDraft.value || filter.value.from || filter.value.until))
 const reusable = computed(() => selected.value === running.value?.run_id ? topicDraft(running.value) : null)
 const canResume = computed(() => running.value?.mode === 'offline' || connectionLoaded.value)
 const modelReady = computed(() => !!(profile.value?.has_key && profile.value.model))
 const sourcesReady = computed(() => !!(profile.value?.arxiv_enabled || profile.value?.openalex_enabled))
-const modelHost = computed(() => {
-  try { return profile.value ? new URL(profile.value.base_url).host : '' }
-  catch { return '' }
-})
+const composing = computed(() => view.value === 'research' && !selected.value)
+const prompts = {
+  report: '输入研究问题…',
+  literature: '输入论文主题、关键词或检索条件…',
+  study: '想从指定论文中了解什么？',
+}
 const title = computed(() => ({ research: selected.value ? '研究详情' : '新建研究', history: '研究历史', library: '论文库', settings: '设置' })[view.value])
 const navigation = computed(() => view.value === 'research' && selected.value ? 'history' : view.value)
 let source: EventSource | undefined
@@ -293,13 +296,12 @@ function prepareStudy(runId: string, identifiers: string[]) {
   const run = topicRun.value
   if (view.value !== 'research' || !showReport.value || run?.run_id !== runId ||
       busy.value || submissionLocked.value || composerDraft.value) return
-  // Start a draft only. Consent to fetch missing PDFs belongs to a single study.
   output.value = 'study'
   topicStudy.value = false
   question.value = run.question
-  studyIdentifiers.value = identifiers.join('\n')
-  allowOpenPdf.value = false
+  suggestions.value = identifiers
   openComposer()
+  void nextTick(() => picker.value?.open())
 }
 function reuseTopic() {
   const draft = reusable.value
@@ -317,12 +319,10 @@ function reuseTopic() {
   maxModels.value = draft.max_model_calls
   maxRounds.value = draft.max_rounds
   needsApproval.value = draft.require_approval
-  allowOpenPdf.value = false
   openComposer()
   void nextTick(() => { if (advanced.value) advanced.value.open = true })
 }
 function openComposer() {
-  allowOpenPdf.value = false
   detach()
   running.value = null
   selected.value = ''
@@ -340,20 +340,14 @@ async function openSubmitted(id: string) {
   clearReceipt()
   await chooseRun(id)
 }
-function fillStudyExample() {
-  studyIdentifiers.value = '2210.03629\n2303.11366'
-  question.value = '对比 ReAct 和 Reflexion 怎样使用环境反馈，以及反馈能否在不同尝试之间保留。请引用两篇论文的方法段落说明差异。'
-}
-async function viewIdentifiers() {
-  output.value = 'study'
-  await nextTick()
-  studyInput.value?.focus()
-}
-async function clearIdentifiers() {
-  studyIdentifiers.value = ''
-  await nextTick()
-  const target = studyInput.value ?? questionInput.value
-  target?.focus()
+function libraryScope() {
+  const papers = studyPapers.value
+  return {
+    library_ids: papers.map(p => p.id),
+    pdf_versions: Object.fromEntries(papers.map(p => [p.id, p.digest])),
+    library_titles: Object.fromEntries(papers.map(p => [p.id, p.title])),
+    retrieval: clientRetrieval(config.value?.retrieval_modes, papers.length),
+  }
 }
 async function focusIssue() {
   const field = formIssue.value?.field
@@ -380,8 +374,7 @@ async function start() {
     return
   }
   if (study && (studyPapers.value.length < 1 || studyPapers.value.length > 3)) {
-    error.value = '请填写 1 至 3 个论文标识，每行一个。'
-    studyInput.value?.focus()
+    void picker.value?.open()
     return
   }
   busy.value = true
@@ -390,22 +383,14 @@ async function start() {
     const run = await submitRun('/api/runs', {
       question: question.value, mode: 'live', output: study ? 'report' : output.value, report_language: language.value,
       topic_study: topic || undefined,
-      ...conditions.value,
-      paper_study: study ? {
-        identifiers: studyPapers.value, allow_download: allowOpenPdf.value,
-        procedure_focus: true,
-        sources: sources.value,
-      } : undefined,
+      ...(study ? libraryScope() : conditions.value),
       max_tools: maxTools.value, max_rounds: maxRounds.value, max_model_calls: maxModels.value,
       require_approval: needsApproval.value, allow_external: true,
     })
     if (!run) return
     question.value = ''
     resetFilters()
-    if (study) {
-      studyIdentifiers.value = ''
-      allowOpenPdf.value = false
-    }
+    if (study) studyPapers.value = []
     if (view.value === 'research' && !selected.value) await chooseRun(run.run_id)
     void reloadRuns()
   } catch (reason) { error.value = (reason as Error).message }
@@ -431,7 +416,7 @@ function explanationDraft() {
 function hasEdits() {
   if (recovery.value) return recovery.value.length > 0
   return !!(submissionLocked.value || library.value?.editing || settings.value?.editing || question.value.trim() ||
-      studyIdentifiers.value.trim() || drafts.editing.value || hasExplanation() || explanationDraft() || busy.value || deleting.value)
+      studyDraft.value || drafts.editing.value || hasExplanation() || hasPaperChat() || explanationDraft() || busy.value || deleting.value)
 }
 function checkForEdits(event: Event) {
   if (hasEdits()) {
@@ -444,7 +429,7 @@ function disconnected() {
   // Explicit allowlist only. Never enumerate settings, passwords or API headers.
   const entries = library.value?.recoveryText() ?? []
   if (question.value.trim()) entries.push({ label: '研究问题', text: question.value })
-  if (studyIdentifiers.value.trim()) entries.push({ label: '指定论文', text: studyIdentifiers.value })
+  if (studyDraft.value) entries.push({ label: '指定论文', text: studyDraft.value })
   const full = drafts.state.fullText
   if (full) entries.push({ label: '全文研究问题', text: full.text })
   for (const [id, item] of drafts.state.followups) {
@@ -452,7 +437,7 @@ function disconnected() {
   }
   const explanation = explanationDraft()
   if (explanation) entries.push({ label: 'PDF 解读问题', text: explanation })
-  entries.push(...explanationRecovery())
+  entries.push(...explanationRecovery(), ...chatRecovery())
   settingsInterrupted.value = !!settings.value?.editing
   recovery.value = entries
   detach()
@@ -538,7 +523,7 @@ onUnmounted(() => {
   <div v-else class="shell" :class="{ 'sidebar-collapsed': !sidebarVisible }">
     <aside v-show="sidebarVisible" id="workbench-sidebar" class="sidebar">
       <button class="brand" type="button" aria-label="ResearchOS 首页" @click="newRun">
-        <span class="brand-symbol"><Network :size="19" /></span><span>ResearchOS</span>
+        <span class="brand-symbol"><BookOpen :size="21" /></span><span>ResearchOS</span>
       </button>
       <nav class="nav" aria-label="主导航">
         <button :class="{ selected: navigation === 'research' }" :aria-current="navigation === 'research' ? 'page' : undefined"
@@ -558,8 +543,11 @@ onUnmounted(() => {
         <div class="header-title">
           <button class="icon-button sidebar-toggle" aria-controls="workbench-sidebar" :aria-expanded="sidebarVisible"
             :aria-label="sidebarVisible ? '隐藏边栏' : '显示边栏'" @click="toggleSidebar"><PanelLeft :size="19" /></button>
-          <h1>{{ title }}</h1>
+          <h1 v-if="!composing">{{ title }}</h1>
         </div>
+        <button v-if="composing && modelReady" class="model-link" type="button" title="模型设置" @click="openSettings">
+          <Cpu :size="16" /><span>{{ profile?.model }}</span><ChevronRight :size="14" />
+        </button>
         <button v-if="view === 'research' && selected" class="button secondary" @click="openHistory">研究历史</button>
         <button v-if="view === 'library' && selected && showReport" class="button secondary" @click="backToReport">返回报告</button>
       </header>
@@ -577,19 +565,14 @@ onUnmounted(() => {
         <span>连接设置已变化。请重新载入并核对模型和资料来源，应用不会自动重试。</span>
         <button class="button secondary compact" :disabled="reloading || settings?.busy" @click="reloadConnection">重新载入设置</button>
       </div>
-      <section v-if="profile && !modelReady && (view === 'settings' || view === 'research' && !selected)"
-        class="card local-guide" aria-labelledby="local-heading">
-        <span class="card-icon"><BookOpen :size="19" /></span>
+      <section v-if="profile && !modelReady && view === 'settings'" class="local-guide" aria-labelledby="local-heading">
+        <BookOpen :size="21" />
         <div>
-          <h2 id="local-heading">在本机阅读 PDF</h2>
-          <p id="local-privacy" class="muted">无需配置模型。导入、查找原文和记笔记都在本机完成。</p>
-          <p v-if="view === 'research'" class="muted">{{ profile.has_key ? '选择并保存模型后即可发起研究。' : '生成研究报告或联网检索需要连接模型。' }}</p>
+          <h2 id="local-heading">本机阅读 PDF</h2>
+          <p id="local-privacy" class="muted">无需配置模型，阅读、查找和笔记均在本机完成。</p>
         </div>
-        <div class="control-actions">
-          <button type="button" class="button compact primary" aria-describedby="local-privacy"
-            :disabled="settings?.busy || reloading" @click="openLibrary('', undefined, true)">前往导入 <ArrowRight :size="14" /></button>
-          <button v-if="view === 'research'" type="button" class="button secondary compact" @click="openSettings">连接模型</button>
-        </div>
+        <button type="button" class="button compact secondary" aria-describedby="local-privacy"
+          :disabled="settings?.busy || reloading" @click="openLibrary('', undefined, true)">前往导入 <ArrowRight :size="14" /></button>
       </section>
       <ConnectionSettings v-if="view === 'settings' && profile" ref="settings" :inert="reloading"
         :profile="profile" @update="updateProfile" />
@@ -601,116 +584,82 @@ onUnmounted(() => {
         v-model:query="historyQuery" v-model:page="historyPage" v-model:state="historyStatus" v-model:source="historySource"
         @open="(id, direct) => chooseRun(id, undefined, direct)" @remove="askToDelete" />
 
-      <section v-else-if="view === 'research' && !selected" class="composer-page">
+      <section v-else-if="composing" class="composer-page">
+        <div class="composer-heading">
+          <h1>{{ title }}</h1>
+          <ResearchMark />
+        </div>
         <form class="card composer" :inert="busy" :aria-busy="busy" @submit.prevent="start">
+          <div class="research-outputs" role="group" aria-label="研究类型">
+            <button type="button" class="mode-button" :aria-pressed="output === 'report'" @click="output = 'report'">
+              <FileText :size="17" />研究报告
+            </button>
+            <button type="button" class="mode-button" :aria-pressed="output === 'literature'" @click="output = 'literature'">
+              <Search :size="17" />论文检索
+            </button>
+            <button type="button" class="mode-button" :aria-pressed="output === 'study'" @click="output = 'study'">
+              <BookOpenCheck :size="17" />指定论文全文研究<span v-if="studyPapers.length" class="selection-count" aria-hidden="true">{{ studyPapers.length }}</span>
+            </button>
+          </div>
           <div class="form-content">
-            <label for="question">研究问题</label>
             <textarea id="question" ref="questionInput" v-model="question" required maxlength="4000"
-              placeholder="输入要查找的论文主题或你想核查的问题" rows="5"></textarea>
-            <fieldset>
-              <legend>交付物</legend>
-              <div class="mode-list research-outputs">
-                <button type="button" class="mode-button" :aria-pressed="output === 'report'" @click="output = 'report'">研究报告</button>
-                <button type="button" class="mode-button" :aria-pressed="output === 'literature'" @click="output = 'literature'">论文检索</button>
-                <button type="button" class="mode-button" :aria-pressed="output === 'study'" @click="output = 'study'">指定论文全文研究</button>
-              </div>
-            </fieldset>
-            <div v-if="output !== 'study' && studyPapers.length" class="notice control-actions">
-              <span>有 {{ studyPapers.length }} 个论文标识留在本窗口，不随本次研究提交。</span>
-              <button class="text-button" type="button" @click="viewIdentifiers">查看标识</button>
-              <button class="text-button" type="button" @click="clearIdentifiers">清除标识</button>
-            </div>
-            <div v-if="output === 'report' && modelReady && sourcesReady" class="topic-option">
-              <label class="check-row">
-                <input v-model="topicStudy" type="checkbox" :aria-describedby="topicStudy ? 'topic-scope' : undefined">
+              aria-label="研究问题" :placeholder="prompts[output]" rows="4"></textarea>
+            <StudyPicker v-if="output === 'study'" ref="picker" v-model="studyPapers" :suggestions="suggestions"
+              @confirmed="suggestions = []; error = ''" @library="openLibrary()" />
+            <div class="composer-options">
+              <label v-if="output === 'report' && modelReady && sourcesReady" class="check-row topic-option"
+                title="先探索方向，再查找原作和反例">
+                <input v-model="topicStudy" type="checkbox">
                 开放主题研究（实验）
               </label>
-              <p v-if="topicStudy" class="muted">先探索研究方向，再按需找原作和反例。</p>
+              <details ref="advanced" class="advanced-options" @keydown.enter="guardBudgetEdit">
+                <summary><SlidersHorizontal :size="15" />高级选项<ChevronDown :size="14" /></summary>
+                <div class="settings-fields">
+                  <label v-if="output !== 'study'">起始日期<input v-model="filter.from" name="from" type="date" min="1800-01-01" max="2100-12-31" @input="filter.years = null"></label>
+                  <label v-if="output !== 'study'">结束日期<input v-model="filter.until" name="until" type="date" min="1800-01-01" max="2100-12-31" @input="filter.years = null"></label>
+                  <label v-if="output !== 'study'">论文来源
+                    <select v-model="scope">
+                      <option value="enabled">当前已启用来源</option>
+                      <option value="search_arxiv" :disabled="!profile?.arxiv_enabled">仅 arXiv</option>
+                      <option value="search_openalex" :disabled="!profile?.openalex_enabled">仅 OpenAlex</option>
+                      <option value="both" :disabled="!profile?.arxiv_enabled || !profile?.openalex_enabled">arXiv 与 OpenAlex</option>
+                    </select>
+                  </label>
+                  <label v-if="output !== 'study'">论文排序
+                    <select v-model="filter.order">
+                      <option value="auto">自动判断</option><option value="relevance">相关性</option><option value="recent">发表时间</option>
+                      <option v-if="profile?.openalex_enabled || filter.order === 'citations'" :disabled="!profile?.openalex_enabled" value="citations">OpenAlex 引用次数</option>
+                    </select>
+                  </label>
+                  <label>报告语言<select v-model="language"><option value="zh">中文</option><option value="en">English</option></select></label>
+                </div>
+                <div class="limits">
+                  <label>检索上限<input v-model.number="maxTools" name="tools" type="number" min="1" :max="config?.max_tools ?? 18" required></label>
+                  <label>总轮次<input v-model.number="maxRounds" name="rounds" type="number" min="1" :max="config?.round_limit ?? 6" required></label>
+                  <label>模型请求上限<input v-model.number="maxModels" name="models" type="number"
+                    :disabled="formIssue?.field === 'service'" :min="Math.min(4, config?.max_model_calls ?? 24)"
+                    :max="config?.max_model_calls ?? 24" required></label>
+                </div>
+                <label class="check-row"><input v-model="needsApproval" type="checkbox">补检前等待我的批准</label>
+                <p v-if="filter.years" class="muted">修改日期后将替换原报告的年份范围。</p>
+              </details>
             </div>
-            <template v-if="output === 'study'">
-              <div class="control-actions">
-                <label for="study-papers">指定论文</label>
-                <button v-if="studyPapers.length" class="text-button" type="button" @click="clearIdentifiers">清除标识</button>
-              </div>
-              <textarea id="study-papers" ref="studyInput" v-model="studyIdentifiers" rows="3" maxlength="1540" required
-                placeholder="填写 1 至 3 篇论文的 arXiv ID 或 DOI，每行一个"></textarea>
-              <button v-if="!question.trim() && !studyIdentifiers.trim()" type="button" class="text-button"
-                @click="fillStudyExample">填入 ReAct 与 Reflexion 示例</button>
-              <label class="check-row"><input v-model="allowOpenPdf" type="checkbox">允许获取缺失的开放 PDF</label>
-            </template>
-            <details ref="advanced" class="advanced-options" @keydown.enter="guardBudgetEdit">
-              <summary>高级选项</summary>
-              <div class="settings-fields">
-                <label v-if="output !== 'study'">起始日期<input v-model="filter.from" name="from" type="date" min="1800-01-01" max="2100-12-31" @input="filter.years = null"></label>
-                <label v-if="output !== 'study'">结束日期<input v-model="filter.until" name="until" type="date" min="1800-01-01" max="2100-12-31" @input="filter.years = null"></label>
-                <label>论文来源
-                  <select v-model="scope">
-                    <option value="enabled">当前已启用来源</option>
-                    <option value="search_arxiv" :disabled="!profile?.arxiv_enabled">仅 arXiv</option>
-                    <option value="search_openalex" :disabled="!profile?.openalex_enabled">仅 OpenAlex</option>
-                    <option value="both" :disabled="!profile?.arxiv_enabled || !profile?.openalex_enabled">arXiv 与 OpenAlex</option>
-                  </select>
-                </label>
-                <label v-if="output !== 'study'">论文排序
-                  <select v-model="filter.order">
-                    <option value="auto">自动判断</option><option value="relevance">相关性</option><option value="recent">发表时间</option>
-                    <option v-if="profile?.openalex_enabled || filter.order === 'citations'" :disabled="!profile?.openalex_enabled" value="citations">OpenAlex 引用次数</option>
-                  </select>
-                </label>
-                <label>报告语言<select v-model="language"><option value="zh">中文</option><option value="en">English</option></select></label>
-              </div>
-              <div class="limits">
-                <label>检索上限<input v-model.number="maxTools" name="tools" type="number" min="1" :max="config?.max_tools ?? 18" required></label>
-                <label>总轮次<input v-model.number="maxRounds" name="rounds" type="number" min="1" :max="config?.round_limit ?? 6" required></label>
-                <label>模型请求上限<input v-model.number="maxModels" name="models" type="number"
-                  :disabled="formIssue?.field === 'service'" :min="Math.min(4, config?.max_model_calls ?? 24)"
-                  :max="config?.max_model_calls ?? 24" required></label>
-              </div>
-              <label class="check-row"><input v-model="needsApproval" type="checkbox">补检前等待我的批准</label>
-              <p class="muted">切换交付物会保留来源限制、预算和补检审批。发表时间与排序分别设置。</p>
-              <p v-if="filter.years" class="muted">沿用原报告的发表年份范围。修改日期后将按具体日期过滤。</p>
-            </details>
             <div v-if="formIssue" id="composer-issue" class="notice danger control-actions" role="alert"
               :tabindex="formIssue.field === 'service' ? 0 : undefined">
               <span>{{ formIssue.message }}</span>
               <button v-if="formIssue.field !== 'service'" type="button" class="text-button" @click="focusIssue">修改高级选项</button>
             </div>
-            <section v-if="modelReady && profile" class="muted" aria-label="本次研究范围">
-              <p v-if="invalidScope" id="topic-scope" class="notice danger" role="alert">
-                {{ sourcesReady ? '原来源未启用或与排序不兼容。请在高级选项中重新选择论文来源和排序方式。' : '请先在设置中启用论文来源。' }}
-              </p>
-              <div v-else id="topic-scope" class="composer-scope">
-                <p v-if="output === 'study'">
-                  <template v-if="sourceNames">
-                    {{ sourceNames }} 可接收论文标识。<template v-if="sources.length === 1">{{ sources[0] === 'search_arxiv' ? '普通 DOI 仅匹配本机原文。' : 'arXiv 标识仅匹配本机原文。' }}</template>
-                  </template><template v-else>仅匹配本机论文。</template>
-                  匹配的论文保存在本机论文库。
-                  <template v-if="allowOpenPdf">允许向开放全文来源发送标识并下载缺失的 PDF。</template>
-                  <template v-else>不下载 PDF。</template>
-                </p>
-                <p v-else>
-                  {{ sourceNames }} 可接收检索词与筛选条件。仅查论文索引与摘要，不下载 PDF。
-                  <template v-if="filter.order === 'citations'">按引用次数排序时仅查 OpenAlex。</template>
-                  <template v-else-if="filter.order === 'recent'">按发表时间排序。</template>
-                  <template v-else-if="filter.order === 'relevance'">按相关性排序。</template>
-                  <strong v-if="filter.years">发表年份 {{ filter.years[0] }} 至 {{ filter.years[1] }}。</strong>
-                  <strong v-else-if="filter.from && filter.until">发表日期 {{ filter.from }} 至 {{ filter.until }}。</strong>
-                </p>
-                <p><span class="tag">{{ profile.model }}</span>
-                  {{ modelHost || '模型服务' }} 接收问题、{{ output === 'study' ? '论文标题、相关正文与表格片段' : '论文信息与摘要片段' }}及研究核验内容。
-                </p>
-                <p v-if="!formIssue">
-                  <template v-if="output === 'study'">全文获取与本机检索共 {{ maxTools }} 次额度，其中联网最多 {{ Math.max(0, maxTools - 1) }} 次，共 {{ maxRounds }} 轮。</template>
-                  <template v-else>最多检索 {{ maxTools }} 次，共 {{ maxRounds }} 轮。</template>
-                  <template v-if="config?.max_estimated_tokens">Token 估算上限 {{ config.max_estimated_tokens.toLocaleString('zh-CN') }}。</template>
-                  {{ needsApproval ? '补检前等待批准。' : '允许自动补检。' }}
-                  <template v-if="language === 'en'">英文报告。</template>
-                </p>
-              </div>
-            </section>
+            <p v-if="invalidScope && modelReady" id="source-issue" class="notice danger" role="alert">
+              {{ sourcesReady ? '请在高级选项中重新选择论文来源或排序方式。' : '请先在设置中启用论文来源。' }}
+            </p>
             <div class="start-row">
-              <span v-if="modelReady && !formIssue" id="composer-cost" class="muted">最多 {{ maxModels }} 次模型请求，可能产生费用。</span>
-              <button class="button primary" type="submit" :aria-describedby="formIssue ? 'composer-issue' : modelReady ? 'topic-scope composer-cost' : undefined"
+              <button v-if="profile && !modelReady" type="button" class="text-button local-link" title="导入本机 PDF，无需配置模型" @click="openLibrary('', undefined, true)">
+                <BookOpen :size="16" />前往导入<span aria-hidden="true">PDF</span>
+              </button>
+              <button v-if="profile && !modelReady" type="button" class="button primary" @click="openSettings">
+                连接模型 <ArrowRight :size="17" />
+              </button>
+              <button v-else class="button primary" type="submit" :aria-describedby="formIssue ? 'composer-issue' : invalidScope ? 'source-issue' : undefined"
                 :disabled="busy || submissionLocked || !!formIssue || !modelReady || !question.trim() || invalidScope || (output === 'study' && !studyPapers.length)">
                 开始研究 <ArrowRight :size="17" />
               </button>
@@ -732,7 +681,7 @@ onUnmounted(() => {
             <button v-if="running.report_ready" class="button secondary compact" :aria-pressed="showReport" @click="showReport = true">打开报告</button>
           </div>
         </div>
-        <p v-if="reusable" id="reuse-info" class="muted">{{ studyPapers.length ? '请到「新建研究」查看或清除未提交的论文标识。' :
+        <p v-if="reusable" id="reuse-info" class="muted">{{ studyDraft ? '请到「新建研究」查看已选论文。' :
           composerDraft ? '已有未提交的研究草稿，请先处理。' :
           !modelReady || !sourcesReady ? '请先在设置中配置模型和论文来源。' : '沿用条件只填写草稿。确认开始后按当前模型单独计费。' }}</p>
         <RunUsage v-if="showReport && running" :run="running" report />
@@ -798,14 +747,65 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.local-guide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; max-width: 880px; padding: 16px 20px; margin-bottom: 16px; }
-.local-guide .card-icon { width: 39px; }
+.local-guide { display: flex; align-items: center; gap: 14px; padding: 15px 20px; margin-bottom: 18px; background: var(--tint); color: var(--accent); border-radius: 12px; }
+.local-guide h2 { font-size: 15px; }
 .local-guide p { margin-top: 3px; }
-@media (max-width: 650px) {
-  .local-guide { grid-template-columns: auto minmax(0, 1fr); align-items: start; padding: 14px; gap: 10px; }
-  .local-guide .control-actions { grid-column: 2; }
+.local-guide button { margin-left: auto; }
+.local-guide svg, .model-link svg { flex: none; }
+.model-link { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 9px; background: var(--surface); font-size: 13px; }
+.model-link svg { color: var(--accent); }
+.model-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-link:hover { background: var(--field); }
+.composer-page { max-width: 788px; margin: clamp(16px, 10vh, 118px) auto 0; }
+.composer-heading { display: flex; justify-content: space-between; align-items: end; padding-inline: 4px 22px; }
+.composer-heading h1 { font-size: clamp(26px, 2.5vw, 34px); font-weight: 650; line-height: 1.25; margin-bottom: 20px; }
+.composer { border-radius: 18px; box-shadow: 0 4px 10px #17192305, 0 12px 42px #1719230a; }
+.research-outputs { display: flex; align-items: stretch; gap: 28px; border-bottom: 1px solid var(--line); padding-inline: 26px; }
+.mode-button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 56px; padding: 2px 2px 0; background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--muted); font-size: 14px; }
+.mode-button[aria-pressed=true] { border-color: currentColor; color: var(--accent); font-weight: 600; }
+.mode-button:hover { color: var(--accent); }
+.composer .form-content { padding: 18px 26px 21px; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+#question { border: 0; border-radius: 5px; padding: 3px 0; min-height: 130px; background: transparent; font-size: 16px; line-height: 1.7; }
+#question:focus { outline: none; }
+.composer:has(#question:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint); }
+.selection-count { background: var(--tint); color: var(--accent); padding: 1px 6px; border-radius: 6px; font-size: 12px; }
+.composer-options { display: grid; align-items: start; }
+.topic-option, .advanced-options { grid-area: 1 / 1; color: var(--muted); font-size: 13px; }
+.topic-option { position: relative; z-index: 1; justify-self: start; min-height: 34px; font-weight: 500; }
+.advanced-options { min-width: 0; color: var(--text); }
+.advanced-options summary { display: flex; align-items: center; gap: 6px; list-style: none; width: max-content; min-height: 34px; margin-left: auto; color: var(--muted); font-weight: 500; }
+.advanced-options summary::-webkit-details-marker { display: none; }
+.advanced-options[open] summary, .advanced-options summary:hover, .topic-option:has(:checked) { color: var(--accent); }
+.advanced-options[open] summary svg:last-child { transform: rotate(180deg); }
+.advanced-options .settings-fields { padding-top: 16px; border-top: 1px solid var(--line); }
+.start-row { border-top: 1px solid var(--line); padding-top: 18px; }
+.start-row .primary { margin-left: auto; padding-inline: 18px; min-height: 42px; font-size: 14px; }
+.local-link { font-size: 13px; }
+@media (max-height: 780px), (max-width: 900px) {
+  .composer-page { margin-top: 12px; }
+  .composer-heading svg { width: 130px; }
 }
-.composer-scope { display: grid; gap: 4px; overflow-wrap: anywhere; line-height: 1.7; }
-.composer-scope strong { color: var(--text); }
-.composer-scope .tag { margin-right: 4px; white-space: normal; }
+@media (max-width: 700px) {
+  .composer-heading { padding-inline: 4px 8px; }
+  .composer-heading h1 { margin-bottom: 12px; }
+  .composer .form-content { padding: 14px 16px 16px; gap: 12px; }
+  .research-outputs { gap: 0; padding-inline: 12px; justify-content: space-between; }
+  .mode-button { min-height: 48px; gap: 4px; font-size: 13px; }
+  .local-guide { padding: 12px; gap: 9px; }
+  .local-guide > svg { display: none; }
+  .local-guide button { padding-inline: 9px; }
+  .start-row { flex-wrap: nowrap; gap: 6px; padding-top: 14px; }
+  .start-row .primary { min-height: 44px; padding-inline: 12px; }
+  .topic-option, .advanced-options summary, .local-link { min-height: 44px; }
+}
+@media (max-width: 440px) {
+  .mode-button svg { display: none; }
+  #question { min-height: 98px; font-size: 15px; }
+  .topic-option, .advanced-options { font-size: 12px; }
+}
+@media (max-width: 355px) {
+  .mode-button { font-size: 12px; }
+  .advanced-options summary svg:first-child { display: none; }
+  .topic-option { gap: 4px; }
+}
 </style>

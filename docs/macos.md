@@ -10,10 +10,10 @@ Gatekeeper 提示可参阅 Apple 的说明。[下载安装包](https://github.co
 
 1. **导入本机 PDF** 无需模型密钥。在「设置」或「新建研究」点「前往导入」，焦点会移到论文库的「导入 PDF」。点击后选文件。也可直接从边栏进入「论文库」。
 2. 点「阅读 PDF」打开原件，或点「本机查找」检索已选论文。**阅读、查找和记笔记**都在本机完成。
-3. 要**生成报告**，先在「ResearchOS → 设置…」保存模型连接。用库中 PDF 做研究时，点「全文研究」。要联网查文献或按标识找原文，在「新建研究」输入问题，选择「研究报告」「论文检索」或「指定论文全文研究」。核对来源、发送内容与请求上限后再点「开始研究」，模型调用可能计费。
+3. 要**生成报告**，先在「ResearchOS → 设置…」保存模型连接。在「新建研究」中选择「研究报告」「论文检索」或「指定论文全文研究」。点击「高级选项」可调整请求上限和审批方式。模型调用可能计费。
 4. 在**「研究历史」**按 ⌘F 搜索。已完成、部分完成或证据不足的记录有报告时，点题名直接打开报告，点「查看进度」核对执行过程。运行中、等待审批和可恢复的记录先显示进度与操作按钮。
 
-指定论文时，每行填写一个标识，最多三篇。切换页面、交付物、来源、连接或修改标识后，要重新勾选「允许获取缺失的开放 PDF」才会下载缺失原文。留在本窗口的标识可在新建页查看或清除，不会随其他交付物提交。版本确认和续跑见[快速开始](roadmap.md#快速开始)。
+在「指定论文全文研究」中点「从论文库选择」，搜索并勾选 1 至 3 篇已有 PDF 的论文。确认后点击「开始研究」，模型服务会收到问题、标题、相关正文与表格片段及核验内容。切换到其他研究类型时，选篇只保留在当前窗口。若标题或原件已变更，请重新选择。旧报告的版本确认和续跑见[快速开始](roadmap.md#快速开始)。
 
 在报告中点引用编号可核对原文。Markdown 和 JSON 通过系统存储对话框导出。
 历史记录右侧的删除按钮会打开确认框。确认后删除该任务的报告、证据、追问和运行记录。删除正在执行的研究前，先停止任务并等待当前请求结束。
@@ -94,14 +94,14 @@ Gatekeeper 提示可参阅 Apple 的说明。[下载安装包](https://github.co
 使用 Apple Silicon Mac、Xcode 命令行工具、Python 3.12、uv 和 `.nvmrc` 指定的 Node。根目录执行以下命令。
 
 ```bash
-bash scripts/build_macos.sh dist/0.6.0 --models "$models"
+bash scripts/build_macos.sh dist/0.6.1 --models "$models"
 uv run --frozen pytest tests/test_macos_native.py
-uv run --frozen python scripts/audit_package.py --dmg dist/0.6.0/ResearchOS-0.6.0-macOS-arm64.dmg
-uv run --frozen --extra retrieval python scripts/verify_distribution.py dist/0.6.0/ResearchOS-0.6.0-macOS-arm64.dmg --models "$models"
-uv run --frozen --extra retrieval python scripts/verify_macos.py dist/0.6.0/ResearchOS.app --models "$models"
-uv run --frozen python scripts/audit_package.py --app dist/0.6.0/ResearchOS.app
-codesign --verify --deep --strict dist/0.6.0/ResearchOS.app
-(cd dist/0.6.0 && shasum -a 256 -c ResearchOS-0.6.0-macOS-arm64.dmg.sha256)
+uv run --frozen python scripts/audit_package.py --dmg dist/0.6.1/ResearchOS-0.6.1-macOS-arm64.dmg
+uv run --frozen --extra retrieval python scripts/verify_distribution.py dist/0.6.1/ResearchOS-0.6.1-macOS-arm64.dmg --models "$models"
+uv run --frozen --extra retrieval python scripts/verify_macos.py dist/0.6.1/ResearchOS.app --models "$models"
+uv run --frozen python scripts/audit_package.py --app dist/0.6.1/ResearchOS.app
+codesign --verify --deep --strict dist/0.6.1/ResearchOS.app
+(cd dist/0.6.1 && shasum -a 256 -c ResearchOS-0.6.1-macOS-arm64.dmg.sha256)
 ```
 
 打包脚本在独立的构建环境中从锁文件安装与 macOS 14 兼容的运行依赖，用固定版本的 PyInstaller 将后端放入应用内的后台助手包，并通过 Swift 编译原生启动器。后台助手直接使用随包展开的依赖，省去每次启动时向临时目录解包的步骤。
@@ -114,7 +114,7 @@ codesign --verify --deep --strict dist/0.6.0/ResearchOS.app
 用独立测试目录和临时材料，保留原资料备份。以下原生操作需要实机执行。例如，在仓库根目录从已构建的应用启动一次隔离窗口。
 
 ```bash
-test_data="$(mktemp -d)" && RESEARCHOS_APP_DATA="$test_data" dist/0.6.0/ResearchOS.app/Contents/MacOS/ResearchOS
+test_data="$(mktemp -d)" && RESEARCHOS_APP_DATA="$test_data" dist/0.6.1/ResearchOS.app/Contents/MacOS/ResearchOS
 ```
 
 1. 验证「文件 → 保存修改」、⌘S、⌘W、⌘Q 和红色关闭按钮。试填未保存的研究问题、笔记和设置，选择返回工作台时保留输入。未启用付费模型也能验证草稿和失联分支。退出可能中断正在执行或排队的任务。
@@ -149,7 +149,7 @@ test_data="$(mktemp -d)" && RESEARCHOS_APP_DATA="$test_data" dist/0.6.0/Research
 原生启动器通过进程管道接收动态端口和会话凭证。工作台服务只监听本机回环地址，页面请求需要会话 Cookie。
 AppKit 退出后会关闭管道，研究进程据此停止。任务状态由 SQLite 留在应用数据目录。
 
-下面小节中的其他版本号用于追溯原开发机的内部验证批次。当前构建和安装包的目标版本为 `0.6.0`。
+下面小节中的其他版本号用于追溯原开发机的内部验证批次。当前构建和安装包的目标版本为 `0.6.1`。
 
 ### 0.5.5 的离线验收补充
 
@@ -216,7 +216,7 @@ Vite 在开始与写入时核对构建输入，记录应用版本、构建模式
 ```bash
 uv run --frozen python scripts/verify_upgrade.py --output upgrade-source.json
 # 仅限 Mac，用已完成构建的可信应用校验目标服务
-uv run --frozen python scripts/verify_upgrade.py --app dist/0.6.0/ResearchOS.app --output upgrade-app.json
+uv run --frozen python scripts/verify_upgrade.py --app dist/0.6.1/ResearchOS.app --output upgrade-app.json
 ```
 
 脚本从固定的 0.4.1 提交 `2b9a9ff` 读取桌面服务及合成材料，按文件名和规范化内容校验摘要，禁用 Git 自动抓取，排除旧评测模块和命令行。用当前依赖启动旧服务，在临时目录写入合成 PDF、标签、笔记、阅读位置、带引用的历史报告、固定的追问和待批准任务。关闭后复制该目录，启动当前服务，读取并验证历史内容，继续合成任务，核对导出和备份预览，重启后再次确认。结束时检查旧目录文件摘要。全程不需要模型密钥、外部论文服务或日常资料路径。
